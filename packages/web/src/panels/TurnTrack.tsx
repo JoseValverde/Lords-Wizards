@@ -42,7 +42,7 @@ export function TurnTrack({ turn, onAdvance }: TurnTrackProps) {
               else if (t < info.turnOfYear) classes.push('months__cell--past');
               if (attrition) classes.push('months__cell--attrition');
               return (
-                <span key={t} role="cell" className={classes.join(' ')} title={attrition ? `Turno ${t}: atrición al final` : `Turno ${t}`}>
+                <span key={t} role="cell" className={classes.join(' ')} title={attrition ? `Turno ${t}: atrición tras el combate` : `Turno ${t}`}>
                   {t}
                 </span>
               );
@@ -53,7 +53,7 @@ export function TurnTrack({ turn, onAdvance }: TurnTrackProps) {
 
       <ul className="panel__notes">
         {info.endsMonth && <li>Al acabar este turno termina {info.monthName}: se cobran los ingresos.</li>}
-        {info.attrition && <li>Al acabar este turno hay atrición.</li>}
+        {info.attrition && <li>Este turno hay atrición, después del combate y antes de cobrar y contratar.</li>}
         {!info.endsMonth && !info.attrition && <li>Primer turno de {info.monthName}.</li>}
       </ul>
 

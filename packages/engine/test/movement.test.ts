@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import terrainJson from '../../../data/map/terrain.json';
 import type { Command } from '../src/events.ts';
-import { createGame, dispatch, type Game } from '../src/game.ts';
+import { createGame, dispatch, replay, type Game } from '../src/game.ts';
 import { fromOffset, hexKey, type Hex } from '../src/hex.ts';
+import { unitType } from '../src/units.ts';
 import {
   mapTerrainFromFile,
   moveCosts,
+  moveMode,
   movePoints,
   reachableHexes,
   stackReach,
@@ -112,6 +114,27 @@ describe('alcance por tierra', () => {
   });
 });
 
+describe('pantanos', () => {
+  const rows = ['ccccccc', 'ccccccc', 'cccsccc', 'ccccccc', 'ccccccc', 'ccccccc', 'ccccccc'];
+
+  it('la infantería paga 3 MP por entrar', () => {
+    expect(costTo(reach(makeMap(rows), C(3, 3), 3), C(3, 2))).toBe(3);
+  });
+
+  it('la caballería no entra, ni siquiera con la regla 7b.5', () => {
+    const r = reach(makeMap(rows), C(3, 3), 10, 'cavalry');
+    expect(r.has(hexKey(C(3, 2)))).toBe(false);
+    // Rodea el pantano: (3, 1) queda a 3 MP, por (2, 3) y (2, 2).
+    expect(costTo(r, C(3, 1))).toBe(3);
+  });
+
+  it('los líderes no cuentan como caballería', () => {
+    expect(moveMode(unitType('lord')!)).toBe('land');
+    expect(moveMode(unitType('man-heavy-horse')!)).toBe('cavalry');
+    expect(moveMode(unitType('elf-light-horse')!)).toBe('cavalry');
+  });
+});
+
 describe('alcance por aire y por agua', () => {
   const rows = ['ccccccc', 'ccccccc', 'SSSSSSS', 'SSSSSSS', 'ccccccc', 'ccccccc', 'ccccccc'];
 
@@ -211,6 +234,17 @@ describe('alcance de una pila en el turno', () => {
     const game = setup();
     const [infantry] = Object.keys(game.state.units);
     expect(moveCosts(game.state, hard, [infantry!], C(3, 2))).toEqual([3]);
+  });
+
+  it('no se puede gastar más movimiento del que queda', () => {
+    const game = setup();
+    const [infantry] = Object.keys(game.state.units);
+    const tired = step(game, [infantry!], C(3, 1));
+    const result = dispatch(tired, { type: 'moveUnits', unitIds: [infantry!], to: C(3, 0), mp: [2] });
+    expect(result.ok).toBe(false);
+    // Tampoco reproduciendo un historial retocado.
+    const forged = [...tired.history, [{ type: 'UnitMoved' as const, unitId: infantry!, to: C(3, 0), mp: 2 }]];
+    expect(() => replay(forged)).toThrow(/Movimiento de más/);
   });
 
   it('el fichero guarda los MP de cada paso', () => {

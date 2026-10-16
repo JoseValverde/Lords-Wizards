@@ -31,7 +31,7 @@ export const TERRAIN: Readonly<Record<Terrain, TerrainEffect>> = {
     moveCost: 3,
     columnShift: 1,
     defensePerUnit: 0,
-    note: 'La tabla pone "3 (non-horse)" y no dice cuánto les cuesta a los caballos, ni si pueden entrar. Pendiente de decidir.',
+    note: 'La tabla pone "3 (non-horse)". La caballería no entra: la regla de nieve (7c) solo la deja pisar pantano helado, y la elimina si se deshiela con ella dentro.',
   },
   // Las ciudades cuentan como carretera para entrar, vengas de donde vengas (regla 7b.6).
   city: { name: 'Ciudad', moveCost: 0.5, columnShift: 1, defensePerUnit: 1 },

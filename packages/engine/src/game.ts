@@ -5,7 +5,7 @@ import { hexEquals, hexKey, isHex } from './hex.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
 import { rollDice, seedRng } from './rng.ts';
 import { ALIGNMENTS, type GameState, type Legend, type Player, type Unit } from './state.ts';
-import { isUnitKind } from './units.ts';
+import { isUnitKind, unitType } from './units.ts';
 
 /** Máximo de jugadores del reglamento (regla 23c). */
 export const MAX_PLAYERS = 12;
@@ -90,6 +90,13 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (mp !== undefined) {
         if (mp.length !== units.length) return fail('Faltan los MP de alguna ficha.');
         if (mp.some((n) => !isMp(n))) return fail('MP no válidos.');
+        // Nunca se gasta más movimiento del que tiene la ficha en el turno (regla 7a).
+        for (const [i, u] of units.entries()) {
+          const move = unitType(u.kind)?.move ?? 0;
+          if (u.mpSpent + mp[i]! > move) {
+            return fail(`${unitType(u.kind)?.name ?? 'La ficha'} no tiene MP para eso: le quedan ${Math.max(0, move - u.mpSpent)} y harían falta ${mp[i]}.`);
+          }
+        }
       }
       const spent = new Map(units.map((u, i) => [u.id, mp?.[i]]));
       // Se mueven de abajo arriba para que la pila conserve su orden al llegar.
@@ -240,6 +247,9 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
 
     case 'UnitMoved': {
       const unit = requireUnit(state, event.unitId);
+      // Un fichero retocado no puede dar a una ficha más movimiento del que tiene.
+      const move = unitType(unit.kind)?.move ?? 0;
+      if (event.mp !== undefined && unit.mpSpent + event.mp > move) throw new Error(`Movimiento de más: ${unit.id} gasta ${unit.mpSpent + event.mp} de ${move} MP`);
       return {
         ...state,
         units: { ...state.units, [unit.id]: { ...unit, hex: event.to, z: state.nextZ, mpSpent: unit.mpSpent + (event.mp ?? 0) } },

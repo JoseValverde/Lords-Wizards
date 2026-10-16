@@ -63,8 +63,7 @@ interface MapViewProps {
   readonly selectedUnitIds: readonly UnitId[];
   readonly onHoverHex: (hex: Hex | null) => void;
   readonly onSelectHex: (hex: Hex | null) => void;
-  /** force: se soltó con Alt, para mover aunque el mapa diga que no llegan. */
-  readonly onMoveUnits: (unitIds: readonly UnitId[], to: Hex, force: boolean) => void;
+  readonly onMoveUnits: (unitIds: readonly UnitId[], to: Hex) => void;
   /** Hasta dónde llegan unas fichas este turno; null si no se puede saber. */
   readonly reachOf: (unitIds: readonly UnitId[]) => StackReach | null;
 }
@@ -261,7 +260,7 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
         onSelectHex(drag.from);
       } else {
         const target = pixelToHex(layout, drag.at);
-        if (!hexEquals(drag.from, target)) onMoveUnits(drag.unitIds, target, e.altKey);
+        if (!hexEquals(drag.from, target)) onMoveUnits(drag.unitIds, target);
       }
       setDrag(null);
       return;
@@ -412,7 +411,7 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
                     : dropReach.left > 0
                       ? `Quedan ${mpText(dropReach.left)}`
                       : 'Sin MP de sobra'
-                  : 'No llega (Alt para forzar)'}
+                  : 'No llega'}
               </text>
             )}
           </svg>

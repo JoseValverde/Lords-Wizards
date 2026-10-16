@@ -127,7 +127,8 @@ export function hexFacts(h: Hex): string[] {
   if (effect.moveCost === null) facts.push(`${effect.name}: solo en barco.`);
   else {
     const shift = effect.columnShift ? `; quien defiende aquí desplaza ${effect.columnShift} columna a la izquierda` : '';
-    facts.push(`${effect.name}: entrar cuesta ${effect.moveCost === 0.5 ? 'medio MP' : `${effect.moveCost} MP`}${shift}.`);
+    const noHorses = t === 'swamp' ? ', y la caballería no puede entrar' : '';
+    facts.push(`${effect.name}: entrar cuesta ${effect.moveCost === 0.5 ? 'medio MP' : `${effect.moveCost} MP`}${noHorses}${shift}.`);
   }
   if (terrain.isCoast(h)) facts.push('Costa: se pasa a otra costa vecina salvo que haya acantilado.');
   const sides = neighbors(h).map((n) => terrain.side(h, n));

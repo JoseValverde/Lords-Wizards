@@ -85,10 +85,18 @@ export function mapTerrainFromFile(file: TerrainFile, offset: OffsetKind): MapTe
 
 const isWater = (t: Terrain | null): boolean => t === 'sea' || t === 'lake';
 
-/** Cómo se mueve una ficha: por tierra, por aire (regla 7d) o por agua (regla 7c). */
-export type MoveMode = 'land' | 'air' | 'sea';
+/**
+ * Cómo se mueve una ficha: por tierra, a caballo, por aire (regla 7d) o por
+ * agua (regla 7c). La caballería va por tierra pero no entra en pantanos.
+ */
+export type MoveMode = 'land' | 'cavalry' | 'air' | 'sea';
 
-export const moveMode = (t: UnitType): MoveMode => (t.air ? 'air' : t.symbol === 'fleet' ? 'sea' : 'land');
+const HORSE_SYMBOLS: ReadonlySet<UnitType['symbol']> = new Set(['light-horse', 'medium-horse', 'heavy-horse']);
+
+/** Caballería: ligera, media y pesada, de hombres y de elfos. Los líderes no lo son. */
+export const isCavalry = (t: UnitType): boolean => HORSE_SYMBOLS.has(t.symbol);
+
+export const moveMode = (t: UnitType): MoveMode => (t.air ? 'air' : t.symbol === 'fleet' ? 'sea' : isCavalry(t) ? 'cavalry' : 'land');
 
 /**
  * El paso de a a su vecino b por tierra, o null si no se puede. Las
@@ -116,6 +124,9 @@ export function moveCost(map: MapTerrain, mode: MoveMode, a: Hex, b: Hex): numbe
   if (terrain === null) return null;
   if (mode === 'air') return 1;
   if (mode === 'sea') return isWater(terrain) || map.isCoast(b) ? 1 : null;
+  // La tabla de terreno da el pantano solo a lo que no es caballería ("3, non-horse"),
+  // y la regla de nieve (7c) da por hecho que los caballos solo pisan pantano helado.
+  if (mode === 'cavalry' && terrain === 'swamp') return null;
   const step = landStep(map, a, b);
   return step ? stepCost(step) : null;
 }

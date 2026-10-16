@@ -154,11 +154,11 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
       const details: string[] = [];
       const rules = ['15'];
       if (ended.endsMonth) {
-        details.push(`Al cerrar el turno ${ended.turnOfYear} terminó ${ended.monthName}: tocaba cobrar los ingresos. La mesa todavía no los cobra sola.`);
+        details.push(`Al cerrar el turno ${ended.turnOfYear} terminó ${ended.monthName}: tocaba cobrar los ingresos${ended.attrition ? ', después de la atrición' : ''}. La mesa todavía no los cobra sola.`);
         rules.push('17');
       }
       if (ended.attrition) {
-        details.push(`El turno ${ended.turnOfYear} es de atrición: cada jugador pierde parte de sus tropas según un dado.`);
+        details.push(`El turno ${ended.turnOfYear} es de atrición: después del combate y antes de contratar, cada jugador pierde parte de sus tropas según un dado.`);
         rules.push('14');
       }
       if (next.year !== ended.year) details.push(`Empieza el año ${next.year}.`);

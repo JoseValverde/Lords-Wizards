@@ -2,6 +2,7 @@ import { createGame, dispatch, type Command, type Game } from '@lw/engine';
 import { describe, expect, it } from 'vitest';
 import { rollHistory } from '../src/panels/DicePanel.tsx';
 import { trackDigits } from '../src/panels/GoldTrack.tsx';
+import { phasesOf } from '../src/panels/TurnGuide.tsx';
 
 function run(game: Game, ...commands: Command[]): Game {
   return commands.reduce((g, c) => {
@@ -38,5 +39,12 @@ describe('historial de tiradas', () => {
       [3, 'combate', 2],
       [1, 'primera', 1],
     ]);
+  });
+});
+
+describe('fases del turno', () => {
+  it('la atrición va después del combate y antes de cobrar y contratar', () => {
+    expect(phasesOf(6).map((p) => p.id)).toEqual(['move', 'legends', 'combat', 'attrition', 'hire']);
+    expect(phasesOf(5).map((p) => p.id)).toEqual(['move', 'legends', 'combat', 'hire']);
   });
 });

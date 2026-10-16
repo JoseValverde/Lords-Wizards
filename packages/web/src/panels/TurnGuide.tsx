@@ -10,7 +10,11 @@ export interface Phase {
   readonly rules: readonly string[];
 }
 
-/** Fases del turno (hoja de fases), con cómo se hace cada una en esta mesa. */
+/**
+ * Fases del turno, con cómo se hace cada una en esta mesa. La atrición va
+ * después del combate y antes de cobrar y contratar (reglas 14 y 18), no al
+ * final como en la hoja de fases.
+ */
 export function phasesOf(turn: number): Phase[] {
   const info = turnInfo(turn);
   const phases: Phase[] = [
@@ -29,26 +33,26 @@ export function phasesOf(turn: number): Phase[] {
     {
       id: 'combat',
       name: 'Combate',
-      how: 'Suma tu ataque y su defensa, busca la columna en la tabla de combate y tira un dado en el panel de dados.',
+      how: 'Suma tu ataque y su defensa, busca la columna en la tabla de combate y tira un dado en el panel de dados. Tras cada ronda, el atacante dice primero si intenta retirarse; si se retiran los dos, se va antes el defensor.',
       rules: ['8', 'crt', '8c'],
-    },
-    {
-      id: 'hire',
-      name: 'Contratación',
-      how: info.endsMonth
-        ? 'Acaba el mes: suma los ingresos de tus ciudades en la pista de GT. Después paga las tropas y colócalas en tus ciudades desde el inspector.'
-        : 'Paga las tropas en la pista de GT y colócalas en tus ciudades desde el inspector.',
-      rules: info.endsMonth ? ['17', '13'] : ['13'],
     },
   ];
   if (info.attrition) {
     phases.push({
       id: 'attrition',
       name: 'Atrición',
-      how: 'Cada jugador tira un dado y pierde esa parte de sus tropas, sin contar líderes ni unidades especiales.',
+      how: 'Antes de cobrar y contratar: cada jugador tira un dado y pierde esa parte de sus tropas, sin contar líderes ni unidades especiales.',
       rules: ['14'],
     });
   }
+  phases.push({
+    id: 'hire',
+    name: 'Contratación',
+    how: info.endsMonth
+      ? 'Acaba el mes: suma los ingresos de tus ciudades en la pista de GT. Después paga las tropas y colócalas en tus ciudades desde el inspector.'
+      : 'Paga las tropas en la pista de GT y colócalas en tus ciudades desde el inspector.',
+    rules: info.endsMonth ? ['17', '13'] : ['13'],
+  });
   return phases;
 }
 

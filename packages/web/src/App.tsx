@@ -4,6 +4,7 @@ import {
   dispatch,
   hexEquals,
   hexKey,
+  isCavalry,
   magicItem,
   moveCosts,
   movePoints,
@@ -145,6 +146,11 @@ export function App() {
       const left = selectionReach.left === selectionReach.mp ? `${selectionReach.mp} MP` : `${mpText(selectionReach.left)} de ${selectionReach.mp}`;
       hints.push(`${they} ${n === 1 ? 'tiene' : 'tienen'} ${left}${n > 1 ? ' (cuenta la más justa)' : ''}: ${n === 1 ? 'llega' : 'llegan'} a ${reachable} ${reachable === 1 ? 'hex' : 'hexes'} más.`);
     }
+    const cavalry = selectionHere.some((id) => {
+      const t = state.units[id] ? unitType(state.units[id].kind) : undefined;
+      return t ? isCavalry(t) : false;
+    });
+    if (cavalry) hints.push('La caballería no puede entrar en pantanos.');
     if (selectionReach.mode === 'air') hints.push('Vuelan: 1 MP por hex sea cual sea el terreno, pero no pueden acabar en el agua.');
     if (selectionReach.mode === 'sea') hints.push('Es una flota: va por mar, lagos y costa.');
     const mover = state.units[selectionHere[0]!]?.owner ?? null;
@@ -279,30 +285,27 @@ export function App() {
 
   /**
    * Mueve unas fichas pagando los MP del camino más barato. Fuera de su
-   * alcance vuelven a su sitio; con Alt se fuerza (por si el terreno sacado
-   * del escaneo está mal) y gastan todo lo que les queda.
+   * alcance no se mueven: nunca se gasta más movimiento del que tienen.
    */
-  const moveUnits = (unitIds: readonly UnitId[], to: Hex, force = false) => {
+  const moveUnits = (unitIds: readonly UnitId[], to: Hex) => {
     if (!isMapHex(to)) {
       setMessage('Ese punto está fuera del mapa: las fichas vuelven a su sitio.');
       return;
     }
     const costs = moveCosts(state, terrain, unitIds, to);
-    if (!costs && !force) {
+    if (!costs) {
       const reach = reachOf(unitIds);
       const left = reach ? mpText(reach.left) : '0 MP';
       setMessage(
-        `No ${unitIds.length === 1 ? 'llega' : 'llegan'} ${place(to, nameOf, 'a')}: ${reach && reach.left > 0 ? `${unitIds.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left}` : 'no quedan MP este turno'}. Vuelven a su sitio. Si el mapa se equivoca, suelta con Alt para forzarlo.`,
+        `No ${unitIds.length === 1 ? 'llega' : 'llegan'} ${place(to, nameOf, 'a')}: ${reach && reach.left > 0 ? `${unitIds.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left}` : 'no quedan MP este turno'}. Vuelven a su sitio.`,
       );
       return;
     }
-    const mp = costs ?? unitIds.map((id) => (state.units[id] ? movePoints(state.units[id]).left : 0));
-    const moved = run({ type: 'moveUnits', unitIds, to, mp }, () => {
+    const moved = run({ type: 'moveUnits', unitIds, to, mp: costs }, () => {
       const what =
         unitIds.length === 1
           ? `${unitName(state.units[unitIds[0]!]?.kind ?? '')} movida ${place(to, nameOf, 'a')}`
           : `${unitIds.length} fichas movidas ${place(to, nameOf, 'a')}`;
-      if (!costs) return `${what}, forzando: según el mapa no llegaban, así que gastan todos sus MP.`;
       const spent = Math.max(...costs);
       return `${what}: ${spent === 0.5 ? 'medio MP' : `${String(spent).replace('.5', ' y medio')} MP`}.`;
     });

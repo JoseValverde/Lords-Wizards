@@ -144,7 +144,7 @@ const RULES: readonly RuleRef[] = [
       'Cada bando elige qué fichas pierde. El combate sigue hasta que un bando se retira o desaparece.',
       'Tras la primera ronda, un bando puede intentar retirarse sacando 1 o 2 en un dado, y se aleja de uno a tres hexes.',
     ],
-    note: 'El reglamento se contradice: aquí dice que, si se retiran los dos, primero lo hace el defensor; la hoja de la tabla de combate dice que el atacante.',
+    note: 'Esta regla dice que, si se retiran los dos, primero lo hace el defensor; la hoja de la tabla de combate dice que el atacante. La mesa sigue la regla: el atacante declara primero, si los dos quieren irse la batalla acaba sin tirar, se retira antes el defensor y el atacante no puede entrar en el hex que deja.',
   },
   {
     id: '9',
@@ -212,7 +212,7 @@ const RULES: readonly RuleRef[] = [
       'Al final de los turnos 6, 12 y 18 de cada año, cada jugador pierde una parte de sus tropas según un dado: del 5 % al 30 %.',
       'No cuentan los líderes, las unidades especiales, las flotas de guerra ni lo que va embarcado.',
     ],
-    note: 'La hoja de fases solo lista atrición hasta el turno 48, y la regla 15 sitúa la del turno 6 en Falcon, aunque ese turno cierra Dove. La mesa sigue la regla 15 (también en el 54) y el calendario calculado.',
+    note: 'La atrición va después del combate y antes de cobrar y contratar, como dicen esta regla, la 18 y la de impuestos; la hoja de fases la pone al final. Las tropas recién contratadas no la sufren. La hoja de fases solo la lista hasta el turno 48, y la regla 15 sitúa la del turno 6 en Falcon, aunque ese turno cierra Dove: la mesa sigue la regla 15 (también en el 54) y el calendario calculado.',
   },
   {
     id: '15',
@@ -246,7 +246,7 @@ const RULES: readonly RuleRef[] = [
       'Cada ciudad y cada pueblo da cada mes tantos GT como su número a quien lo controla.',
       'Se cobra al acabar el mes, es decir, cada dos turnos.',
     ],
-    note: 'El reglamento no aclara el orden del final de turno: la regla 18 cobra después de la atrición, y la hoja de fases cobra y contrata antes.',
+    note: 'Se cobra después de la atrición y antes de contratar, como dicen las reglas 14 y 18. La hoja de fases cobra y contrata antes de la atrición: la mesa sigue el texto.',
   },
   {
     id: '19',
@@ -313,6 +313,7 @@ const RULES: readonly RuleRef[] = [
     summary: [
       'Suma el ataque de todos los atacantes y resta la defensa de todos los defensores: la diferencia da la columna. El terreno, la ciudad, el castillo y el río la mueven a la izquierda. Tira un dado: a la izquierda de la barra, las fichas que pierde el atacante; a la derecha, las del defensor. Cada bando elige cuáles.',
     ],
+    note: 'La hoja dice que, si los dos bandos se retiran, primero lo hace el atacante; la regla 8c2.1 dice que el defensor. La mesa sigue la regla.',
     table: 'crt',
   },
   {
@@ -324,7 +325,7 @@ const RULES: readonly RuleRef[] = [
     summary: [
       'Coste en MP de entrar en cada terreno y ventaja del defensor. Las carreteras y caminos solo cuentan si se viene por ellos; para el combate cuenta el terreno de fondo.',
     ],
-    note: 'Para el río, la tabla pone "+3" de defensa, pero la regla 8e.2 y su ejemplo dan una columna a la izquierda: la mesa sigue la regla. El pantano cuesta 3 "a lo que no es caballería" y no dice qué pagan los caballos.',
+    note: 'Para el río, la tabla pone "+3" de defensa, pero la regla 8e.2 y su ejemplo dan una columna a la izquierda: la mesa sigue la regla. El pantano cuesta 3 "a lo que no es caballería": la caballería no entra, porque la regla de nieve (7c) solo la deja pisar pantano helado.',
     table: 'tec',
   },
   {
@@ -334,9 +335,10 @@ const RULES: readonly RuleRef[] = [
     page: null,
     pdfPage: 76,
     summary: [
-      'Movimiento (por tierra, mar y aire), investigación de leyendas, combate (objetos mágicos, duelos de Wizards y de Lords, combate normal, retirada y avance) y contratación (ingresos y contratar).',
-      'Después se colocan las tropas contratadas y, cada tres meses, hay atrición.',
+      'Movimiento (por tierra, mar y aire), investigación de leyendas y combate (objetos mágicos, duelos de Wizards y de Lords, combate normal, retirada y avance).',
+      'Después, cada tres meses, atrición. Luego ingresos al acabar el mes, contratación y colocación de las tropas contratadas.',
     ],
+    note: 'La hoja pone la atrición al final del turno, pero las reglas 14 y 18 la ponen después del combate y antes de cobrar y contratar. La mesa sigue las reglas.',
   },
 ];
 

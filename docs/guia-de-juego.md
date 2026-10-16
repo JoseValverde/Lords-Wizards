@@ -59,8 +59,8 @@ El panel **Qué puedes hacer** lista las fases en orden. Toca una para marcar po
    - Si es un objeto, elige quién se lo queda y pulsa *Coger*.
    - Si es un monstruo o nada, *Retirar del mapa* cuando corresponda.
 3. **Combate.** Mira cómo se resuelve en [Combate](#combate).
-4. **Contratación.** Si el turno cierra el mes, suma los ingresos de tus ciudades en la pista de oro. Después paga las tropas que contrates y colócalas en tus ciudades desde el inspector (*Añadir ficha aquí*). La mesa no cobra el coste sola: réstalo tú.
-5. **Atrición**, solo al final de los turnos 6, 12 y 18 de cada año. La pista de turnos marca esas casillas y el panel lo avisa.
+4. **Atrición**, solo en los turnos 6, 12 y 18 de cada año, y antes de cobrar y contratar: las tropas que contrates ese turno no la sufren. La pista de turnos marca esas casillas y el panel lo avisa.
+5. **Contratación.** Si el turno cierra el mes, suma los ingresos de tus ciudades en la pista de oro. Después paga las tropas que contrates y colócalas en tus ciudades desde el inspector (*Añadir ficha aquí*). La mesa no cobra el coste sola: réstalo tú.
 
 Debajo de las fases, el panel avisa de lo que trae el turno siguiente: si se cobran ingresos, si hay atrición o si empieza año.
 
@@ -81,6 +81,7 @@ La zona tiene en cuenta:
 - Los acantilados de la costa.
 - Las fichas enemigas: no se entra en su hex ni se pasa por él.
 - Las ciudades que aún tienen leyenda: no se entra hasta conquistarlas.
+- Los pantanos, en los que la caballería no puede entrar.
 
 ### Mover
 
@@ -89,7 +90,7 @@ Arrastra la pila y suéltala en el hex de destino. Mientras arrastras, una etiqu
 - "Quedan 1 y medio MP": llega, y le quedarán esos puntos.
 - "Sin MP de sobra": llega justo.
 - "Solo este hex (regla 7b.5)": llega, pero gasta todo su movimiento.
-- "No llega (Alt para forzar)": si la sueltas ahí, vuelve a su sitio.
+- "No llega": si la sueltas ahí, vuelve a su sitio. Ninguna ficha puede gastar más MP de los que tiene.
 
 Al soltarla, la mesa cobra el camino más barato hasta ese hex. Da igual por dónde la hayas arrastrado: no hace falta ir hex a hex, aunque también puedes.
 
@@ -104,13 +105,11 @@ Cada ficha lleva sus propios MP. Una pila llega donde llega **su ficha más just
 - **Las pilas que no están abiertas en el inspector** se mueven enteras.
 - **Puedes juntar en un hex todas las fichas propias que quieras.** Al juntarse, cada una conserva lo que le quedaba.
 
-### Forzar un movimiento: soltar con Alt
+### Si el mapa se equivoca
 
-El terreno del mapa se ha sacado del escaneo de forma automática y puede tener algún error: una carretera que no está, un río de más, un bosque que es claro.
+El terreno del mapa se ha sacado del escaneo de forma automática y puede tener algún error: una carretera que no está, un río de más, un bosque que es claro. La mesa no deja saltarse el límite de movimiento, ni siquiera en ese caso.
 
-Si estáis seguros de que la mesa se equivoca, **mantén pulsada la tecla Alt** (⌥ Option en Mac) **al soltar la pila**. La pila se moverá aunque la mesa diga que no llega, y sus fichas gastarán todo lo que les quedaba. La barra lo avisa, y el registro lo apunta como cualquier otro movimiento.
-
-Úsalo solo para errores del mapa, de común acuerdo. Si encontráis uno, apuntad el hex (sale en la barra de arriba al pasar el puntero) para corregirlo.
+Si encontráis un error, apuntad el hex (sale en la barra de arriba al pasar el puntero) y qué tiene de verdad, para corregirlo en el mapa. Mientras tanto, la jugada se puede hacer en dos turnos, o con *Añadir ficha aquí* y la ✕ del inspector si estáis de acuerdo los dos.
 
 ### Lo que cuesta moverse
 
@@ -118,7 +117,8 @@ Si estáis seguros de que la mesa se equivoca, **mantén pulsada la tecla Alt** 
 | --- | --- |
 | Claro | 1 MP |
 | Bosque o desierto | 2 MP |
-| Montaña o pantano | 3 MP |
+| Montaña | 3 MP |
+| Pantano | 3 MP; la caballería no puede entrar |
 | Ciudad | ½ MP, vengas de donde vengas |
 | Un hex por la misma carretera por la que vienes | ½ MP |
 | Un hex por el mismo camino por el que vienes | 1 MP, sea cual sea el terreno |
@@ -142,6 +142,8 @@ La mesa no resuelve el combate todavía; lo hacéis vosotros con la mesa al lado
 2. En el panel de dados, abre la **Tabla de combate** y busca la columna de la diferencia. El terreno, la ciudad, el castillo y el río la mueven a la izquierda, a favor de quien defiende: lo tienes en la **Tabla de terreno**.
 3. Tira **1d6** en el panel de dados. Escribe el motivo ("combate en Gelken") si quieres que el registro lo recuerde.
 4. Cada bando elige qué fichas pierde y las quita con la ✕ del inspector.
+5. Si nadie ha caído del todo, se sigue con otra ronda. Antes de cada ronda, a partir de la segunda, se puede intentar la retirada: el atacante dice primero si se retira, y lo consigue sacando 1 o 2 en un dado; después, el defensor igual. Quien se retira se aleja de uno a tres hexes.
+6. Si los dos bandos quieren retirarse, la batalla se acaba sin tirar: se retira primero el defensor, y el atacante no puede entrar en el hex que deja.
 
 Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar, sale lo mismo. Así nadie puede repetir una tirada que no le gusta.
 
@@ -174,14 +176,15 @@ Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar
 | `+` / `-` | Acercar / alejar |
 | `0` | Ver el mapa entero |
 | Escape | Cerrar la ficha de ayuda, la ventana de regla activa o la selección |
-| Alt (⌥) al soltar una pila | Forzar el movimiento aunque el mapa diga que no llega |
 | Rueda o pellizco | Zoom en el punto del puntero |
 
 ## Reglas que la mesa interpreta
 
-El reglamento de 1977 tiene algún hueco y alguna contradicción. Donde afectan al movimiento, la mesa hace esto:
+El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas publicadas, así que la mesa sigue el texto de las reglas cuando una hoja resumen dice otra cosa:
 
-- **El pantano cuesta 3 MP a todas las fichas, también a la caballería.** La tabla de terreno no dice qué pagan los caballos.
+- **La caballería no entra en pantanos.** La tabla de terreno solo da el coste del pantano a "lo que no es caballería", y la regla de nieve deja claro que los caballos solo pisan pantano helado. El resto de fichas paga 3 MP.
+- **La atrición va después del combate y antes de cobrar y contratar,** como dicen las reglas 14 y 18. La hoja de fases la pone al final del turno.
+- **Si los dos bandos se retiran, primero lo hace el defensor,** como dice la regla 8c2.1. La hoja de la tabla de combate dice que el atacante.
 - **En las ruinas con leyenda se puede entrar.** Solo las ciudades con leyenda bloquean el paso (regla 7b.61).
 - **El río en combate desplaza una columna, y solo si todos los atacantes lo cruzan,** como dice la regla 8e.2. La tabla de terreno dice "+3".
 

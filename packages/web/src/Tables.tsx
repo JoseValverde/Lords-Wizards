@@ -56,7 +56,7 @@ export function TecTable() {
             return (
               <tr key={t}>
                 <th scope="row">{e.name}</th>
-                <td>{t === 'swamp' ? '3 (sin caballería)' : e.moveCost}</td>
+                <td>{t === 'swamp' ? '3; la caballería no entra' : e.moveCost}</td>
                 <td>
                   {e.defensePerUnit > 0 && `+${e.defensePerUnit} por ficha, `}
                   {shiftText(e.columnShift)}
