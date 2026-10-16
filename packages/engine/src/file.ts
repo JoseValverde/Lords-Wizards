@@ -1,0 +1,218 @@
+import { LAST_TURN } from './calendar.ts';
+import { dealLegends, identifyItem } from './deal.ts';
+import type { GameEvent } from './events.ts';
+import { applyEvent, isMp, MAX_DICE_PER_ROLL, replay, type Game } from './game.ts';
+import { isHex } from './hex.ts';
+import { legendDefinition, magicItem } from './legends.ts';
+import { rollDice, type RngState } from './rng.ts';
+import { ALIGNMENTS, type GameState } from './state.ts';
+import { isUnitKind } from './units.ts';
+
+/**
+ * Fichero de partida: el historial de eventos y poco más. Sirve para guardar
+ * en el navegador y para jugar a distancia pasándose el fichero por turnos.
+ */
+
+export const GAME_FILE_FORMAT = 'lords-and-wizards-partida';
+export const GAME_FILE_VERSION = 1;
+
+export interface GameFile {
+  readonly format: typeof GAME_FILE_FORMAT;
+  readonly version: typeof GAME_FILE_VERSION;
+  /** Nombre que le da quien guarda, para reconocer la partida. */
+  readonly name: string;
+  /** Fecha ISO de cuando se guardó. */
+  readonly savedAt: string;
+  /** Órdenes de preparación: no se deshacen y el registro las resume en una. */
+  readonly setupSteps: number;
+  readonly history: readonly (readonly GameEvent[])[];
+}
+
+export type ReadGameFileResult =
+  | { readonly ok: true; readonly file: GameFile; readonly game: Game }
+  | { readonly ok: false; readonly error: string };
+
+export function toGameFile(game: Game, options: { name: string; setupSteps: number; savedAt?: Date }): GameFile {
+  return {
+    format: GAME_FILE_FORMAT,
+    version: GAME_FILE_VERSION,
+    name: options.name,
+    savedAt: (options.savedAt ?? new Date()).toISOString(),
+    setupSteps: options.setupSteps,
+    history: game.history,
+  };
+}
+
+/**
+ * Lee y comprueba un fichero de partida ya convertido desde JSON.
+ *
+ * Además de la forma de cada evento, rehace la partida comprobando que cada
+ * tirada sale del dado con semilla en el punto en que se hizo: un fichero con
+ * los dados retocados se rechaza.
+ */
+export function readGameFile(data: unknown): ReadGameFileResult {
+  const fail = (error: string): ReadGameFileResult => ({ ok: false, error });
+  if (!isObject(data)) return fail('El fichero no es una partida de Lords & Wizards.');
+  if (data.format !== GAME_FILE_FORMAT) return fail('El fichero no es una partida de Lords & Wizards.');
+  if (data.version !== GAME_FILE_VERSION) return fail(`Versión de fichero no compatible: ${String(data.version)}.`);
+  if (typeof data.name !== 'string') return fail('Falta el nombre de la partida.');
+  if (typeof data.savedAt !== 'string' || Number.isNaN(Date.parse(data.savedAt))) return fail('Falta la fecha de guardado.');
+  if (!Array.isArray(data.history) || data.history.length === 0) return fail('La partida no tiene historial.');
+  const setupSteps = data.setupSteps;
+  if (!Number.isInteger(setupSteps) || (setupSteps as number) < 0 || (setupSteps as number) > data.history.length - 1) {
+    return fail('El número de órdenes de preparación no cuadra con el historial.');
+  }
+
+  const history: GameEvent[][] = [];
+  for (const [i, entry] of data.history.entries()) {
+    if (!Array.isArray(entry) || entry.length === 0) return fail(`La orden ${i} está vacía o mal formada.`);
+    for (const event of entry) {
+      const problem = eventProblem(event);
+      if (problem) return fail(`La orden ${i} tiene un evento no válido: ${problem}`);
+    }
+    history.push(entry as GameEvent[]);
+  }
+  const first = history[0]!;
+  if (first.length !== 1 || first[0]!.type !== 'GameCreated') return fail('El historial debe empezar creando la partida.');
+
+  try {
+    let state = replay([first]);
+    for (const [i, entry] of history.slice(1).entries()) {
+      for (const event of entry) {
+        if (!randomnessMatches(state, event)) {
+          return fail(`El azar de la orden ${i + 1} no sale del dado de la partida: el fichero se ha modificado.`);
+        }
+        state = applyEvent(state, event);
+      }
+    }
+    const file: GameFile = {
+      format: GAME_FILE_FORMAT,
+      version: GAME_FILE_VERSION,
+      name: data.name,
+      savedAt: data.savedAt,
+      setupSteps: setupSteps as number,
+      history,
+    };
+    return { ok: true, file, game: { history, state } };
+  } catch (error) {
+    return fail(`La partida no se puede rehacer: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** Lee un fichero de partida desde su texto JSON. */
+export function parseGameFile(text: string): ReadGameFileResult {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, error: 'El fichero no es JSON válido.' };
+  }
+  return readGameFile(data);
+}
+
+/**
+ * Si `next` continúa la partida `current`: mismo principio y, como mucho,
+ * órdenes nuevas al final. Devuelve cuántas órdenes nuevas trae, o null si
+ * es otra partida o una versión que ha deshecho algo de la actual.
+ */
+export function continuation(current: Game, next: Game): number | null {
+  if (next.history.length < current.history.length) return null;
+  for (let i = 0; i < current.history.length; i++) {
+    if (JSON.stringify(current.history[i]) !== JSON.stringify(next.history[i])) return null;
+  }
+  return next.history.length - current.history.length;
+}
+
+/**
+ * Los eventos con azar (tiradas, reparto de leyendas, identificación de
+ * objetos) se rehacen con el dado de la partida y tienen que dar lo mismo.
+ */
+function randomnessMatches(state: GameState, event: GameEvent): boolean {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  switch (event.type) {
+    case 'DiceRolled': {
+      const [values, rng] = rollDice(state.rng, event.values.length, event.sides);
+      return same(values, event.values) && same(rng, event.rng);
+    }
+    case 'LegendsSetUp': {
+      const result = dealLegends(state.rng, event.deals, event.spots);
+      return same(result.dealt, event.dealt) && same(result.discarded, event.discarded) && same(result.placed, event.placed) && same(result.rng, event.rng);
+    }
+    case 'ItemIdentified': {
+      const legend = state.legends[event.legendId];
+      if (!legend) return false;
+      const result = identifyItem(state, legend.counter);
+      return same(result.rolls, event.rolls) && result.item === event.item && same(result.rng, event.rng);
+    }
+    default:
+      return true;
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const isText = (v: unknown): v is string => typeof v === 'string';
+const isId = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+const isInt = (v: unknown): v is number => Number.isInteger(v);
+const isLegendId = (v: unknown): v is string => typeof v === 'string' && legendDefinition(v) !== undefined;
+
+function isRngState(v: unknown): v is RngState {
+  return Array.isArray(v) && v.length === 4 && v.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff);
+}
+
+/** Qué falla en un evento, o null si su forma es correcta. */
+function eventProblem(e: unknown): string | null {
+  if (!isObject(e) || !isText(e.type)) return 'no es un evento';
+  switch (e.type) {
+    case 'GameCreated':
+      return isId(e.seed) ? null : 'semilla vacía';
+    case 'PlayerJoined':
+      return isId(e.playerId) && isId(e.name) && ALIGNMENTS.includes(e.alignment as never) ? null : 'jugador mal formado';
+    case 'UnitPlaced':
+      if (!isId(e.unitId) || !(e.owner === null || isId(e.owner)) || !isHex(e.hex)) return 'ficha mal formada';
+      return isText(e.kind) && isUnitKind(e.kind) ? null : `tipo de ficha desconocido: ${String(e.kind)}`;
+    case 'UnitMoved':
+      return isId(e.unitId) && isHex(e.to) && (e.mp === undefined || isMp(e.mp)) ? null : 'movimiento mal formado';
+    case 'UnitRemoved':
+      return isId(e.unitId) ? null : 'retirada mal formada';
+    case 'GoldAdjusted':
+      return isId(e.playerId) && isInt(e.amount) && e.amount !== 0 && isText(e.reason) ? null : 'cambio de oro mal formado';
+    case 'GoldTransferred':
+      return isId(e.from) && isId(e.to) && e.from !== e.to && isInt(e.amount) && e.amount > 0 ? null : 'transferencia mal formada';
+    case 'DiceRolled': {
+      const values = e.values;
+      const sides = e.sides;
+      if (!isText(e.purpose) || !isInt(sides) || sides < 2 || !isRngState(e.rng)) return 'tirada mal formada';
+      if (!Array.isArray(values) || values.length < 1 || values.length > MAX_DICE_PER_ROLL) return 'tirada mal formada';
+      return values.every((v) => isInt(v) && v >= 1 && v <= sides) ? null : 'valores de dado imposibles';
+    }
+    case 'TurnAdvanced':
+      return isInt(e.turn) && e.turn >= 2 && e.turn <= LAST_TURN ? null : 'turno fuera de partida';
+    case 'CastlePlaced':
+      return isId(e.castleId) && isHex(e.hex) && (e.owner === null || isId(e.owner)) ? null : 'castillo mal formado';
+    case 'LegendsSetUp': {
+      const deals = e.deals;
+      const okDeals = Array.isArray(deals) && deals.every((d) => isObject(d) && isId(d.playerId) && isInt(d.cities) && d.cities >= 0);
+      const okSpots = Array.isArray(e.spots) && e.spots.every(isHex);
+      const okDealt = Array.isArray(e.dealt) && e.dealt.every((d) => isObject(d) && isLegendId(d.legendId) && isId(d.playerId));
+      const okDiscarded = Array.isArray(e.discarded) && e.discarded.every(isLegendId);
+      const okPlaced = Array.isArray(e.placed) && e.placed.every((p) => isObject(p) && isLegendId(p.legendId) && isHex(p.hex));
+      return okDeals && okSpots && okDealt && okDiscarded && okPlaced && isRngState(e.rng) ? null : 'reparto de leyendas mal formado';
+    }
+    case 'LegendRevealed':
+    case 'LegendRemoved':
+      return isLegendId(e.legendId) ? null : 'leyenda desconocida';
+    case 'LegendItemTaken':
+      return isLegendId(e.legendId) && isId(e.playerId) ? null : 'objeto mal formado';
+    case 'ItemIdentified':
+      return isLegendId(e.legendId) && Array.isArray(e.rolls) && e.rolls.every((r) => isInt(r) && r >= 1 && r <= 6) && isText(e.item) && magicItem(e.item) && isRngState(e.rng)
+        ? null
+        : 'identificación mal formada';
+    case 'ItemTransferred':
+      return isLegendId(e.legendId) && isId(e.from) && isId(e.to) && e.from !== e.to ? null : 'paso de objeto mal formado';
+    default:
+      return `tipo de evento desconocido: ${e.type}`;
+  }
+}

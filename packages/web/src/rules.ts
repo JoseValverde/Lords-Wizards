@@ -1,0 +1,357 @@
+/**
+ * Referencias al reglamento para el registro y las ventanas de reglas.
+ *
+ * Los resúmenes son propios, no el texto del reglamento: explican la regla en
+ * pocas líneas y remiten a la página del libro para leerla entera. La página
+ * del libro (`page`) es la que lleva impresa; `pdfPage` es la del PDF escaneado,
+ * que tiene 18 páginas de portada e historia delante de las reglas.
+ */
+
+export interface RuleRef {
+  readonly id: string;
+  /** "Regla 7", "Hoja de fases"… */
+  readonly label: string;
+  readonly title: string;
+  /** Página impresa del reglamento; null para las hojas de tablas, que no la llevan. */
+  readonly page: number | null;
+  readonly pdfPage: number;
+  readonly summary: readonly string[];
+  /** Contradicciones o huecos del reglamento que afectan a la regla, y qué hace la mesa. */
+  readonly note?: string;
+  /** Tabla que la ventana dibuja debajo del resumen. */
+  readonly table?: 'crt' | 'tec';
+}
+
+const RULES: readonly RuleRef[] = [
+  {
+    id: '2',
+    label: 'Regla 2',
+    title: 'Curso de la partida',
+    page: 2,
+    pdfPage: 20,
+    summary: [
+      'La partida se cuenta en años de nueve meses, y cada mes tiene dos turnos.',
+      'En cada turno los jugadores van por orden: uno mueve y combate mientras los demás esperan. Cuando han jugado todos, avanza el turno.',
+    ],
+  },
+  {
+    id: '3',
+    label: 'Regla 3',
+    title: 'Las unidades',
+    page: 2,
+    pdfPage: 20,
+    summary: [
+      'Cada ficha de tropa lleva tres números: ataque, defensa y movimiento (por ejemplo, 4-3-3).',
+      'Hay fichas que no son tropas, como castillos, marcadores de oro o de control.',
+    ],
+  },
+  {
+    id: '5',
+    label: 'Regla 5',
+    title: 'Los líderes',
+    page: 5,
+    pdfPage: 23,
+    summary: [
+      'Cada jugador es un Lord, un Wizard o ambos; con 2 a 6 jugadores, cada uno lleva los dos.',
+      'Un líder sin tropas es una ficha 0-0-10. En el Básico, si le atacan estando solo, queda eliminado, y quien pierde su último líder sale de la partida.',
+    ],
+    note: 'La captura de líderes es una regla Opcional y todavía hay que decidir cómo encaja con esta eliminación.',
+  },
+  {
+    id: '5a',
+    label: 'Regla 5a',
+    title: 'Los Lords',
+    page: 5,
+    pdfPage: 23,
+    summary: [
+      'Empiezan con 120 GT y 3 de infantería ligera de su alineamiento, en una ciudad con castillo.',
+      'Suben de nivel con la experiencia, cada tres meses, y al ganar un duelo contra otro Lord.',
+    ],
+  },
+  {
+    id: '5b',
+    label: 'Regla 5b',
+    title: 'Los Wizards',
+    page: 5,
+    pdfPage: 23,
+    summary: [
+      'Empiezan con 75 GT y 2 de ballesteros de su alineamiento, en una ciudad con castillo.',
+      'Suben de nivel estudiando cuatro turnos seguidos en una ciudad o en unas ruinas, sin combatir ni contratar, o al ganar un duelo mágico.',
+    ],
+  },
+  {
+    id: '5c',
+    label: 'Reglas 5c y 20',
+    title: 'Alineamientos',
+    page: 6,
+    pdfPage: 24,
+    summary: [
+      'Orden, Neutralidad o Caos. Se elige al empezar y no se cambia en toda la partida.',
+      'El alineamiento decide qué tropas se pueden contratar y qué objetos mágicos se pueden usar. Las alianzas, en cambio, son libres.',
+    ],
+  },
+  {
+    id: '6',
+    label: 'Regla 6',
+    title: 'Talentos de Oro',
+    page: 6,
+    pdfPage: 24,
+    summary: [
+      'Los GT son el dinero del juego. Se apuntan en la pista de tres filas: centenas, decenas y unidades.',
+      'Se gastan sobre todo en contratar tropas y se ganan con los ingresos de ciudades y pueblos.',
+    ],
+  },
+  {
+    id: '7',
+    label: 'Regla 7',
+    title: 'Movimiento',
+    page: 7,
+    pdfPage: 25,
+    summary: [
+      'En la fase de movimiento se mueven las fichas que se quiera, hex a hex, gastando puntos de movimiento según el terreno.',
+      'Nunca se entra en un hex con fichas de otro jugador, y el movimiento va siempre antes del combate. Moverse no obliga a atacar.',
+    ],
+  },
+  {
+    id: '7a.2',
+    label: 'Regla 7a.2',
+    title: 'Apilamiento',
+    page: 8,
+    pdfPage: 26,
+    summary: [
+      'Puedes juntar en un hex todas las fichas propias que quieras. Dentro de un castillo caben cinco.',
+      'Tus fichas no pueden compartir hex con las de otro jugador.',
+    ],
+  },
+  {
+    id: '8',
+    label: 'Regla 8',
+    title: 'Combate',
+    page: 12,
+    pdfPage: 30,
+    summary: [
+      'Después de mover se puede atacar a hexes vecinos. Se suma el ataque de todos los atacantes y la defensa de todos los defensores.',
+      'La diferencia da la columna de la tabla de combate y un dado da las bajas de cada bando. El terreno desplaza la columna a favor del defensor.',
+    ],
+  },
+  {
+    id: '8c',
+    label: 'Regla 8c',
+    title: 'Bajas y retirada',
+    page: 14,
+    pdfPage: 32,
+    summary: [
+      'Cada bando elige qué fichas pierde. El combate sigue hasta que un bando se retira o desaparece.',
+      'Tras la primera ronda, un bando puede intentar retirarse sacando 1 o 2 en un dado, y se aleja de uno a tres hexes.',
+    ],
+    note: 'El reglamento se contradice: aquí dice que, si se retiran los dos, primero lo hace el defensor; la hoja de la tabla de combate dice que el atacante.',
+  },
+  {
+    id: '9',
+    label: 'Regla 9',
+    title: 'Castillos',
+    page: 17,
+    pdfPage: 35,
+    summary: [
+      'Dentro de un castillo caben cinco fichas de combate; los líderes y los objetos no cuentan. Cada ficha de dentro suma 1 a su defensa, y quien ataca un castillo desplaza dos columnas a la izquierda.',
+      'Una ciudad la controla quien tiene fichas en la ciudad, no en el castillo. Las fichas de dentro de un castillo no pueden retirarse del combate.',
+    ],
+    note: 'La mesa todavía no distingue entre fichas dentro y fuera del castillo: llegará con el bloque de ciudades del motor.',
+  },
+  {
+    id: '10',
+    label: 'Regla 10',
+    title: 'Defensas de ciudad',
+    page: 19,
+    pdfPage: 37,
+    summary: [
+      'Una ciudad que aún tiene su leyenda no se puede atravesar ni ocupar. Al atacarla se tira un dado: el resultado por el valor de la ciudad da la fuerza de sus defensas, en fichas de 4, 2 y 1.',
+      'Si la leyenda es un objeto mágico, se lo queda quien vence a todos los defensores.',
+    ],
+  },
+  {
+    id: '11',
+    label: 'Regla 11',
+    title: 'Leyendas',
+    page: 21,
+    pdfPage: 39,
+    summary: [
+      'Cada ciudad y las dos ruinas tienen una leyenda boca abajo: un monstruo, un objeto mágico o nada.',
+      'Al empezar, cada jugador recibe una por ciudad que controla y se queda los objetos; los monstruos y las leyendas en blanco salen de la partida. Después se añaden los tres Anillos de Poder y el resto se reparte por las ciudades neutrales y las ruinas.',
+    ],
+  },
+  {
+    id: '12',
+    label: 'Regla 12',
+    title: 'Conocimiento común',
+    page: 22,
+    pdfPage: 40,
+    summary: [
+      'Un objeto mágico descubierto queda boca arriba: todos saben qué es y quién lo tiene.',
+      'Los objetos se pueden comprar, vender, regalar, prestar o destruir como acuerden los jugadores.',
+    ],
+  },
+  {
+    id: '13',
+    label: 'Regla 13',
+    title: 'Contratar unidades',
+    page: 22,
+    pdfPage: 40,
+    summary: [
+      'Al final del turno se contratan tropas en las ciudades propias, pagando su coste en GT y solo de tu alineamiento.',
+      'Las unidades especiales (ents, rocs, trolls, gigantes, dragones…) hay que buscarlas con un líder en el terreno adecuado y una tirada.',
+    ],
+  },
+  {
+    id: '14',
+    label: 'Regla 14',
+    title: 'Atrición',
+    page: 24,
+    pdfPage: 42,
+    summary: [
+      'Al final de los turnos 6, 12 y 18 de cada año, cada jugador pierde una parte de sus tropas según un dado: del 5 % al 30 %.',
+      'No cuentan los líderes, las unidades especiales, las flotas de guerra ni lo que va embarcado.',
+    ],
+    note: 'La hoja de fases solo lista atrición hasta el turno 48, y la regla 15 sitúa la del turno 6 en Falcon, aunque ese turno cierra Dove. La mesa sigue la regla 15 (también en el 54) y el calendario calculado.',
+  },
+  {
+    id: '15',
+    label: 'Regla 15',
+    title: 'Turnos y duración',
+    page: 25,
+    pdfPage: 43,
+    summary: [
+      'Dos turnos por mes y nueve meses por año. La partida termina como mucho al acabar el tercer año: 54 turnos.',
+      'Antes de empezar se decide el orden de los jugadores, que se mantiene en cada turno.',
+    ],
+  },
+  {
+    id: '16',
+    label: 'Regla 16',
+    title: 'Cómo se gana',
+    page: 25,
+    pdfPage: 43,
+    summary: [
+      'La partida acaba antes si solo quedan líderes de un jugador o si todos lo acuerdan.',
+      'Si se llega al final, gana quien tenga más niveles; si empatan, más ingresos, después más objetos mágicos de su alineamiento y por último más oro.',
+    ],
+  },
+  {
+    id: '17',
+    label: 'Regla 17',
+    title: 'Ingresos',
+    page: 26,
+    pdfPage: 44,
+    summary: [
+      'Cada ciudad y cada pueblo da cada mes tantos GT como su número a quien lo controla.',
+      'Se cobra al acabar el mes, es decir, cada dos turnos.',
+    ],
+    note: 'El reglamento no aclara el orden del final de turno: la regla 18 cobra después de la atrición, y la hoja de fases cobra y contrata antes.',
+  },
+  {
+    id: '19',
+    label: 'Regla 19',
+    title: 'Diplomacia',
+    page: 27,
+    pdfPage: 45,
+    summary: [
+      'Se puede pactar con cualquiera, incluso con el alineamiento contrario, y conviene hablar antes de cada turno.',
+      'Ningún pacto obliga: se puede prestar oro, comerciar con objetos y romper alianzas.',
+    ],
+  },
+  {
+    id: '21',
+    label: 'Regla 21',
+    title: 'Objetos mágicos',
+    page: 28,
+    pdfPage: 46,
+    summary: [
+      'Hay siete categorías: espadas, cuernos y tambores, anillos y joyas, túnicas, pergaminos, Magia y Anillos de Poder. La ficha dice la categoría y el alineamiento; un dado en la tabla de objetos dice cuál es.',
+      'Solo los usa un líder de su mismo alineamiento; los de Magia, cualquier Wizard. Un líder usa un objeto por ronda de combate. Si muere quien lo lleva, el objeto pasa a quien lo venció.',
+    ],
+  },
+  {
+    id: '22',
+    label: 'Regla 22',
+    title: 'Monstruos',
+    page: 30,
+    pdfPage: 48,
+    summary: [
+      'Un monstruo descubierto defiende su ciudad junto a las defensas de la ciudad. Su letra dice qué es en la tabla de monstruos.',
+      'Los líderes locales (C, D, H, M y N) tiran un dado para saber si son Lord o Wizard y otro para su nivel, y no salen de la ciudad.',
+    ],
+  },
+  {
+    id: 'mit',
+    label: 'Hoja MIT',
+    title: 'Tabla de objetos mágicos',
+    page: null,
+    pdfPage: 71,
+    summary: [
+      'Para cada categoría y alineamiento, un dado del 1 al 6 dice qué objeto es. En la categoría Magia no puede haber dos iguales: si sale uno que ya tiene alguien, se vuelve a tirar.',
+      'Los Anillos de Poder no se tiran: hay uno por alineamiento.',
+    ],
+  },
+  {
+    id: '23',
+    label: 'Regla 23',
+    title: 'Cómo empezar',
+    page: 30,
+    pdfPage: 48,
+    summary: [
+      'Con 2 a 5 jugadores, cada uno tira por un imperio (un grupo de ciudades con capital y castillo) y lleva un Lord y un Wizard.',
+      'Antes del primer movimiento se contrata con el tesoro inicial, y cada jugador recibe una leyenda por cada ciudad que controla.',
+    ],
+    note: 'En esta mesa los imperios del estreno son fijos: Delvor (Orden) contra Lavidian (Caos). Los castillos y el reparto de leyendas los hace la mesa al empezar.',
+  },
+  {
+    id: 'crt',
+    label: 'Hoja de combate',
+    title: 'Tabla de combate (CRT)',
+    page: null,
+    pdfPage: 82,
+    summary: [
+      'Suma el ataque de todos los atacantes y resta la defensa de todos los defensores: la diferencia da la columna. El terreno, la ciudad, el castillo y el río la mueven a la izquierda. Tira un dado: a la izquierda de la barra, las fichas que pierde el atacante; a la derecha, las del defensor. Cada bando elige cuáles.',
+    ],
+    table: 'crt',
+  },
+  {
+    id: 'tec',
+    label: 'Hoja de terreno',
+    title: 'Tabla de efectos del terreno (TEC)',
+    page: null,
+    pdfPage: 83,
+    summary: [
+      'Coste en MP de entrar en cada terreno y ventaja del defensor. Las carreteras y caminos solo cuentan si se viene por ellos; para el combate cuenta el terreno de fondo.',
+    ],
+    note: 'Para el río, la tabla pone "+3" de defensa, pero la regla 8e.2 y su ejemplo dan una columna a la izquierda: la mesa sigue la regla. El pantano cuesta 3 "a lo que no es caballería" y no dice qué pagan los caballos.',
+    table: 'tec',
+  },
+  {
+    id: 'fases',
+    label: 'Hoja de fases',
+    title: 'Orden de las fases del turno',
+    page: null,
+    pdfPage: 76,
+    summary: [
+      'Movimiento (por tierra, mar y aire), investigación de leyendas, combate (objetos mágicos, duelos de Wizards y de Lords, combate normal, retirada y avance) y contratación (ingresos y contratar).',
+      'Después se colocan las tropas contratadas y, cada tres meses, hay atrición.',
+    ],
+  },
+];
+
+const BY_ID = new Map(RULES.map((r) => [r.id, r]));
+
+export const ALL_RULES: readonly RuleRef[] = RULES;
+
+/** La regla con ese identificador, o undefined si no existe. */
+export const findRule = (id: string): RuleRef | undefined => BY_ID.get(id);
+
+export function rule(id: string): RuleRef {
+  const found = BY_ID.get(id);
+  if (!found) throw new Error(`Regla desconocida: ${id}`);
+  return found;
+}
+
+/** Enlace al reglamento escaneado en su página; lo sirve Vite (ver vite.config.ts). */
+export const rulebookUrl = (r: RuleRef): string => `/reglamento.pdf#page=${r.pdfPage}`;

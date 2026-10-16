@@ -1,0 +1,109 @@
+import { LAST_TURN, turnInfo } from '@lw/engine';
+
+export interface Phase {
+  readonly id: string;
+  readonly name: string;
+  readonly how: string;
+  readonly rules: readonly string[];
+}
+
+/** Fases del turno (hoja de fases), con cómo se hace cada una en esta mesa. */
+export function phasesOf(turn: number): Phase[] {
+  const info = turnInfo(turn);
+  const phases: Phase[] = [
+    {
+      id: 'move',
+      name: 'Movimiento',
+      how: 'Arrastra tus pilas. Al tocar una, la zona marcada es hasta dónde llega con los MP que le quedan; cada paso los gasta y al pasar el turno vuelven. Para dividir una pila, marca en el inspector las fichas que mueves.',
+      rules: ['7', 'tec'],
+    },
+    {
+      id: 'legends',
+      name: 'Leyendas',
+      how: 'Si tienes fichas junto a una ciudad con leyenda, tócala y descúbrela en el inspector: monstruo, objeto o nada.',
+      rules: ['11', '10'],
+    },
+    {
+      id: 'combat',
+      name: 'Combate',
+      how: 'Suma tu ataque y su defensa, busca la columna en la tabla de combate y tira un dado en el panel de dados.',
+      rules: ['8', 'crt', '8c'],
+    },
+    {
+      id: 'hire',
+      name: 'Contratación',
+      how: info.endsMonth
+        ? 'Acaba el mes: suma los ingresos de tus ciudades en la pista de GT. Después paga las tropas y colócalas en tus ciudades desde el inspector.'
+        : 'Paga las tropas en la pista de GT y colócalas en tus ciudades desde el inspector.',
+      rules: info.endsMonth ? ['17', '13'] : ['13'],
+    },
+  ];
+  if (info.attrition) {
+    phases.push({
+      id: 'attrition',
+      name: 'Atrición',
+      how: 'Cada jugador tira un dado y pierde esa parte de sus tropas, sin contar líderes ni unidades especiales.',
+      rules: ['14'],
+    });
+  }
+  return phases;
+}
+
+/** Lo que trae el turno siguiente, en una frase. */
+export function nextTurnNote(turn: number): string {
+  if (turn >= LAST_TURN) return 'Es el último turno: al acabarlo termina la partida.';
+  const next = turnInfo(turn + 1);
+  const events = [next.endsMonth && 'al acabarlo se cobran los ingresos', next.attrition && 'hay atrición'].filter(Boolean);
+  const when = `${next.year !== turnInfo(turn).year ? `Empieza el año ${next.year}. ` : ''}Turno ${next.turnOfYear}, ${next.monthName}`;
+  return events.length > 0 ? `${when}: ${events.join(' y ')}.` : `${when}: sin ingresos ni atrición.`;
+}
+
+interface TurnGuideProps {
+  readonly turn: number;
+  readonly phase: string | null;
+  readonly onPhase: (id: string | null) => void;
+  /** Pistas sobre lo seleccionado: alcance, enemigos o ciudades al lado. */
+  readonly hints: readonly string[];
+  readonly onOpenRule: (id: string) => void;
+}
+
+export function TurnGuide({ turn, phase, onPhase, hints, onOpenRule }: TurnGuideProps) {
+  const phases = phasesOf(turn);
+  return (
+    <section className="panel guide" aria-labelledby="guide-title" data-help="guide">
+      <h2 id="guide-title" className="panel__title">
+        Qué puedes hacer
+      </h2>
+      <ol className="guide__phases">
+        {phases.map((p) => {
+          const current = p.id === phase;
+          return (
+            <li key={p.id} className={current ? 'guide__phase guide__phase--current' : 'guide__phase'}>
+              <button type="button" className="guide__name" aria-pressed={current} onClick={() => onPhase(current ? null : p.id)}>
+                {p.name}
+              </button>
+              <p className="guide__how">{p.how}</p>
+              <div className="log__rules">
+                {p.rules.map((id) => (
+                  <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id)}>
+                    {id === 'crt' ? 'Tabla de combate' : id === 'tec' ? 'Tabla de terreno' : `Regla ${id}`}
+                  </button>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {hints.length > 0 && (
+        <ul className="panel__notes guide__hints" aria-label="Lo seleccionado">
+          {hints.map((h, i) => (
+            <li key={i}>{h}</li>
+          ))}
+        </ul>
+      )}
+      <p className="guide__next">
+        <strong>Siguiente turno.</strong> {nextTurnNote(turn)}
+      </p>
+    </section>
+  );
+}

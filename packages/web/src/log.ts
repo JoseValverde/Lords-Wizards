@@ -1,0 +1,284 @@
+import { applyEvent, counterLabel, magicItem, MONSTERS, movePoints, replay, turnInfo, unitType, type GameEvent, type GameState, type Hex, type MonthName } from '@lw/engine';
+import { describeHex } from './mapData.ts';
+
+export interface LogEntry {
+  /** Posición en el historial: estable mientras no se deshaga. */
+  readonly key: string;
+  readonly year: number;
+  readonly turnOfYear: number;
+  readonly monthName: MonthName;
+  readonly text: string;
+  readonly details: readonly string[];
+  /** Identificadores de rules.ts. */
+  readonly rules: readonly string[];
+}
+
+/** Nombre del lugar de un hex si se conoce (por ahora, las capitales del estreno). */
+export type PlaceNamer = (hex: Hex) => string | undefined;
+
+/** "en Lavidian (8, 1)", "al hex 9, 1", "del hex 9, 1"… con la preposición ya contraída. */
+export const place = (hex: Hex, nameOf: PlaceNamer, prep: 'a' | 'de' | 'en'): string => {
+  const name = nameOf(hex);
+  if (name) return `${prep} ${name} (${describeHex(hex)})`;
+  const article = { a: 'al', de: 'del', en: 'en el' }[prep];
+  return `${article} hex ${describeHex(hex)}`;
+};
+
+/** Nombre del tipo para usar dentro de una frase: en minúscula salvo Lord y Wizard. */
+const kindPhrase = (kind: string): string => {
+  const t = unitType(kind);
+  if (!t) return kind;
+  return t.race === 'leader' ? t.name : t.name.charAt(0).toLowerCase() + t.name.slice(1);
+};
+
+/** "Lord, Wizard, infantería ligera ×3 y ballesteros ×2", en el orden en que aparecen. */
+export function listUnits(kinds: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const k of kinds) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const parts = [...counts].map(([k, n]) => (n > 1 ? `${kindPhrase(k)} ×${n}` : kindPhrase(k)));
+  if (parts.length <= 1) return parts.join('');
+  return `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
+}
+
+/** Pasa a minúscula solo la primera letra: "Monstruo F" → "monstruo F". */
+const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+const playerName = (state: GameState, id: string | null): string => (id ? (state.players[id]?.name ?? id) : 'Sin dueño');
+
+/** Reglas a las que remite una tirada según para qué se hizo. */
+export function rulesForRoll(purpose: string): string[] {
+  const p = purpose.toLowerCase();
+  const found: string[] = [];
+  if (/combat|ataque|batalla/.test(p)) found.push('8');
+  if (/retir/.test(p)) found.push('8c');
+  if (/contrat|drag|ent|troll|roc|skorre|gigante/.test(p)) found.push('13');
+  if (/atrici/.test(p)) found.push('14');
+  return found;
+}
+
+function describe(before: GameState, after: GameState, events: readonly GameEvent[], nameOf: PlaceNamer): { text: string; details: string[]; rules: string[] } {
+  const first = events[0];
+  if (!first) return { text: 'Orden sin efectos.', details: [], rules: [] };
+
+  switch (first.type) {
+    case 'GameCreated':
+      return { text: 'Empieza la partida.', details: [], rules: ['23'] };
+
+    case 'PlayerJoined':
+      return {
+        text: `Se une ${first.name}, de ${{ order: 'Orden', neutral: 'Neutralidad', chaos: 'Caos' }[first.alignment]}.`,
+        details: [],
+        rules: ['5c'],
+      };
+
+    case 'UnitPlaced':
+      return {
+        text: `${playerName(before, first.owner)} pone ${listUnits([first.kind])} ${place(first.hex, nameOf, 'en')}.`,
+        details: ['En la mesa sin reglas no se cobra el coste. En partida, contratar se hace al final del turno, en ciudades propias.'],
+        rules: ['13'],
+      };
+
+    case 'UnitMoved': {
+      const moved = events.filter((e) => e.type === 'UnitMoved');
+      // Los eventos van de abajo arriba; se cuentan de arriba abajo, como en el inspector.
+      const units = moved
+        .map((e) => before.units[e.unitId])
+        .filter((u) => u !== undefined)
+        .reverse();
+      const from = units[0]?.hex;
+      const owners = [...new Set(units.map((u) => playerName(before, u.owner)))].join(' y ');
+      const what = units.length === 1 ? listUnits(units.map((u) => u.kind)) : `${units.length} fichas`;
+      // Las que se quedan, de arriba abajo, como en el inspector.
+      const stayed = from
+        ? Object.values(after.units)
+            .filter((u) => u.hex.q === from.q && u.hex.r === from.r)
+            .sort((a, b) => b.z - a.z)
+        : [];
+      const details = units.length > 1 ? [`Se mueven: ${listUnits(units.map((u) => u.kind))}.`] : [];
+      if (stayed.length > 0) details.push(`Se quedan ${place(from!, nameOf, 'en')}: ${listUnits(stayed.map((u) => u.kind))}.`);
+      const costs = moved.map((e) => e.mp).filter((n) => n !== undefined);
+      if (costs.length > 0) {
+        const mp = (n: number) => `${String(n).replace('.5', ' y medio')} MP`.replace(/^0 y medio MP$/, 'medio MP');
+        const left = Math.min(...moved.map((e) => (after.units[e.unitId] ? movePoints(after.units[e.unitId]!).left : 0)));
+        const spent = Math.max(...costs);
+        details.unshift(
+          `${units.length === 1 ? 'Gasta' : 'Gastan'} ${mp(spent)}; ${units.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left === 0 ? 'ninguno' : mp(left)} este turno.`,
+        );
+      }
+      return {
+        text: `${owners} mueve ${what} ${from ? place(from, nameOf, 'de') : ''} ${place(first.to, nameOf, 'a')}.`.replace('  ', ' '),
+        details,
+        rules: ['7', '7a.2'],
+      };
+    }
+
+    case 'UnitRemoved': {
+      const unit = before.units[first.unitId];
+      return {
+        text: `Se retira ${unit ? `${listUnits([unit.kind])} de ${playerName(before, unit.owner)}` : 'una ficha'}${unit ? ` ${place(unit.hex, nameOf, 'en')}` : ''}.`,
+        details: ['Las fichas salen del mapa por bajas en combate o por atrición.'],
+        rules: ['8c', '14'],
+      };
+    }
+
+    case 'GoldAdjusted': {
+      const gold = after.players[first.playerId]?.gold ?? 0;
+      const verb = first.amount > 0 ? 'gana' : 'gasta';
+      return {
+        text: `${playerName(before, first.playerId)} ${verb} ${Math.abs(first.amount)} GT y queda con ${gold}.`,
+        details: first.reason ? [first.reason] : [],
+        rules: ['6', '17'],
+      };
+    }
+
+    case 'GoldTransferred':
+      return {
+        text: `${playerName(before, first.from)} da ${first.amount} GT a ${playerName(before, first.to)}.`,
+        details: [`Quedan con ${after.players[first.from]?.gold ?? 0} y ${after.players[first.to]?.gold ?? 0} GT.`],
+        rules: ['19', '6'],
+      };
+
+    case 'DiceRolled': {
+      const total = first.values.reduce((a, b) => a + b, 0);
+      const values = first.values.length > 1 ? `${first.values.join(' + ')} = ${total}` : `${total}`;
+      return {
+        text: `Tirada${first.purpose ? ` para ${first.purpose}` : ''}: ${values}.`,
+        details: [],
+        rules: rulesForRoll(first.purpose),
+      };
+    }
+
+    case 'TurnAdvanced': {
+      const ended = turnInfo(before.turn);
+      const next = turnInfo(first.turn);
+      const details: string[] = [];
+      const rules = ['15'];
+      if (ended.endsMonth) {
+        details.push(`Al cerrar el turno ${ended.turnOfYear} terminó ${ended.monthName}: tocaba cobrar los ingresos. La mesa todavía no los cobra sola.`);
+        rules.push('17');
+      }
+      if (ended.attrition) {
+        details.push(`El turno ${ended.turnOfYear} es de atrición: cada jugador pierde parte de sus tropas según un dado.`);
+        rules.push('14');
+      }
+      if (next.year !== ended.year) details.push(`Empieza el año ${next.year}.`);
+      return { text: `Empieza el turno ${next.turnOfYear} del año ${next.year}, en ${next.monthName}.`, details, rules };
+    }
+
+    case 'CastlePlaced':
+      return {
+        text: `${playerName(before, first.owner)} tiene un castillo ${place(first.hex, nameOf, 'en')}.`,
+        details: ['Dentro de un castillo caben cinco fichas, que defienden con ventaja.'],
+        rules: ['9'],
+      };
+
+    case 'LegendsSetUp': {
+      const onMap = first.placed.length;
+      const dealt = first.dealt.map((d) => `${playerName(after, d.playerId)} recibe ${lowerFirst(counterLabel(after.legends[d.legendId]!.counter))}`);
+      return {
+        text: `Se reparten las leyendas: ${onMap} quedan boca abajo en ciudades y ruinas.`,
+        details: [...dealt.map((d) => `${d}.`), `${first.discarded.length} de las repartidas a los jugadores eran monstruos o leyendas en blanco y salen de la partida.`],
+        rules: ['11', '23'],
+      };
+    }
+
+    case 'LegendRevealed': {
+      const legend = after.legends[first.legendId]!;
+      const where = legend.place.at === 'hex' ? ` ${place(legend.place.hex, nameOf, 'en')}` : '';
+      const details: string[] = [];
+      const rules = ['11', '12'];
+      if (legend.counter.kind === 'monster') {
+        const m = MONSTERS[legend.counter.monster];
+        details.push(`Defiende la ciudad junto a sus defensas: ${m.attack}-${m.defense}.`);
+        if (m.leader) details.push('Es un líder local: tira un dado para el tipo (1-3 Lord, 4-6 Wizard) y otro para su nivel. No sale de la ciudad.');
+        rules.push('22');
+      } else if (legend.counter.kind === 'item') {
+        details.push('Es de quien conquiste la ciudad venciendo a todos sus defensores.');
+        rules.push('21');
+      } else {
+        details.push('Solo es una leyenda: no hay nada.');
+      }
+      return { text: `Se descubre la leyenda${where}: ${lowerFirst(counterLabel(legend.counter))}.`, details, rules };
+    }
+
+    case 'LegendItemTaken': {
+      const legend = before.legends[first.legendId]!;
+      const from = legend.place.at === 'hex' ? ` ${place(legend.place.hex, nameOf, 'en')}` : '';
+      return { text: `${playerName(before, first.playerId)} se queda ${lowerFirst(counterLabel(legend.counter))}${from}.`, details: [], rules: ['21', '10'] };
+    }
+
+    case 'LegendRemoved': {
+      const legend = before.legends[first.legendId]!;
+      const from = legend.place.at === 'hex' ? ` ${place(legend.place.hex, nameOf, 'de')}` : '';
+      return { text: `Se retira ${lowerFirst(counterLabel(legend.counter))}${from}.`, details: [], rules: ['11'] };
+    }
+
+    case 'ItemIdentified': {
+      const item = magicItem(first.item)!;
+      const owner = after.legends[first.legendId]!.place;
+      const who = owner.at === 'player' ? `${playerName(after, owner.playerId)} identifica` : 'Se identifica';
+      const rolls = first.rolls.length > 0 ? ` (dado: ${first.rolls.join(', luego ')})` : '';
+      return { text: `${who} su objeto${rolls}: ${item.name}.`, details: [item.effect], rules: ['21', 'mit'] };
+    }
+
+    case 'ItemTransferred': {
+      const legend = after.legends[first.legendId]!;
+      const name = legend.item ? magicItem(legend.item)!.name : lowerFirst(counterLabel(legend.counter));
+      return { text: `${playerName(before, first.from)} da ${name} a ${playerName(before, first.to)}.`, details: [], rules: ['19', '12'] };
+    }
+  }
+}
+
+/** Resume la preparación de la mesa (las primeras órdenes) en una sola entrada. */
+function describeSetup(state: GameState, nameOf: PlaceNamer): { text: string; details: string[]; rules: string[] } {
+  const details = state.playerOrder.map((id) => {
+    const player = state.players[id]!;
+    const units = Object.values(state.units).filter((u) => u.owner === id);
+    const byHex = new Map<string, { hex: Hex; kinds: string[] }>();
+    for (const u of [...units].sort((a, b) => b.z - a.z)) {
+      const key = `${u.hex.q},${u.hex.r}`;
+      const entry = byHex.get(key) ?? { hex: u.hex, kinds: [] };
+      entry.kinds.push(u.kind);
+      byHex.set(key, entry);
+    }
+    const armies = [...byHex.values()].map((g) => `${place(g.hex, nameOf, 'en')}: ${listUnits(g.kinds)}`).join('; ');
+    return `${player.name}, ${player.gold} GT de tesoro${armies ? `; ${armies}` : ''}.`;
+  });
+  const castles = Object.values(state.castles).map((c) => `${playerName(state, c.owner)} tiene castillo ${place(c.hex, nameOf, 'en')}`);
+  const legends = Object.values(state.legends);
+  if (castles.length > 0) details.push(`${castles.join('; ')}.`);
+  if (legends.length > 0) {
+    const held = legends.filter((l) => l.place.at === 'player');
+    const onMap = legends.filter((l) => l.place.at === 'hex').length;
+    details.push(
+      `Leyendas: ${onMap} boca abajo en ciudades neutrales y ruinas. ${
+        held.length === 0 ? 'A ningún jugador le tocó un objeto mágico.' : held.map((l) => `${playerName(state, l.place.at === 'player' ? l.place.playerId : null)} recibe ${lowerFirst(counterLabel(l.counter))}`).join('; ') + '.'
+      }`,
+    );
+  }
+  return { text: 'Se prepara la mesa de la partida de estreno.', details, rules: ['23', '5a', '5b', '9', '11'] };
+}
+
+/**
+ * El registro de la partida, de lo más reciente a lo más antiguo: una entrada
+ * por orden, con lo que pasó, los detalles y las reglas que tocan. Las
+ * primeras `setupSteps` órdenes (la preparación) se resumen en una sola.
+ */
+export function buildLog(history: readonly (readonly GameEvent[])[], setupSteps: number, nameOf: PlaceNamer): LogEntry[] {
+  if (history.length === 0) return [];
+  const setupEnd = Math.min(setupSteps, history.length - 1);
+  let state = replay(history.slice(0, setupEnd + 1));
+  const entries: LogEntry[] = [];
+
+  const setupInfo = turnInfo(1);
+  entries.push({ key: 'preparacion', year: setupInfo.year, turnOfYear: setupInfo.turnOfYear, monthName: setupInfo.monthName, ...describeSetup(state, nameOf) });
+
+  for (let i = setupEnd + 1; i < history.length; i++) {
+    const events = history[i]!;
+    const before = state;
+    state = events.reduce(applyEvent, state);
+    const info = turnInfo(before.turn);
+    entries.push({ key: String(i), year: info.year, turnOfYear: info.turnOfYear, monthName: info.monthName, ...describe(before, state, events, nameOf) });
+  }
+  return entries.reverse();
+}

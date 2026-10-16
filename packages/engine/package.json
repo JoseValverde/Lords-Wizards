@@ -1,0 +1,10 @@
+{
+  "name": "@lw/engine",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Motor de reglas de Lords & Wizards: puro, sin interfaz.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

@@ -1,0 +1,101 @@
+/**
+ * Textos del modo ayuda: qué es cada parte de la mesa y qué reglas mirar.
+ * Los elementos llevan `data-help` con una de estas claves; las del mapa
+ * (hex, pila, castillo, leyenda) se componen al vuelo en App.
+ */
+
+export interface HelpContent {
+  readonly title: string;
+  readonly body: readonly string[];
+  /** Reglas que abre la ficha, por su identificador de rules.ts. */
+  readonly rules: readonly string[];
+}
+
+export const HELP: Readonly<Record<string, HelpContent>> = {
+  guide: {
+    title: 'Qué puedes hacer',
+    body: [
+      'Las fases del turno en orden, con cómo se hace cada una en esta mesa. Toca una fase para marcar por dónde vas; la marca se borra al pasar el turno.',
+      'Debajo, lo que trae el turno siguiente y pistas sobre lo que tienes seleccionado.',
+    ],
+    rules: ['fases', '2'],
+  },
+  'turn-track': {
+    title: 'Pista de turnos',
+    body: [
+      'Tres años de nueve meses, con dos turnos por mes. Al acabar cada mes se cobran los ingresos; al acabar los turnos 6, 12 y 18 de cada año hay atrición (casillas marcadas).',
+      'El botón pasa al turno siguiente cuando han jugado todos.',
+    ],
+    rules: ['15', '17', '14'],
+  },
+  dice: {
+    title: 'Dados',
+    body: [
+      'Tira uno o dos dados de seis caras. Las tiradas salen de la semilla de la partida y quedan en el registro: deshacer y volver a tirar da lo mismo.',
+      'Los botones de abajo abren la tabla de combate y la de terreno.',
+    ],
+    rules: ['8', 'crt', 'tec'],
+  },
+  gold: {
+    title: 'Talentos de Oro (GT)',
+    body: [
+      'El tesoro de cada jugador. Se suma con los ingresos de ciudades y pueblos al acabar el mes y se gasta sobre todo en contratar tropas.',
+      'También se puede dar oro a otro jugador.',
+    ],
+    rules: ['6', '17', '13'],
+  },
+  items: {
+    title: 'Objetos mágicos',
+    body: [
+      'Los objetos que tiene cada jugador. Boca abajo solo se sabe la categoría; al identificarlo, una tirada en la tabla de objetos dice cuál es.',
+      'Se pueden pasar a otro jugador: venta, regalo o préstamo.',
+    ],
+    rules: ['21', '12', 'mit'],
+  },
+  game: {
+    title: 'Partida',
+    body: [
+      'La partida se guarda sola en este navegador. Puedes guardar copias con nombre, cargarlas y empezar otra.',
+      'Para jugar a distancia, exporta el fichero y pásaselo al otro jugador; al importarlo, la mesa marca en el registro lo que es nuevo.',
+    ],
+    rules: [],
+  },
+  log: {
+    title: 'Registro',
+    body: ['Todo lo que ha pasado en la partida, explicado, con enlaces a las reglas de cada acción.'],
+    rules: [],
+  },
+  inspector: {
+    title: 'Inspector del hex',
+    body: [
+      'Las fichas del hex tocado. Marca cuáles mover: al arrastrar la pila se mueven solo las marcadas.',
+      'También sirve para añadir o retirar fichas y para descubrir la leyenda de la ciudad.',
+    ],
+    rules: ['7a.2', '3', '11'],
+  },
+  zoom: {
+    title: 'Zoom',
+    body: ['Acerca, aleja o ve el mapa entero. También con las teclas + − y 0, la rueda del ratón o pellizcando.'],
+    rules: [],
+  },
+  undo: {
+    title: 'Deshacer',
+    body: ['Quita la última acción. Si deshaces una tirada y vuelves a tirar, sale lo mismo: el dado sigue la semilla de la partida.'],
+    rules: [],
+  },
+  'toggle-log': {
+    title: 'Registro',
+    body: ['Muestra u oculta el registro de la partida a la izquierda del mapa.'],
+    rules: [],
+  },
+  'toggle-grid': {
+    title: 'Cuadrícula',
+    body: ['Dibuja la cuadrícula calibrada encima del mapa, para ver qué hex es cada uno.'],
+    rules: [],
+  },
+  'toggle-help': {
+    title: 'Ayuda',
+    body: ['Con la ayuda activada, al dejar el puntero sobre algo aparece qué es y qué reglas mirar. Escape la cierra.'],
+    rules: [],
+  },
+};

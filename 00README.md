@@ -1,0 +1,149 @@
+# Lords & Wizards
+
+Webapp para jugar a *Lords & Wizards* (Adam L. Gruen, Fantasy Games Unlimited, 1977). La idea y el plan viven en Confluence, en el espacio "Pozo ciego": páginas *Ideación* y *Desarrollo*.
+
+Uso personal y entre amigos. El reglamento, el arte y el mapa son de sus autores.
+
+## Estructura
+
+```
+packages/engine/     motor de reglas: puro, sin interfaz
+  src/hex.ts         coordenadas axiales, vecinos, distancias, hex ↔ píxel
+  src/rng.ts         dado con semilla (sfc32), serializable
+  src/calendar.ts    3 años × 18 turnos, meses élficos, atrición
+  src/state.ts       estado de partida
+  src/events.ts      eventos (lo que pasó) y órdenes (lo que se pide)
+  src/game.ts        validar, aplicar, reproducir y deshacer
+  src/units.ts       catálogo de unidades (tabla de costes del reglamento)
+  src/stacks.ts      pilas de fichas por hex
+  src/file.ts        fichero de partida: guardar, leer y comprobar
+  src/legends.ts     leyendas: monstruos, tabla de objetos mágicos y mezcla de la caja
+  src/deal.ts        reparto de leyendas e identificación de objetos con el dado
+  src/combat.ts      tabla de combate (CRT)
+  src/terrain.ts     tabla de efectos del terreno (TEC): coste de mover y ventaja del defensor
+  src/movement.ts    terreno del mapa y alcance de una pila en el turno (regla 7)
+  test/              pruebas con Vitest
+packages/web/        mesa digital (Vite + React)
+  src/viewport.ts    zoom, desplazamiento y teselas visibles (cálculo puro)
+  src/MapView.tsx    mapa por teselas, gestos y fichas que encajan en los hexes
+  src/Counter.tsx    fichas y pilas en SVG
+  src/panels/        inspector, turnos, dados, Talentos de Oro, objetos mágicos, partida y registro
+  src/Markers.tsx    castillos y fichas de leyenda en el mapa
+  src/scenario.ts    preparación de la partida de estreno
+  src/storage.ts     partidas guardadas en el navegador y descarga del fichero
+  src/log.ts         registro: cada orden contada en español, con sus reglas
+  src/rules.ts       referencias de reglas: resúmenes propios y página del reglamento
+  src/RuleWindows.tsx  ventanas flotantes de reglas
+  src/Tables.tsx     tablas de combate y de terreno para las ventanas
+  src/help.ts        textos del modo ayuda
+  src/HelpLayer.tsx  ficha de ayuda que sale al dejar el puntero sobre algo
+  src/App.tsx        barra superior, paneles y mesa inicial
+  public/map/        teselas del escaneo (generadas, fuera del control de versiones)
+data/map/grid.json   cuadrícula del mapa girado y recortado (generado)
+data/map/places.json ciudades, pueblos y ruinas con su hex, valor e imperio
+data/map/terrain.json terreno de cada hex, ríos, carreteras, caminos y acantilados (generado)
+data/map/terrain-fixes.json correcciones a mano del terreno y los caminos
+docs/calibracion/    imágenes para comprobar la calibración (generadas)
+tools/               herramientas de preparación de datos (Python)
+documentacion/       reglamento, mapa escaneado y fotos originales
+```
+
+## Motor
+
+Cada orden (`joinPlayer`, `placeUnit`, `rollDice`…) se valida contra el estado y se convierte en eventos. El historial de eventos es la partida: el estado se reconstruye aplicándolos en orden, así que guardar es guardar el historial, y deshacer es quitar las últimas órdenes y reconstruir.
+
+El estado del dado va dentro del estado de partida. Por eso una tirada deshecha sale igual al repetirla, y cada evento `DiceRolled` lleva apuntados los valores que salieron.
+
+Por ahora el motor es una mesa sin reglas: jugadores, oro, fichas, pilas, dados y turnos. Cada ficha que llega a un hex se pone encima de la pila, y `moveUnits` mueve varias fichas de un hex como una sola orden. Las reglas del juego llegan por bloques en la Fase 3.
+
+El catálogo de unidades sale de la tabla de costes del reglamento. Sus pruebas comprueban los ejemplos de coste, mantenimiento y misiles del propio reglamento.
+
+## Cuadrícula
+
+El escaneo tiene los rótulos de lado y lleva impresas encima la pista de oro, el año y el turno. La calibración gira el mapa 90° en sentido horario, para que se lea en horizontal, y lo recorta a la zona de hexes (8.601 × 6.814 px). Las pistas quedan fuera porque ya están en los paneles.
+
+Girado, el mapa tiene 1.760 hexes de punta lateral: 51 columnas que alternan 35 y 34, en coordenadas "odd-q" (las columnas impares bajan medio hex). La columna 0 está a la izquierda y la fila 0 arriba. Lavidian está en la columna 8, fila 1, y Delvor en la 7, fila 30.
+
+`data/map/grid.json` guarda el giro y el recorte aplicados al escaneo, la transformación afín que lleva un hex a su centro en píxeles del mapa girado (`origin + q·qVector + r·rVector`) y la lista de hexes. El radio de hex es de unos 112 px. El escaneo se deforma un poco: el desvío medido por zonas es de hasta 6 px, y de unos 10 px en una esquina. No cambia qué hex es cada punto.
+
+El ajuste se hace sobre el escaneo sin girar y después se transforma, así que las dos imágenes de `docs/calibracion/` ya muestran el mapa girado.
+
+Para regenerarla (las herramientas de `tools/` necesitan Python con numpy, OpenCV y scipy):
+
+```bash
+python3 -m pip install -r tools/requirements.txt
+npm run calibrate
+```
+
+## Terreno
+
+`tools/extract_terrain.py` saca del escaneo el terreno de cada hex por el color (claro, bosque, desierto, montaña, pantano, mar y lagos) y, en los lados, los ríos, las carreteras y los acantilados de la regla 7b.4. Los caminos punteados se confunden con los árboles dibujados, así que están transcritos a mano en `data/map/terrain-fixes.json`, junto con las demás correcciones. Las carreteras sueltas que no llevan a ninguna ciudad o pueblo se podan: suelen ser sombras de montañas o zigzags de acantilado.
+
+Lo automático no es perfecto. Para revisarlo, `--preview` dibuja el resultado sobre el mapa en cuatro cuartos:
+
+```bash
+python3 tools/extract_terrain.py --preview /tmp/terreno
+```
+
+## Mesa digital
+
+Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
+
+- En Delvor (Orden) y en Lavidian (Caos): un Lord, un Wizard, 3 de infantería ligera y 2 de ballesteros, 195 GT por bando y un castillo en la capital.
+- Leyendas repartidas según las reglas 11 y 23: cada bando recibe una por ciudad de su imperio (4) y se queda los objetos mágicos; las 20 ciudades neutrales y las 2 ruinas reciben una boca abajo. Cada partida nueva usa una semilla al azar, así que el reparto cambia.
+
+- **Mapa:** zoom con la rueda, el pellizco, los botones + y − o las teclas `+`, `-` y `0` (mapa entero). Se desplaza arrastrándolo. "Cuadrícula" dibuja los 1.760 hexes calibrados.
+- **Pilas:** las fichas de un hex se apilan, con la de arriba centrada y una cifra con cuántas hay. Al arrastrar una pila se mueve entera y encaja en el hex donde se suelta; fuera del mapa vuelve a su sitio.
+- **Movimiento y alcance:** cada ficha tiene sus MP del turno. Al tocar o arrastrar una pila, el mapa marca en verde hasta dónde llega desde donde está con los MP que le quedan, según el terreno, los ríos, las carreteras y caminos, las fichas enemigas y las ciudades que aún tienen leyenda. En ámbar, los hexes que solo alcanza moviendo ese único hex (regla 7b.5), que gasta todo su movimiento. Cada paso cobra el camino más barato y queda apuntado en el fichero; al pasar el turno vuelven todos los MP. Una pila llega donde llega su ficha más justa: para seguir con las que aún tienen MP, se marcan solas en el inspector, que muestra lo que le queda a cada una. Al arrastrar, una etiqueta dice los MP que quedarán; soltar fuera del alcance devuelve la pila a su sitio. Si el terreno sacado del escaneo se equivoca, soltar con Alt fuerza el movimiento y gasta todos los MP.
+- **Qué puedes hacer:** primer panel de la derecha. Lista las fases del turno con cómo se hace cada una en la mesa y sus reglas; tocando una se marca por dónde vas. Añade pistas sobre lo seleccionado (cuánto mueve, enemigos o ciudades con leyenda al lado) y lo que trae el turno siguiente.
+- **Ayuda:** con la casilla "Ayuda" de la barra, al dejar el puntero quieto sobre un hex, una pila, un castillo, una leyenda o un panel aparece una ficha con qué es y enlaces a sus reglas. Sobre un hex cuenta su terreno, sus lados y si llegan ahí las fichas marcadas.
+- **Inspector:** al tocar un hex se abre su pila, de arriba abajo. Se pueden marcar fichas (al arrastrar ese hex se mueven solo las marcadas), retirar fichas y añadir fichas de cualquier tipo del catálogo.
+- **Turnos:** pista de año y turno, con los meses del calendario élfico. Avisa de los turnos que cierran mes (ingresos) y de los de atrición.
+- **Dados:** 1d6 o 2d6, con motivo opcional y las últimas tiradas.
+- **Talentos de Oro:** la pista del tablero, con un marcador por jugador en centenas, decenas y unidades. Sumar, restar y dar oro entre jugadores.
+- **Deshacer:** quita la última acción, sea un movimiento, una tirada, un cambio de oro o un cambio de turno.
+- **Registro:** columna a la izquierda que cuenta cada acción en español, de la más reciente a la más antigua. Explica lo que toca según el reglamento (por ejemplo, que al cerrar un mes se cobran ingresos) y enlaza a las reglas de cada acción. Se oculta con la casilla "Registro".
+- **Ventanas de reglas:** cada enlace abre una ventana flotante que se arrastra por la cabecera. Trae un resumen propio de la regla, una nota cuando el reglamento se contradice y un enlace a la página del reglamento escaneado.
+
+- **Leyendas:** fichas moradas con "?" en las ciudades. Al tocar la ciudad, el inspector permite darle la vuelta; si es un objeto, un jugador se lo queda, y si es un monstruo o nada, se retira del mapa.
+- **Objetos mágicos:** panel con los objetos de cada jugador. "Identificar" tira en la tabla de objetos mágicos (en Magia no se repiten) y muestra el nombre y un resumen del efecto. Dice si los líderes del jugador lo pueden usar, y se puede dar a otro jugador.
+- **Castillos:** insignia con el color del dueño en la esquina del hex. Todavía no se distingue entre fichas dentro y fuera del castillo.
+- **Partida:** panel para guardar, cargar, exportar e importar (ver abajo).
+
+Los símbolos de las fichas son versiones sencillas de los originales. Los resúmenes de reglas están escritos para la mesa, no copiados del reglamento.
+
+El servidor de desarrollo sirve el reglamento escaneado en `/reglamento.pdf` sin copiarlo (ver `packages/web/vite.config.ts`).
+
+El escaneo original pesa 35 MB, demasiado para el navegador. Se gira y se recorta igual que en la calibración, y se corta en teselas de 512 px en cinco niveles de resolución (14 MB en total). La vista carga solo las que se ven:
+
+```bash
+npm run tiles
+```
+
+## Guardar y jugar a distancia
+
+- **En el navegador:** la partida en curso se guarda sola con cada acción (en `localStorage`), así que recargar la página no pierde nada. "Guardar copia" añade una copia con nombre a la lista, desde donde se carga o se borra.
+- **Copias automáticas:** antes de cargar otra partida, importar una que no continúa la tuya o empezar una nueva, la que estabas jugando se guarda sola como copia. Se conservan las 5 más recientes; las copias manuales no se borran nunca solas.
+- **Fichero de partida:** "Exportar fichero" descarga un JSON con el historial completo (`file.ts` en el motor). "Importar fichero" lo abre.
+- **Jugar a distancia:** al acabar tu turno exportas el fichero y se lo envías a quien juega después. Lo importa, juega su turno y te lo devuelve. Al importar, la mesa dice cuántas acciones nuevas trae y las marca como "Nuevo" en el registro. Si el fichero no continúa tu partida (es otra, o deshace acciones tuyas), lo avisa y guarda la tuya como copia.
+- **Comprobación al importar:** se valida la forma de cada evento y se rehace la partida entera. Todo lo que depende del azar (tiradas, reparto de leyendas, identificación de objetos) tiene que salir del dado con semilla en el punto en que se hizo, así que un fichero retocado se rechaza. Tampoco se aceptan saltos de turno ni movimientos de fichas que no existen.
+
+Lo que el fichero no evita: la semilla va dentro, así que alguien con conocimientos podría calcular de antemano qué saldrá en las próximas tiradas, o mirar qué leyenda hay en cada ciudad. Entre amigos no debería importar; si importara, la solución es que un servidor tire los dados (Fase 6).
+
+## Desarrollo
+
+Hace falta Node 22 o superior (hay un `.nvmrc` con la 24).
+
+```bash
+nvm use
+npm install
+npm run tiles
+npm run dev
+```
+
+Pruebas y tipos:
+
+```bash
+npm test
+npm run typecheck
+```

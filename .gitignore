@@ -1,0 +1,7 @@
+node_modules/
+# Teselas del mapa: se regeneran con `npm run tiles`.
+packages/web/public/map/
+dist/
+coverage/
+__pycache__/
+.DS_Store

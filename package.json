@@ -1,0 +1,25 @@
+{
+  "name": "lords-and-wizards",
+  "private": true,
+  "description": "Webapp para jugar a Lords & Wizards (Adam L. Gruen, FGU, 1977).",
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "npm run dev -w @lw/web",
+    "build": "npm run build -w @lw/web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p packages/engine --noEmit && tsc -p packages/web --noEmit && tsc -p packages/web/tsconfig.node.json --noEmit",
+    "calibrate": "python3 tools/calibrate_grid.py",
+    "tiles": "python3 tools/build_map_tiles.py"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

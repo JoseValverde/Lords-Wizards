@@ -1,0 +1,434 @@
+import {
+  hexEquals,
+  hexKey,
+  hexToPixel,
+  parseHexKey,
+  pixelToHex,
+  stacksByHex,
+  type GameState,
+  type Hex,
+  type StackReach,
+  type Unit,
+  type UnitId,
+} from '@lw/engine';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { ALIGNMENT_COLORS, Stack, UNOWNED_COLOR } from './Counter.tsx';
+import { CastleBadge, LegendToken } from './Markers.tsx';
+import { gridPath, hexPath, hexPoints, hexRadius, isMapHex, layout, worldSize } from './mapData.ts';
+import {
+  clampViewport,
+  fitToView,
+  panBy,
+  pickDownsample,
+  scaleLimits,
+  screenToWorld,
+  visibleTiles,
+  zoomAt,
+  type Point,
+  type Size,
+  type TileManifest,
+  type Viewport,
+} from './viewport.ts';
+
+const MAP_URL = '/map';
+const COUNTER_SIZE = hexRadius * 1.15;
+const LEGEND_SIZE = hexRadius * 0.95;
+const CASTLE_SIZE = hexRadius * 0.6;
+const BUTTON_ZOOM = 1.6;
+/** Píxeles de pantalla que hay que mover el puntero para que un toque sea arrastre y no clic. */
+const DRAG_THRESHOLD = 5;
+
+interface Drag {
+  readonly unitIds: readonly UnitId[];
+  readonly from: Hex;
+  readonly pointerId: number;
+  readonly start: Point;
+  /** Desde el puntero hasta el centro de la pila, en píxeles del mapa. */
+  readonly offset: Point;
+  readonly at: Point;
+  /** Si ya pasó el umbral; si no, al soltar cuenta como clic. */
+  readonly moving: boolean;
+}
+
+interface Press {
+  readonly start: Point;
+  readonly moved: boolean;
+}
+
+interface MapViewProps {
+  readonly state: GameState;
+  readonly showGrid: boolean;
+  readonly selectedHex: Hex | null;
+  /** Fichas marcadas en el inspector: si se arrastra su hex, se mueven solo ellas. */
+  readonly selectedUnitIds: readonly UnitId[];
+  readonly onHoverHex: (hex: Hex | null) => void;
+  readonly onSelectHex: (hex: Hex | null) => void;
+  /** force: se soltó con Alt, para mover aunque el mapa diga que no llegan. */
+  readonly onMoveUnits: (unitIds: readonly UnitId[], to: Hex, force: boolean) => void;
+  /** Hasta dónde llegan unas fichas este turno; null si no se puede saber. */
+  readonly reachOf: (unitIds: readonly UnitId[]) => StackReach | null;
+}
+
+const mpText = (n: number): string => (n === 0.5 ? 'medio MP' : `${String(n).replace('.5', ' y medio')} MP`);
+
+const unitColor = (state: GameState, unit: Unit): string => {
+  const owner = unit.owner ? state.players[unit.owner] : undefined;
+  return owner ? ALIGNMENT_COLORS[owner.alignment] : UNOWNED_COLOR;
+};
+
+export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf }: MapViewProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [manifest, setManifest] = useState<TileManifest | null>(null);
+  const [screen, setScreen] = useState<Size>({ width: 0, height: 0 });
+  const [view, setView] = useState<Viewport | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [hover, setHover] = useState<Hex | null>(null);
+  const pointers = useRef(new Map<number, Point>());
+  const press = useRef<Press | null>(null);
+  const viewRef = useRef<Viewport | null>(null);
+  viewRef.current = view;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${MAP_URL}/manifest.json`)
+      .then((r) => r.json() as Promise<TileManifest>)
+      .then((m) => !cancelled && setManifest(m))
+      .catch((error: unknown) => console.error('No se pudo cargar el mapa', error));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setScreen({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Primera vista: el mapa entero.
+  useEffect(() => {
+    if (!view && screen.width > 0) setView(fitToView(worldSize, screen));
+  }, [screen, view]);
+
+  const limits = useMemo(() => scaleLimits(worldSize, screen), [screen]);
+
+  const update = useCallback(
+    (change: (v: Viewport) => Viewport) => setView((v) => (v ? clampViewport(change(v), worldSize, screen) : v)),
+    [screen],
+  );
+
+  const zoomCentered = useCallback(
+    (factor: number) => update((v) => zoomAt(v, { x: screen.width / 2, y: screen.height / 2 }, factor, limits)),
+    [update, screen, limits],
+  );
+
+  const fit = useCallback(() => setView(fitToView(worldSize, screen)), [screen]);
+
+  // La rueda va en un oyente nativo para poder cancelar el zoom de la página
+  // (el gesto de pellizco del trackpad llega como rueda con ctrlKey).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+      const factor = Math.exp(-delta * (e.ctrlKey ? 0.01 : 0.0015));
+      const rect = el.getBoundingClientRect();
+      update((v) => zoomAt(v, { x: e.clientX - rect.left, y: e.clientY - rect.top }, factor, limits));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [update, limits]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || (e.target instanceof HTMLElement && e.target.closest('input, select, textarea'))) return;
+      if (e.key === '+' || e.key === '=') zoomCentered(BUTTON_ZOOM);
+      else if (e.key === '-') zoomCentered(1 / BUTTON_ZOOM);
+      else if (e.key === '0') fit();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomCentered, fit]);
+
+  const stacks = useMemo(() => stacksByHex(state), [state]);
+
+  const localPoint = (e: { clientX: number; clientY: number }): Point => {
+    const rect = containerRef.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const hoverRef = useRef<Hex | null>(null);
+  const setHoverHex = (h: Hex | null) => {
+    const prev = hoverRef.current;
+    if (prev === h || (prev && h && hexEquals(prev, h))) return;
+    hoverRef.current = h;
+    setHover(h);
+    onHoverHex(h);
+  };
+
+  const clickAt = (p: Point) => {
+    const v = viewRef.current;
+    if (!v) return;
+    const h = pixelToHex(layout, screenToWorld(v, p));
+    onSelectHex(isMapHex(h) ? h : null);
+  };
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (drag) return;
+    containerRef.current!.setPointerCapture(e.pointerId);
+    const p = localPoint(e);
+    pointers.current.set(e.pointerId, p);
+    press.current = pointers.current.size === 1 ? { start: p, moved: false } : null;
+  };
+
+  const onStackPointerDown = (hex: Hex, stack: readonly Unit[]) => (e: PointerEvent<SVGGElement>) => {
+    const v = viewRef.current;
+    if (!v || e.button !== 0 || pointers.current.size > 0) return;
+    e.stopPropagation();
+    containerRef.current!.setPointerCapture(e.pointerId);
+    // En el hex del inspector se mueven las fichas marcadas; en cualquier otro, la pila entera.
+    const inspected = selectedHex && hexEquals(selectedHex, hex);
+    const marked = inspected ? stack.filter((u) => selectedUnitIds.includes(u.id)) : [];
+    const unitIds = (marked.length > 0 ? marked : stack).map((u) => u.id);
+    const p = localPoint(e);
+    const pointer = screenToWorld(v, p);
+    const center = hexToPixel(layout, hex);
+    setDrag({
+      unitIds,
+      from: hex,
+      pointerId: e.pointerId,
+      start: p,
+      offset: { x: center.x - pointer.x, y: center.y - pointer.y },
+      at: center,
+      moving: false,
+    });
+  };
+
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const v = viewRef.current;
+    if (!v) return;
+    const p = localPoint(e);
+
+    if (drag && e.pointerId === drag.pointerId) {
+      const moving = drag.moving || Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > DRAG_THRESHOLD;
+      if (!moving) return;
+      const w = screenToWorld(v, p);
+      const at = { x: w.x + drag.offset.x, y: w.y + drag.offset.y };
+      setDrag({ ...drag, at, moving });
+      setHoverHex(pixelToHex(layout, at));
+      return;
+    }
+
+    const previous = pointers.current.get(e.pointerId);
+    if (previous) {
+      if (press.current && Math.hypot(p.x - press.current.start.x, p.y - press.current.start.y) > DRAG_THRESHOLD) {
+        press.current = { ...press.current, moved: true };
+      }
+      const others = [...pointers.current.entries()].filter(([id]) => id !== e.pointerId);
+      pointers.current.set(e.pointerId, p);
+      if (others.length === 0) {
+        if (press.current?.moved) update((cur) => panBy(cur, p.x - previous.x, p.y - previous.y));
+      } else {
+        // Pellizco con dos dedos: zoom según la distancia y desplazamiento según el punto medio.
+        const other = others[0]![1];
+        const before = Math.hypot(previous.x - other.x, previous.y - other.y);
+        const after = Math.hypot(p.x - other.x, p.y - other.y);
+        const midBefore = { x: (previous.x + other.x) / 2, y: (previous.y + other.y) / 2 };
+        const midAfter = { x: (p.x + other.x) / 2, y: (p.y + other.y) / 2 };
+        if (before > 0) {
+          update((cur) =>
+            panBy(zoomAt(cur, midBefore, after / before, limits), midAfter.x - midBefore.x, midAfter.y - midBefore.y),
+          );
+        }
+      }
+    }
+
+    if (e.pointerType === 'mouse') setHoverHex(pixelToHex(layout, screenToWorld(v, p)));
+  };
+
+  const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
+    const wasPress = pointers.current.has(e.pointerId) && pointers.current.size === 1 ? press.current : null;
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size === 0) press.current = null;
+
+    if (drag && e.pointerId === drag.pointerId) {
+      if (!drag.moving) {
+        onSelectHex(drag.from);
+      } else {
+        const target = pixelToHex(layout, drag.at);
+        if (!hexEquals(drag.from, target)) onMoveUnits(drag.unitIds, target, e.altKey);
+      }
+      setDrag(null);
+      return;
+    }
+    if (wasPress && !wasPress.moved && e.type === 'pointerup') clickAt(localPoint(e));
+  };
+
+  const onPointerLeave = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && !drag) setHoverHex(null);
+  };
+
+  const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const downsample = view && manifest ? pickDownsample(view.scale, pixelRatio, manifest.downsamples) : null;
+  const tiles = view && manifest && downsample ? visibleTiles(view, screen, manifest, downsample) : [];
+  const stroke = view ? 1 / view.scale : 1;
+  const dragging = drag?.moving ? drag : null;
+  const dropHex = dragging ? pixelToHex(layout, dragging.at) : null;
+
+  // Alcance de lo que se arrastra o, si no, de las fichas marcadas en el inspector.
+  const reachIds = dragging ? dragging.unitIds : selectedHex ? selectedUnitIds : [];
+  const reachKey = reachIds.join(',');
+  const reach = useMemo(() => (reachIds.length > 0 ? reachOf(reachIds) : null), [reachKey, reachOf]);
+  const reachPaths = useMemo(() => {
+    if (!reach) return null;
+    let normal = '';
+    let onlyHex = '';
+    for (const [key, r] of reach.hexes) {
+      if (r.onlyHex) onlyHex += hexPath(parseHexKey(key));
+      else normal += hexPath(parseHexKey(key));
+    }
+    return { normal, onlyHex };
+  }, [reach]);
+  const dropReach = dropHex && reach ? (reach.hexes.get(hexKey(dropHex)) ?? null) : null;
+  const dropValid = dropHex ? isMapHex(dropHex) && (!reach || dropReach !== null) : false;
+  const hoverHex = !dragging && hover && isMapHex(hover) ? hover : null;
+
+  // Las pilas, con las fichas que se arrastran separadas de las que se quedan.
+  const placed: { key: string; hex: Hex; units: Unit[] }[] = [];
+  for (const [key, stack] of stacks) {
+    const staying = dragging ? stack.filter((u) => !dragging.unitIds.includes(u.id)) : stack;
+    if (staying.length > 0) placed.push({ key, hex: staying[0]!.hex, units: staying });
+  }
+  const carried = dragging ? (stacks.get(hexKey(dragging.from)) ?? []).filter((u) => dragging.unitIds.includes(u.id)) : [];
+
+  const stackElement = (hex: Hex, units: readonly Unit[], at: Point, isDragged: boolean, key: string) => (
+    <Stack
+      key={key}
+      units={units.map((u) => ({ id: u.id, kind: u.kind, color: unitColor(state, u) }))}
+      x={at.x}
+      y={at.y}
+      size={COUNTER_SIZE}
+      dragging={isDragged}
+      onPointerDown={onStackPointerDown(hex, units)}
+    />
+  );
+
+  return (
+    <div
+      ref={containerRef}
+      data-help="hex"
+      className={dragging ? 'map map--dragging' : 'map'}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onPointerLeave={onPointerLeave}
+    >
+      {!manifest && <p className="map__loading">Cargando mapa…</p>}
+      {view && manifest && (
+        <div
+          className="map__world"
+          style={{
+            width: worldSize.width,
+            height: worldSize.height,
+            transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+          }}
+        >
+          <img className="map__tile" src={`${MAP_URL}/base.jpg`} alt="" draggable={false} style={{ width: worldSize.width, height: worldSize.height }} />
+          {tiles.map((t) => (
+            <img
+              key={t.key}
+              className="map__tile"
+              src={`${MAP_URL}/tiles/${t.key}.jpg`}
+              alt=""
+              draggable={false}
+              style={{ left: t.left, top: t.top, width: t.width, height: t.height }}
+            />
+          ))}
+          <svg className="map__overlay" width={worldSize.width} height={worldSize.height} viewBox={`0 0 ${worldSize.width} ${worldSize.height}`}>
+            {showGrid && <path d={gridPath} fill="none" stroke="#b3261e" strokeOpacity={0.7} strokeWidth={stroke * 1.2} />}
+            {reachPaths && (
+              <g className="reach">
+                <path d={reachPaths.normal} className="reach__hexes" strokeWidth={stroke * 1.5} />
+                <path d={reachPaths.onlyHex} className="reach__hexes reach__hexes--one" strokeWidth={stroke * 1.5} />
+              </g>
+            )}
+            {selectedHex && <polygon points={hexPoints(selectedHex)} className="hex-selected" strokeWidth={stroke * 4} />}
+            {hoverHex && !(selectedHex && hexEquals(hoverHex, selectedHex)) && (
+              <polygon points={hexPoints(hoverHex)} className="hex-hover" strokeWidth={stroke * 3} />
+            )}
+            {dropHex && (
+              <polygon
+                points={hexPoints(dropHex)}
+                className={dropValid ? 'hex-target' : 'hex-target hex-target--invalid'}
+                strokeWidth={stroke * 3}
+              />
+            )}
+            {Object.values(state.legends).map((legend) => {
+              if (legend.place.at !== 'hex') return null;
+              const at = hexToPixel(layout, legend.place.hex);
+              return (
+                <g key={legend.id} data-help="legend" data-help-arg={legend.id}>
+                  <LegendToken x={at.x} y={at.y} size={LEGEND_SIZE} counter={legend.counter} revealed={legend.revealed} />
+                </g>
+              );
+            })}
+            {placed.map(({ key, hex, units }) => (
+              <g key={key} data-help="stack" data-help-arg={key}>
+                {stackElement(hex, units, hexToPixel(layout, hex), false, key)}
+              </g>
+            ))}
+            {Object.values(state.castles).map((castle) => {
+              const at = hexToPixel(layout, castle.hex);
+              const owner = castle.owner ? state.players[castle.owner] : undefined;
+              return (
+                <CastleBadge
+                  key={castle.id}
+                  helpId={castle.id}
+                  x={at.x - hexRadius * 0.62}
+                  y={at.y - hexRadius * 0.55}
+                  size={CASTLE_SIZE}
+                  color={owner ? ALIGNMENT_COLORS[owner.alignment] : UNOWNED_COLOR}
+                />
+              );
+            })}
+            {dragging && carried.length > 0 && stackElement(dragging.from, carried, dragging.at, true, 'arrastre')}
+            {dragging && dropHex && isMapHex(dropHex) && reach && (
+              <text
+                className={dropReach ? 'drop-label' : 'drop-label drop-label--out'}
+                x={hexToPixel(layout, dropHex).x}
+                y={hexToPixel(layout, dropHex).y - hexRadius * 0.95}
+                fontSize={Math.max(hexRadius * 0.3, 13 / (view?.scale ?? 1))}
+                strokeWidth={Math.max(hexRadius * 0.06, 3 / (view?.scale ?? 1))}
+              >
+                {dropReach
+                  ? dropReach.onlyHex
+                    ? 'Solo este hex (regla 7b.5)'
+                    : dropReach.left > 0
+                      ? `Quedan ${mpText(dropReach.left)}`
+                      : 'Sin MP de sobra'
+                  : 'No llega (Alt para forzar)'}
+              </text>
+            )}
+          </svg>
+        </div>
+      )}
+      <div className="map__controls" data-help="zoom" onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" onClick={() => zoomCentered(BUTTON_ZOOM)} aria-label="Acercar" title="Acercar (+)">
+          +
+        </button>
+        <button type="button" onClick={() => zoomCentered(1 / BUTTON_ZOOM)} aria-label="Alejar" title="Alejar (−)">
+          −
+        </button>
+        <button type="button" onClick={fit} aria-label="Ver el mapa entero" title="Ver el mapa entero (0)">
+          ⤢
+        </button>
+      </div>
+    </div>
+  );
+}

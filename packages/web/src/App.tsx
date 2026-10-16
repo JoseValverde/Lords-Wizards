@@ -1,0 +1,558 @@
+import {
+  continuation,
+  counterLabel,
+  dispatch,
+  hexEquals,
+  hexKey,
+  magicItem,
+  moveCosts,
+  movePoints,
+  neighbors,
+  parseHexKey,
+  parseGameFile,
+  readGameFile,
+  stackReach,
+  strengthLabel,
+  toGameFile,
+  turnInfo,
+  undo,
+  undoableSteps,
+  unitsAt,
+  unitType,
+  type Command,
+  type Game,
+  type GameEvent,
+  type Hex,
+  type PlayerId,
+  type StackReach,
+  type UnitId,
+} from '@lw/engine';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { unitName } from './Counter.tsx';
+import { HELP, type HelpContent } from './help.ts';
+import { HelpLayer } from './HelpLayer.tsx';
+import { buildLog, place } from './log.ts';
+import { MapView } from './MapView.tsx';
+import { describeHex, hexFacts, isMapHex, nameOf, placeAt, terrain, terrainName } from './mapData.ts';
+import { DicePanel } from './panels/DicePanel.tsx';
+import { GamePanel } from './panels/GamePanel.tsx';
+import { ItemsPanel } from './panels/ItemsPanel.tsx';
+import { GoldTrack } from './panels/GoldTrack.tsx';
+import { LogPanel } from './panels/LogPanel.tsx';
+import { StackInspector } from './panels/StackInspector.tsx';
+import { TurnGuide } from './panels/TurnGuide.tsx';
+import { TurnTrack } from './panels/TurnTrack.tsx';
+import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
+import { ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
+import { browserStore, createSaveStore, downloadGameFile, exportFileName, type SavedGame } from './storage.ts';
+
+/** Órdenes de preparación del estreno: no se deshacen y el registro las resume. */
+const SETUP_STEPS = undoableSteps(setupEstreno('cuenta'));
+const DEFAULT_NAME = ESTRENO_NAME;
+const newEstreno = (): Game => setupEstreno(randomSeed());
+
+/** Lo que define la partida en curso; es lo que se guarda y se exporta. */
+interface Session {
+  readonly game: Game;
+  readonly name: string;
+  readonly setupSteps: number;
+  /** Primera orden que llegó en el último fichero importado: el registro la marca como nueva. */
+  readonly newSince: number | null;
+}
+
+const store = createSaveStore(browserStore());
+
+const HELP_KEY = 'lw.ayuda';
+const readHelpSetting = (): boolean => {
+  try {
+    return window.localStorage.getItem(HELP_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const writeHelpSetting = (on: boolean) => {
+  try {
+    window.localStorage.setItem(HELP_KEY, on ? '1' : '0');
+  } catch {
+    // Sin almacenamiento, la ayuda simplemente no se recuerda.
+  }
+};
+
+const mpText = (n: number): string => (n === 0.5 ? 'medio MP' : `${String(n).replace('.5', ' y medio')} MP`);
+
+function initialSession(): Session {
+  const saved = store.loadAutosave();
+  if (saved) return { game: saved.game, name: saved.file.name, setupSteps: saved.file.setupSteps, newSince: null };
+  return { game: newEstreno(), name: DEFAULT_NAME, setupSteps: SETUP_STEPS, newSince: null };
+}
+
+export function App() {
+  const [session, setSession] = useState<Session>(initialSession);
+  const { game, setupSteps } = session;
+  const setGame = (next: Game) => setSession((s) => ({ ...s, game: next, newSince: null }));
+  const [saves, setSaves] = useState<SavedGame[]>(() => store.listSaves());
+  const [autosave, setAutosave] = useState<{ ok: true } | { ok: false; error: string }>({ ok: true });
+  const [hover, setHover] = useState<Hex | null>(null);
+  const [showGrid, setShowGrid] = useState(false);
+  const [showLog, setShowLog] = useState(true);
+  const [selectedHex, setSelectedHex] = useState<Hex | null>(null);
+  const [selectedIds, setSelectedIds] = useState<UnitId[]>([]);
+  const [openRules, setOpenRules] = useState<OpenRule[]>([]);
+  const [message, setMessage] = useState('Toca una pila para verla en el inspector; arrástrala para moverla.');
+  const [showHelp, setShowHelp] = useState(readHelpSetting);
+  const [phase, setPhase] = useState<{ turn: number; id: string } | null>(null);
+
+  const { state } = game;
+  const players = state.playerOrder.map((id) => state.players[id]!).filter(Boolean);
+  const unitsHere = selectedHex ? unitsAt(state, selectedHex) : [];
+  const selectionHere = selectedIds.filter((id) => unitsHere.some((u) => u.id === id));
+  const legendHere = selectedHex
+    ? (Object.values(state.legends).find((l) => l.place.at === 'hex' && hexEquals(l.place.hex, selectedHex)) ?? null)
+    : null;
+  const castleHere = selectedHex ? (Object.values(state.castles).find((c) => hexEquals(c.hex, selectedHex)) ?? null) : null;
+  const heldItems = Object.values(state.legends).filter((l) => l.place.at === 'player');
+  const legendName = (id: string): string => {
+    const l = state.legends[id];
+    if (!l) return 'la leyenda';
+    return l.item ? (magicItem(l.item)?.name ?? counterLabel(l.counter)) : counterLabel(l.counter);
+  };
+  const log = useMemo(() => buildLog(game.history, setupSteps, nameOf), [game.history, setupSteps]);
+
+  /** Hasta dónde llegan unas fichas con los MP que les quedan, según el terreno del mapa. */
+  const reachOf = useCallback((unitIds: readonly UnitId[]): StackReach | null => stackReach(game.state, terrain, unitIds), [game.state]);
+  const selectionReach = useMemo(() => (selectionHere.length > 0 ? reachOf(selectionHere) : null), [reachOf, selectionHere.join(',')]);
+  const ownerName = (owner: PlayerId | null) => (owner ? (state.players[owner]?.name ?? owner) : 'nadie');
+
+  /** Pistas del panel "Qué puedes hacer" sobre lo que hay seleccionado. */
+  const hints: string[] = [];
+  if (selectedHex && selectionHere.length > 0 && selectionReach) {
+    const n = selectionHere.length;
+    const reachable = selectionReach.hexes.size - 1;
+    const they = n === 1 ? 'Esta ficha' : `Estas ${n} fichas`;
+    if (selectionReach.mp === 0) hints.push(`${n === 1 ? 'Esta ficha no se mueve' : 'Alguna de estas fichas no se mueve'}: su movimiento es 0.`);
+    else if (reachable === 0) {
+      hints.push(
+        `${they} ya no ${n === 1 ? 'puede' : 'pueden'} moverse este turno: ${
+          selectionReach.left > 0 ? `${n === 1 ? 'lo que le queda' : 'lo que le queda a la más justa'} no alcanza para ningún hex vecino` : n === 1 ? 'ha gastado sus MP' : 'la más justa ha gastado sus MP'
+        }.`,
+      );
+      const fresh = selectionHere.filter((id) => state.units[id] && movePoints(state.units[id]).left > 0);
+      if (n > 1 && fresh.length > 0) {
+        hints.push(`${fresh.length === 1 ? 'Una ficha aún tiene MP' : `${fresh.length} fichas aún tienen MP`}: márcalas solas en el inspector para seguir moviéndolas.`);
+      }
+    }
+    else {
+      const left = selectionReach.left === selectionReach.mp ? `${selectionReach.mp} MP` : `${mpText(selectionReach.left)} de ${selectionReach.mp}`;
+      hints.push(`${they} ${n === 1 ? 'tiene' : 'tienen'} ${left}${n > 1 ? ' (cuenta la más justa)' : ''}: ${n === 1 ? 'llega' : 'llegan'} a ${reachable} ${reachable === 1 ? 'hex' : 'hexes'} más.`);
+    }
+    if (selectionReach.mode === 'air') hints.push('Vuelan: 1 MP por hex sea cual sea el terreno, pero no pueden acabar en el agua.');
+    if (selectionReach.mode === 'sea') hints.push('Es una flota: va por mar, lagos y costa.');
+    const mover = state.units[selectionHere[0]!]?.owner ?? null;
+    const enemies = neighbors(selectedHex).filter((h) => unitsAt(state, h).some((u) => u.owner !== mover));
+    if (enemies.length > 0) {
+      const who = [...new Set(enemies.flatMap((h) => unitsAt(state, h).filter((u) => u.owner !== mover).map((u) => ownerName(u.owner))))];
+      hints.push(`Al lado hay fichas de ${who.join(' y ')}: no se puede entrar en su hex, pero se les puede atacar después de mover.`);
+    }
+    const legendCities = neighbors(selectedHex).filter(
+      (h) => placeAt(h)?.kind === 'city' && Object.values(state.legends).some((l) => l.place.at === 'hex' && hexEquals(l.place.hex, h)),
+    );
+    for (const h of legendCities) hints.push(`${nameOf(h)} está al lado y conserva su leyenda: no se entra, se ataca a sus defensas.`);
+  } else if (selectedHex && unitsHere.length === 0) {
+    hints.push(`Hex ${describeHex(selectedHex)}: sin fichas. Desde el inspector puedes añadir alguna.`);
+  } else if (!selectedHex) {
+    hints.push('Toca una pila para ver hasta dónde llega este turno.');
+  }
+
+  /** Contenido de la ficha de ayuda de cada cosa de la mesa. */
+  const resolveHelp = (id: string, arg: string | null): HelpContent | null => {
+    if (id === 'hex') {
+      if (!hover || !isMapHex(hover)) return null;
+      const name = nameOf(hover);
+      const body = [...hexFacts(hover)];
+      const here = unitsAt(state, hover);
+      if (here.length > 0) body.push(`Fichas de ${ownerName(here[0]!.owner)}: ${here.length}.`);
+      const reached = selectionReach?.hexes.get(hexKey(hover));
+      if (selectionReach && selectedHex && !hexEquals(selectedHex, hover)) {
+        body.push(
+          reached
+            ? reached.onlyHex
+              ? 'Las fichas marcadas solo llegan aquí moviendo este único hex (regla 7b.5).'
+              : `Las fichas marcadas llegan aquí con ${reached.left > 0 ? `${mpText(reached.left)} de sobra` : 'los MP justos'}.`
+            : 'Las fichas marcadas no llegan aquí este turno.',
+        );
+      }
+      const place = placeAt(hover);
+      return {
+        title: `Hex ${describeHex(hover)}${name ? ` · ${name}` : ''}`,
+        body,
+        rules: ['tec', '7', ...(place?.kind === 'city' ? ['10', '11'] : []), ...(place?.kind === 'village' ? ['17'] : [])],
+      };
+    }
+    if (id === 'stack' && arg) {
+      const h = parseHexKey(arg);
+      const here = unitsAt(state, h);
+      if (here.length === 0) return null;
+      const kinds = new Map<string, number>();
+      for (const u of here) kinds.set(u.kind, (kinds.get(u.kind) ?? 0) + 1);
+      const list = [...kinds].map(([kind, n]) => {
+        const t = unitType(kind);
+        return `${n > 1 ? `${n} × ` : ''}${unitName(kind)}${t ? ` (${strengthLabel(t)})` : ''}`;
+      });
+      return {
+        title: `Pila de ${ownerName(here[0]!.owner)} · ${here.length} ${here.length === 1 ? 'ficha' : 'fichas'}`,
+        body: [
+          list.join(', ') + '.',
+          (() => {
+            const left = Math.min(...here.map((u) => movePoints(u).left));
+            const full = here.every((u) => movePoints(u).spent === 0);
+            return full ? 'No se ha movido este turno.' : `Le quedan ${mpText(left)} a la ficha más justa.`;
+          })(),
+          'Los números son ataque, defensa y movimiento. Tócala para verla en el inspector y ver su alcance; arrástrala para moverla.',
+        ],
+        rules: ['3', '7', '7a.2'],
+      };
+    }
+    if (id === 'castle' && arg) {
+      const castle = state.castles[arg];
+      if (!castle) return null;
+      return {
+        title: `Castillo${nameOf(castle.hex) ? ` de ${nameOf(castle.hex)}` : ''}`,
+        body: [
+          `De ${ownerName(castle.owner)}. Caben cinco fichas de combate; cada una suma 1 a su defensa y quien ataca desplaza dos columnas a la izquierda.`,
+        ],
+        rules: ['9'],
+      };
+    }
+    if (id === 'legend' && arg) {
+      const legend = state.legends[arg];
+      if (!legend) return null;
+      const city = legend.place.at === 'hex' ? nameOf(legend.place.hex) : undefined;
+      const kind = legend.counter.kind;
+      return {
+        title: legend.revealed ? `Leyenda: ${legendName(legend.id)}` : 'Leyenda boca abajo',
+        body: [
+          legend.revealed
+            ? kind === 'monster'
+              ? 'Un monstruo que defiende la ciudad junto a sus defensas.'
+              : kind === 'item'
+                ? 'Un objeto mágico: se lo queda quien venza a los defensores.'
+                : 'Una leyenda en blanco: aquí no había nada.'
+            : 'Puede ser un monstruo, un objeto mágico o nada. Se descubre al atacar la ciudad.',
+          ...(city ? [`Mientras ${city} conserve su leyenda no se puede entrar ni pasar por ella.`] : []),
+        ],
+        rules: ['11', '10', ...(kind === 'monster' ? ['22'] : kind === 'item' ? ['21'] : [])],
+      };
+    }
+    return HELP[id] ?? null;
+  };
+
+  /** Aplica una orden; si sale bien, guarda la partida y devuelve sus eventos. */
+  const run = (command: Command, success: (events: readonly GameEvent[]) => string): readonly GameEvent[] | null => {
+    const result = dispatch(game, command);
+    if (!result.ok) {
+      setMessage(result.error);
+      return null;
+    }
+    setGame(result.game);
+    setMessage(success(result.events));
+    return result.events;
+  };
+
+  const selectHex = (h: Hex | null) => {
+    setSelectedHex(h);
+    setSelectedIds(h ? unitsAt(state, h).map((u) => u.id) : []);
+  };
+
+  const openRule = (id: string) =>
+    setOpenRules((open) => openWindow(open, id, { width: window.innerWidth, height: window.innerHeight }));
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedHex(null);
+        setSelectedIds([]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  /**
+   * Mueve unas fichas pagando los MP del camino más barato. Fuera de su
+   * alcance vuelven a su sitio; con Alt se fuerza (por si el terreno sacado
+   * del escaneo está mal) y gastan todo lo que les queda.
+   */
+  const moveUnits = (unitIds: readonly UnitId[], to: Hex, force = false) => {
+    if (!isMapHex(to)) {
+      setMessage('Ese punto está fuera del mapa: las fichas vuelven a su sitio.');
+      return;
+    }
+    const costs = moveCosts(state, terrain, unitIds, to);
+    if (!costs && !force) {
+      const reach = reachOf(unitIds);
+      const left = reach ? mpText(reach.left) : '0 MP';
+      setMessage(
+        `No ${unitIds.length === 1 ? 'llega' : 'llegan'} ${place(to, nameOf, 'a')}: ${reach && reach.left > 0 ? `${unitIds.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left}` : 'no quedan MP este turno'}. Vuelven a su sitio. Si el mapa se equivoca, suelta con Alt para forzarlo.`,
+      );
+      return;
+    }
+    const mp = costs ?? unitIds.map((id) => (state.units[id] ? movePoints(state.units[id]).left : 0));
+    const moved = run({ type: 'moveUnits', unitIds, to, mp }, () => {
+      const what =
+        unitIds.length === 1
+          ? `${unitName(state.units[unitIds[0]!]?.kind ?? '')} movida ${place(to, nameOf, 'a')}`
+          : `${unitIds.length} fichas movidas ${place(to, nameOf, 'a')}`;
+      if (!costs) return `${what}, forzando: según el mapa no llegaban, así que gastan todos sus MP.`;
+      const spent = Math.max(...costs);
+      return `${what}: ${spent === 0.5 ? 'medio MP' : `${String(spent).replace('.5', ' y medio')} MP`}.`;
+    });
+    if (moved) {
+      setSelectedHex(to);
+      setSelectedIds([...unitIds]);
+    }
+  };
+
+  const addUnit = (owner: PlayerId | null, kind: string) => {
+    if (!selectedHex) return;
+    const events = run({ type: 'placeUnit', owner, kind, hex: selectedHex }, () => `${unitName(kind)} añadida ${place(selectedHex, nameOf, 'en')}.`);
+    const placed = events?.[0];
+    if (placed?.type === 'UnitPlaced') setSelectedIds((ids) => [...ids, placed.unitId]);
+  };
+
+  const canUndo = undoableSteps(game) > setupSteps;
+
+  // La partida en curso se guarda sola en el navegador con cada cambio.
+  useEffect(() => {
+    setAutosave(store.saveAutosave(toGameFile(session.game, { name: session.name, setupSteps: session.setupSteps })));
+  }, [session.game, session.name, session.setupSteps]);
+
+  const currentFile = () => toGameFile(game, { name: session.name, setupSteps });
+
+  /**
+   * Cambia la partida en curso por otra. Si en la actual se ha jugado algo,
+   * antes se guarda como copia automática para no perderla.
+   */
+  const replaceSession = (next: Session, reason: string) => {
+    if (undoableSteps(game) > setupSteps && continuation(game, next.game) === null) {
+      const copy = store.putSave(currentFile(), game.state.turn, true, `${session.name} (antes de ${reason})`);
+      if (!copy.ok) setMessage(copy.error);
+      setSaves(store.listSaves());
+    }
+    setSession(next);
+    setSelectedHex(null);
+    setSelectedIds([]);
+  };
+
+  const saveCopy = () => {
+    const result = store.putSave(currentFile(), game.state.turn, false);
+    setSaves(store.listSaves());
+    setMessage(result.ok ? `Copia guardada: ${session.name}.` : result.error);
+  };
+
+  const loadSave = (id: string) => {
+    const save = saves.find((s) => s.id === id);
+    const result = save ? readGameFile(save.file) : null;
+    if (!save || !result?.ok) {
+      setMessage(result && !result.ok ? result.error : 'No se encuentra esa copia.');
+      return;
+    }
+    replaceSession({ game: result.game, name: result.file.name, setupSteps: result.file.setupSteps, newSince: null }, 'cargar otra');
+    setMessage(`Cargada: ${result.file.name}.`);
+  };
+
+  const importFile = async (file: File) => {
+    const result = parseGameFile(await file.text());
+    if (!result.ok) {
+      setMessage(`No se ha importado ${file.name}: ${result.error}`);
+      return;
+    }
+    const added = continuation(game, result.game);
+    if (added === 0) {
+      setMessage('El fichero es la misma partida que tienes: no trae nada nuevo.');
+      return;
+    }
+    const next: Session = {
+      game: result.game,
+      name: result.file.name,
+      setupSteps: result.file.setupSteps,
+      newSince: added === null ? null : game.history.length,
+    };
+    replaceSession(next, 'importar');
+    setMessage(
+      added === null
+        ? 'Fichero importado. No continuaba tu partida (era otra, o deshacía acciones tuyas): la tuya queda como copia automática.'
+        : `Fichero importado: ${added === 1 ? '1 acción nueva' : `${added} acciones nuevas`}, marcadas en el registro.`,
+    );
+  };
+
+  const exportGame = () => {
+    const info = turnInfo(game.state.turn);
+    downloadGameFile(currentFile(), exportFileName(session.name, info.year, info.turnOfYear, new Date()));
+    setMessage('Fichero de partida descargado.');
+  };
+
+  const newGame = () => {
+    replaceSession({ game: newEstreno(), name: DEFAULT_NAME, setupSteps: SETUP_STEPS, newSince: null }, 'empezar otra');
+    setMessage('Partida nueva: Delvor contra Lavidian.');
+  };
+
+  return (
+    <div className="app">
+      <header className="bar">
+        <h1 className="bar__title">Lords &amp; Wizards</h1>
+        <p className="bar__message" role="status">
+          {message}
+        </p>
+        <span className="bar__hex" aria-live="off">
+          {hover && isMapHex(hover) ? `Hex ${describeHex(hover)} · ${terrainName(hover)}` : ' '}
+        </span>
+        <label className="bar__toggle" data-help="toggle-help">
+          <input
+            type="checkbox"
+            checked={showHelp}
+            onChange={(e) => {
+              setShowHelp(e.target.checked);
+              writeHelpSetting(e.target.checked);
+            }}
+          />
+          Ayuda
+        </label>
+        <label className="bar__toggle" data-help="toggle-log">
+          <input type="checkbox" checked={showLog} onChange={(e) => setShowLog(e.target.checked)} />
+          Registro
+        </label>
+        <label className="bar__toggle" data-help="toggle-grid">
+          <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
+          Cuadrícula
+        </label>
+        <button
+          type="button"
+          className="button"
+          data-help="undo"
+          disabled={!canUndo}
+          onClick={() => {
+            setGame(undo(game));
+            setMessage('Deshecha la última acción.');
+          }}
+        >
+          Deshacer
+        </button>
+      </header>
+      <main className={showLog ? 'table' : 'table table--no-log'}>
+        {showLog && (
+          <aside className="side side--log" aria-label="Registro de la partida">
+            <LogPanel entries={log} newSince={session.newSince} onOpenRule={openRule} />
+          </aside>
+        )}
+        <MapView
+          state={state}
+          showGrid={showGrid}
+          selectedHex={selectedHex}
+          selectedUnitIds={selectionHere}
+          onHoverHex={setHover}
+          onSelectHex={selectHex}
+          onMoveUnits={moveUnits}
+          reachOf={reachOf}
+        />
+        <aside className="side side--panels" aria-label="Paneles de la mesa">
+          <TurnGuide
+            turn={state.turn}
+            phase={phase?.turn === state.turn ? phase.id : null}
+            onPhase={(id) => setPhase(id ? { turn: state.turn, id } : null)}
+            hints={hints}
+            onOpenRule={openRule}
+          />
+          {selectedHex && (
+            <StackInspector
+              hex={selectedHex}
+              units={unitsHere}
+              selected={selectionHere}
+              players={players}
+              onToggle={(id) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))}
+              onSelectAll={(all) => setSelectedIds(all ? unitsHere.map((u) => u.id) : [])}
+              onRemove={(id) => run({ type: 'removeUnit', unitId: id }, () => `${unitName(state.units[id]?.kind ?? '')} retirada del mapa.`)}
+              onAdd={addUnit}
+              onClose={() => selectHex(null)}
+              castle={castleHere}
+              legend={legendHere}
+              onRevealLegend={() =>
+                legendHere &&
+                run({ type: 'revealLegend', legendId: legendHere.id }, () => `La leyenda era: ${counterLabel(legendHere.counter)}.`)
+              }
+              onTakeItem={(playerId) =>
+                legendHere &&
+                run({ type: 'takeLegendItem', legendId: legendHere.id, playerId }, () => `${state.players[playerId]?.name} se queda ${legendName(legendHere.id)}.`)
+              }
+              onRemoveLegend={() => legendHere && run({ type: 'removeLegend', legendId: legendHere.id }, () => 'Leyenda retirada del mapa.')}
+            />
+          )}
+          <TurnTrack
+            turn={state.turn}
+            onAdvance={() =>
+              run({ type: 'advanceTurn' }, () => {
+                const next = turnInfo(state.turn + 1);
+                return `Empieza el turno ${next.turnOfYear} del año ${next.year} (${next.monthName}).`;
+              })
+            }
+          />
+          <DicePanel
+            history={game.history}
+            onOpenRule={openRule}
+            onRoll={(count, purpose) =>
+              run({ type: 'rollDice', count, purpose }, (ev) => {
+                const roll = ev[0];
+                return roll?.type === 'DiceRolled' ? `Tirada${purpose ? ` (${purpose})` : ''}: ${roll.values.join(' + ')}.` : '';
+              })
+            }
+          />
+          <GoldTrack
+            players={players}
+            onAdjust={(playerId, amount) =>
+              run({ type: 'adjustGold', playerId, amount }, () => `${state.players[playerId]?.name}: ${amount > 0 ? '+' : '−'}${Math.abs(amount)} GT.`)
+            }
+            onTransfer={(from, to, amount) =>
+              run({ type: 'transferGold', from, to, amount }, () => `${state.players[from]?.name} da ${amount} GT a ${state.players[to]?.name}.`)
+            }
+          />
+          <ItemsPanel
+            players={players}
+            items={heldItems}
+            onOpenRule={openRule}
+            onIdentify={(legendId) =>
+              run({ type: 'identifyItem', legendId }, (ev) => {
+                const e = ev[0];
+                return e?.type === 'ItemIdentified' ? `Identificado: ${magicItem(e.item)?.name}.` : '';
+              })
+            }
+            onTransfer={(legendId, to) =>
+              run({ type: 'transferItem', legendId, to }, () => `${legendName(legendId)} pasa a ${state.players[to]?.name}.`)
+            }
+          />
+          <GamePanel
+            name={session.name}
+            autosave={autosave}
+            saves={saves}
+            onRename={(name) => setSession((s) => ({ ...s, name }))}
+            onSave={saveCopy}
+            onLoad={loadSave}
+            onDelete={(id) => {
+              const result = store.deleteSave(id);
+              setSaves(store.listSaves());
+              if (!result.ok) setMessage(result.error);
+            }}
+            onExport={exportGame}
+            onImport={(file) => void importFile(file)}
+            onNew={newGame}
+          />
+        </aside>
+      </main>
+      <HelpLayer enabled={showHelp} resolve={resolveHelp} onOpenRule={openRule} />
+      <RuleWindows
+        windows={openRules}
+        onMove={(id, x, y) => setOpenRules((open) => open.map((w) => (w.id === id ? { ...w, x, y } : w)))}
+        onFocus={(id) => setOpenRules((open) => raiseWindow(open, id))}
+        onClose={(id) => setOpenRules((open) => open.filter((w) => w.id !== id))}
+      />
+    </div>
+  );
+}
