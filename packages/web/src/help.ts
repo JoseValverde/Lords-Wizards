@@ -16,7 +16,7 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     title: 'Qué puedes hacer',
     body: [
       'Las fases del turno en orden, con cómo se hace cada una en esta mesa. Toca una fase para marcar por dónde vas; la marca se borra al pasar el turno.',
-      'Debajo, lo que trae el turno siguiente y pistas sobre lo que tienes seleccionado.',
+      'Debajo, lo que trae el turno siguiente y pistas sobre lo que tienes seleccionado. El enlace del final abre la guía de juego.',
     ],
     rules: ['fases', '2'],
   },

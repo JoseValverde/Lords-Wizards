@@ -1,5 +1,8 @@
 import { LAST_TURN, turnInfo } from '@lw/engine';
 
+/** La guía para jugadores, en el repositorio. */
+const GUIDE_URL = 'https://github.com/JoseValverde/App-Wargame-Lords---Wizards--1977-/blob/main/docs/guia-de-juego.md';
+
 export interface Phase {
   readonly id: string;
   readonly name: string;
@@ -104,6 +107,9 @@ export function TurnGuide({ turn, phase, onPhase, hints, onOpenRule }: TurnGuide
       <p className="guide__next">
         <strong>Siguiente turno.</strong> {nextTurnNote(turn)}
       </p>
+      <a className="rule-window__link guide__manual" href={GUIDE_URL} target="_blank" rel="noreferrer">
+        Guía de juego ↗
+      </a>
     </section>
   );
 }

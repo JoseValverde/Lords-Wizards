@@ -1139,3 +1139,8 @@ body {
 .stack-list__mp--out {
   color: var(--bad);
 }
+
+.guide__manual {
+  display: inline-block;
+  margin-top: 8px;
+}
