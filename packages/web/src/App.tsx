@@ -10,6 +10,7 @@ import {
   movePoints,
   neighbors,
   parseHexKey,
+  possibleAttackerPlayers,
   parseGameFile,
   readGameFile,
   stackReach,
@@ -28,13 +29,15 @@ import {
   type StackReach,
   type UnitId,
 } from '@lw/engine';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBattle } from './battleFlow.ts';
 import { unitName } from './Counter.tsx';
 import { HELP, type HelpContent } from './help.ts';
 import { HelpLayer } from './HelpLayer.tsx';
 import { buildLog, place } from './log.ts';
 import { MapView } from './MapView.tsx';
 import { describeHex, hexFacts, isMapHex, nameOf, placeAt, terrain, terrainName } from './mapData.ts';
+import { CombatPanel } from './panels/CombatPanel.tsx';
 import { DicePanel } from './panels/DicePanel.tsx';
 import { GamePanel } from './panels/GamePanel.tsx';
 import { ItemsPanel } from './panels/ItemsPanel.tsx';
@@ -91,6 +94,8 @@ export function App() {
   const [session, setSession] = useState<Session>(initialSession);
   const { game, setupSteps } = session;
   const setGame = (next: Game) => setSession((s) => ({ ...s, game: next, newSince: null }));
+  const latestGame = useRef(game);
+  latestGame.current = game;
   const [saves, setSaves] = useState<SavedGame[]>(() => store.listSaves());
   const [autosave, setAutosave] = useState<{ ok: true } | { ok: false; error: string }>({ ok: true });
   const [hover, setHover] = useState<Hex | null>(null);
@@ -119,8 +124,17 @@ export function App() {
   };
   const log = useMemo(() => buildLog(game.history, setupSteps, nameOf), [game.history, setupSteps]);
 
-  /** Hasta dónde llegan unas fichas con los MP que les quedan, según el terreno del mapa. */
-  const reachOf = useCallback((unitIds: readonly UnitId[]): StackReach | null => stackReach(game.state, terrain, unitIds), [game.state]);
+  const placeName = (h: Hex, preposition: 'a' | 'de' | 'en' = 'en') => place(h, nameOf, preposition);
+  const combat = useBattle({ state, map: terrain, run: (command, success) => run(command, success), setMessage, placeName });
+
+  /**
+   * Hasta dónde llegan unas fichas: en una retirada, de uno a tres hexes sin
+   * gastar MP; si no, con los MP que les quedan según el terreno del mapa.
+   */
+  const reachOf = useCallback(
+    (unitIds: readonly UnitId[]): StackReach | null => combat.retreatReach(unitIds) ?? stackReach(game.state, terrain, unitIds),
+    [game.state, combat.battle],
+  );
   const selectionReach = useMemo(() => (selectionHere.length > 0 ? reachOf(selectionHere) : null), [reachOf, selectionHere.join(',')]);
   const ownerName = (owner: PlayerId | null) => (owner ? (state.players[owner]?.name ?? owner) : 'nadie');
 
@@ -252,13 +266,18 @@ export function App() {
     return HELP[id] ?? null;
   };
 
-  /** Aplica una orden; si sale bien, guarda la partida y devuelve sus eventos. */
+  /**
+   * Aplica una orden; si sale bien, guarda la partida y devuelve sus eventos.
+   * Parte de la última partida aplicada, no de la del render: así varias
+   * órdenes seguidas en un mismo clic (bajas y avance de un combate) se suman.
+   */
   const run = (command: Command, success: (events: readonly GameEvent[]) => string): readonly GameEvent[] | null => {
-    const result = dispatch(game, command);
+    const result = dispatch(latestGame.current, command);
     if (!result.ok) {
       setMessage(result.error);
       return null;
     }
+    latestGame.current = result.game;
     setGame(result.game);
     setMessage(success(result.events));
     return result.events;
@@ -292,6 +311,7 @@ export function App() {
       setMessage('Ese punto está fuera del mapa: las fichas vuelven a su sitio.');
       return;
     }
+    if (combat.retreatMove(unitIds, to)) return;
     const costs = moveCosts(state, terrain, unitIds, to);
     if (!costs) {
       const reach = reachOf(unitIds);
@@ -458,6 +478,9 @@ export function App() {
           reachOf={reachOf}
         />
         <aside className="side side--panels" aria-label="Paneles de la mesa">
+          {combat.battle && (
+            <CombatPanel controls={combat} state={state} map={terrain} players={players} placeName={placeName} onOpenRule={openRule} />
+          )}
           <TurnGuide
             turn={state.turn}
             phase={phase?.turn === state.turn ? phase.id : null}
@@ -487,6 +510,8 @@ export function App() {
                 run({ type: 'takeLegendItem', legendId: legendHere.id, playerId }, () => `${state.players[playerId]?.name} se queda ${legendName(legendHere.id)}.`)
               }
               onRemoveLegend={() => legendHere && run({ type: 'removeLegend', legendId: legendHere.id }, () => 'Leyenda retirada del mapa.')}
+              attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
+              onAttack={(attacker) => combat.start(selectedHex, attacker)}
             />
           )}
           <TurnTrack

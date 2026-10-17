@@ -33,7 +33,7 @@ export function phasesOf(turn: number): Phase[] {
     {
       id: 'combat',
       name: 'Combate',
-      how: 'Suma tu ataque y su defensa, busca la columna en la tabla de combate y tira un dado en el panel de dados. Tras cada ronda, el atacante dice primero si intenta retirarse; si se retiran los dos, se va antes el defensor.',
+      how: 'Toca el hex enemigo y pulsa "Atacar este hex": el panel de combate calcula la columna, tira y te dice las bajas. Tras cada ronda, el atacante dice primero si intenta retirarse; si se retiran los dos, se va antes el defensor.',
       rules: ['8', 'crt', '8c'],
     },
   ];

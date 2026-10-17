@@ -4,12 +4,12 @@ Cómo se juega a *Lords & Wizards* en esta mesa digital. No sustituye al reglame
 
 ## Qué hace la mesa y qué no
 
-La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y los objetos mágicos. Del reglamento, de momento solo hace cumplir el **movimiento**: cuenta los puntos de movimiento (MP) de cada ficha y no deja ir más allá de donde llega.
+La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y los objetos mágicos. Del reglamento, hace cumplir el **movimiento**: cuenta los puntos de movimiento (MP) de cada ficha y no deja ir más allá de donde llega. Y te guía en el **combate**: calcula la columna, tira y te dice las bajas, y lleva la retirada y el avance.
 
-Todo lo demás lo decidís los jugadores, con ayuda de la mesa:
+Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Combate:** se suma a mano y se tira el dado en el panel de dados. La tabla de combate está a un clic.
 - **Ingresos y contratación:** se apuntan a mano en la pista de oro.
+- **Duelos de líderes, objetos mágicos en combate y defensas de ciudad:** todavía a mano.
 - **Bajas y atrición:** se quitan las fichas desde el inspector.
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
@@ -136,14 +136,26 @@ Con el modo ayuda activado, al dejar el puntero sobre un hex verás su terreno, 
 
 ## Combate
 
-La mesa no resuelve el combate todavía; lo hacéis vosotros con la mesa al lado:
+Se ataca después de mover, a hexes vecinos con fichas de otro jugador.
 
-1. Suma el ataque de las fichas que atacan y la defensa de las que defienden. Las cifras de cada ficha están en el inspector, como en la ficha original: ataque, defensa y movimiento (por ejemplo, 4-3-3).
-2. En el panel de dados, abre la **Tabla de combate** y busca la columna de la diferencia. El terreno, la ciudad, el castillo y el río la mueven a la izquierda, a favor de quien defiende: lo tienes en la **Tabla de terreno**.
-3. Tira **1d6** en el panel de dados. Escribe el motivo ("combate en Gelken") si quieres que el registro lo recuerde.
-4. Cada bando elige qué fichas pierde y las quita con la ✕ del inspector.
-5. Si nadie ha caído del todo, se sigue con otra ronda. Antes de cada ronda, a partir de la segunda, se puede intentar la retirada: el atacante dice primero si se retira, y lo consigue sacando 1 o 2 en un dado; después, el defensor igual. Quien se retira se aleja de uno a tres hexes.
-6. Si los dos bandos quieren retirarse, la batalla se acaba sin tirar: se retira primero el defensor, y el atacante no puede entrar en el hex que deja.
+1. **Empezar.** Toca el hex que quieres atacar. Si tienes fichas al lado, el inspector muestra **Atacar este hex**; se abre el panel de combate arriba a la derecha.
+2. **Elegir quién ataca.** El panel marca todas tus fichas vecinas; desmarca las que no quieras usar. Todas atacan con una sola fuerza, aunque vengan de hexes distintos. A través de un acantilado no se ataca.
+3. **Ver la columna.** El panel suma el ataque y la defensa (las cifras de la ficha: ataque, defensa y movimiento, como en 4-3-3) y te dice la columna de la tabla de combate. Te explica qué la ha movido a favor del defensor:
+   - El terreno del hex atacado: bosque, montaña o pantano, una columna.
+   - Una ciudad: +1 de defensa por ficha y una columna.
+   - Un castillo: +1 por ficha y dos columnas. Si en el hex hay castillo, marca si los defensores están dentro (caben cinco).
+   - Un río entre el defensor y **todos** los atacantes: una columna más, aunque haya puente. Si alguno ataca sin río de por medio, no cuenta.
+
+   Debajo verás los seis resultados posibles, uno por cara del dado.
+4. **Tirar.** *Tirar la ronda 1* tira el dado; el resultado queda marcado y en el registro.
+5. **Bajas.** El panel dice cuántas fichas pierde cada bando. Cada uno marca las suyas (el atacante primero) y pulsa *Quitar las bajas*. Si toca perder más de las que hay, caen todas. Tras las bajas, la fuerza se recalcula.
+6. **Seguir o retirarse.** Si quedan los dos bandos, el atacante dice primero si sigue o intenta retirarse (lo consigue con 1 o 2); después, el defensor. Las fichas dentro de un castillo y las defensas de ciudad no pueden retirarse. Si los dos quieren irse, *Los dos se retiran* acaba la batalla sin tirar.
+7. **Retirada.** Quien se retira arrastra sus pilas a un hex de la zona verde, de uno a tres hexes, sin gastar MP. Con los dos, va primero el defensor, y el atacante no puede entrar en el hex que deja. Las fichas que no tienen adónde ir caen. Pulsa *Retirada hecha* al terminar.
+8. **Avance.** Si un bando cae o se retira solo, el otro puede avanzar **un hex** al que ha quedado libre: marca las fichas y pulsa *Avanzar*. El avance no gasta MP.
+
+Cada paso es una acción normal: queda en el registro y se puede deshacer. La ✕ del panel lo cierra cuando queráis.
+
+Lo que el panel aún no hace: los duelos de Lords y Wizards, los objetos mágicos en combate, las defensas y monstruos de una ciudad con leyenda (añádelos desde el inspector con *Añadir ficha aquí*), y el ataque "en rosquilla" desde el castillo y desde fuera a la vez.
 
 Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar, sale lo mismo. Así nadie puede repetir una tirada que no le gusta.
 

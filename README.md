@@ -24,6 +24,7 @@ packages/engine/     motor de reglas: puro, sin interfaz
   src/combat.ts      tabla de combate (CRT)
   src/terrain.ts     tabla de efectos del terreno (TEC): coste de mover y ventaja del defensor
   src/movement.ts    terreno del mapa y alcance de una pila en el turno (regla 7)
+  src/battle.ts      batalla: fuerzas, columna, bajas y hexes de retirada (regla 8)
   test/              pruebas con Vitest
 packages/web/        mesa digital (Vite + React)
   src/viewport.ts    zoom, desplazamiento y teselas visibles (cálculo puro)
@@ -39,6 +40,7 @@ packages/web/        mesa digital (Vite + React)
   src/Tables.tsx     tablas de combate y de terreno para las ventanas
   src/help.ts        textos del modo ayuda
   src/HelpLayer.tsx  ficha de ayuda que sale al dejar el puntero sobre algo
+  src/battleFlow.ts  curso de una batalla en la mesa: rondas, bajas, retirada y avance
   src/App.tsx        barra superior, paneles y mesa inicial
   public/map/        teselas del escaneo (generadas, fuera del control de versiones)
 data/map/grid.json   cuadrícula del mapa girado y recortado (generado)
@@ -100,6 +102,7 @@ Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
 - **Qué puedes hacer:** primer panel de la derecha. Lista las fases del turno con cómo se hace cada una en la mesa y sus reglas; tocando una se marca por dónde vas. Añade pistas sobre lo seleccionado (cuánto mueve, enemigos o ciudades con leyenda al lado) y lo que trae el turno siguiente.
 - **Ayuda:** con la casilla "Ayuda" de la barra, al dejar el puntero quieto sobre un hex, una pila, un castillo, una leyenda o un panel aparece una ficha con qué es y enlaces a sus reglas. Sobre un hex cuenta su terreno, sus lados y si llegan ahí las fichas marcadas.
 - **Inspector:** al tocar un hex se abre su pila, de arriba abajo. Se pueden marcar fichas (al arrastrar ese hex se mueven solo las marcadas), retirar fichas y añadir fichas de cualquier tipo del catálogo.
+- **Combate:** desde el inspector, *Atacar este hex* abre el panel de combate. Calcula ataque, defensa, columna y los seis resultados posibles con terreno, ciudad, castillo y río (`battle.ts`); tira cada ronda, propone las bajas y lleva la retirada (de uno a tres hexes, arrastrando, sin MP) y el avance de un hex. Cada paso es una orden normal (`rollDice`, `removeUnits`, `moveUnits` con `reason`) que queda en el registro y se deshace.
 - **Turnos:** pista de año y turno, con los meses del calendario élfico. Avisa de los turnos que cierran mes (ingresos) y de los de atrición.
 - **Dados:** 1d6 o 2d6, con motivo opcional y las últimas tiradas.
 - **Talentos de Oro:** la pista del tablero, con un marcador por jugador en centenas, decenas y unidades. Sumar, restar y dar oro entre jugadores.

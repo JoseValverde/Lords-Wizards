@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest';
+import { battleOdds, canTryWithdraw, lossesFor, possibleAttackerPlayers, possibleAttackers, retreatHexes, withdrawSucceeds } from '../src/battle.ts';
+import type { Command } from '../src/events.ts';
+import { createGame, dispatch, type Game } from '../src/game.ts';
+import { fromOffset, hexKey, type Hex } from '../src/hex.ts';
+import { mapTerrainFromFile, movePoints, type MapTerrain, type TerrainFile } from '../src/movement.ts';
+
+const C = (col: number, row: number): Hex => fromOffset({ col, row }, 'odd-q');
+const LEGEND = { c: 'clear', w: 'woods', d: 'desert', m: 'mountain', s: 'swamp', S: 'sea', L: 'lake' };
+const CLEAR = Array(7).fill('ccccccc');
+
+function makeMap(
+  rows: string[] = CLEAR,
+  sides: Partial<Record<'rivers' | 'roads' | 'trails' | 'cliffs', number[][]>> = {},
+  extra: { coast?: [number, number][]; cities?: [number, number][] } = {},
+): MapTerrain {
+  const file: TerrainFile = {
+    version: 1,
+    legend: LEGEND,
+    rows,
+    cities: extra.cities ?? [],
+    coast: extra.coast ?? [],
+    rivers: sides.rivers ?? [],
+    roads: sides.roads ?? [],
+    trails: sides.trails ?? [],
+    cliffs: sides.cliffs ?? [],
+  };
+  return mapTerrainFromFile(file, 'odd-q');
+}
+
+function run(game: Game, ...commands: Command[]): Game {
+  return commands.reduce((g, command) => {
+    const result = dispatch(g, command);
+    if (!result.ok) throw new Error(`${command.type}: ${result.error}`);
+    return result.game;
+  }, game);
+}
+
+/** Orden ataca desde (3, 4) y otros hexes; Caos defiende en (3, 3). */
+function table(units: { owner: 'orden' | 'caos'; kind: string; at: Hex }[], extra: Command[] = []): Game {
+  return run(
+    createGame('batalla'),
+    { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' },
+    { type: 'joinPlayer', playerId: 'caos', name: 'Caos', alignment: 'chaos' },
+    ...units.map((u): Command => ({ type: 'placeUnit', owner: u.owner, kind: u.kind, hex: u.at })),
+    ...extra,
+  );
+}
+
+const ids = (game: Game, owner: string) =>
+  Object.values(game.state.units)
+    .filter((u) => u.owner === owner)
+    .map((u) => u.id);
+
+const DEFENDER = C(3, 3);
+const SOUTH = C(3, 4);
+const times = <T>(n: number, x: T): T[] => Array(n).fill(x);
+
+describe('fuerzas y columna', () => {
+  it('8c: suma todo el ataque contra toda la defensa', () => {
+    // 18 contra 13: columna "1 a 7".
+    const game = table([
+      ...times(2, { owner: 'orden' as const, kind: 'man-heavy-horse', at: SOUTH }), // 7 + 7
+      { owner: 'orden', kind: 'man-light-infantry', at: C(2, 4) }, // 4
+      { owner: 'caos', kind: 'man-heavy-infantry', at: DEFENDER }, // 4
+      { owner: 'caos', kind: 'troll', at: DEFENDER }, // 6
+      { owner: 'caos', kind: 'man-light-infantry', at: DEFENDER }, // 3
+    ]);
+    const odds = battleOdds(game.state, makeMap(), ids(game, 'orden'), DEFENDER);
+    expect([odds.attack, odds.defense, odds.columnLabel]).toEqual([18, 13, '1 a 7']);
+    expect(odds.problems).toEqual([]);
+  });
+
+  it('8e: una 5-4-3 contra una 4-3-3 en montaña usa la columna "0"', () => {
+    const rows = ['ccccccc', 'ccccccc', 'ccccccc', 'cccmccc', 'ccccccc', 'ccccccc', 'ccccccc'];
+    const game = table([
+      { owner: 'orden', kind: 'man-heavy-infantry', at: SOUTH },
+      { owner: 'caos', kind: 'man-light-infantry', at: DEFENDER },
+    ]);
+    const odds = battleOdds(game.state, makeMap(rows), ids(game, 'orden'), DEFENDER);
+    expect(odds.columnLabel).toBe('0');
+    expect(odds.reasons[0]).toMatch(/Montaña/);
+  });
+
+  it('8e.2: sin ventaja de río si un atacante no lo cruza, pero con la del bosque', () => {
+    const rows = ['ccccccc', 'ccccccc', 'ccccccc', 'cccwccc', 'ccccccc', 'ccccccc', 'ccccccc'];
+    const game = table([
+      ...times(2, { owner: 'caos' as const, kind: 'man-medium-horse', at: DEFENDER }),
+      ...times(2, { owner: 'orden' as const, kind: 'man-heavy-infantry', at: SOUTH }),
+      { owner: 'orden', kind: 'man-bow', at: C(2, 3) },
+    ]);
+    const map = makeMap(rows, { rivers: [[3, 4, 3, 3]] });
+    const odds = battleOdds(game.state, map, ids(game, 'orden'), DEFENDER);
+    expect([odds.attack, odds.defense, odds.shift, odds.columnLabel]).toEqual([12, 8, 1, '0']);
+    expect(odds.reasons.some((r) => /parte de los atacantes/.test(r))).toBe(true);
+  });
+
+  it('8e.2: si todos cruzan el río hay una columna más, aunque haya puente', () => {
+    const game = table([
+      { owner: 'caos', kind: 'man-light-infantry', at: DEFENDER },
+      { owner: 'orden', kind: 'man-heavy-infantry', at: SOUTH },
+    ]);
+    const bridge = makeMap(CLEAR, { rivers: [[3, 4, 3, 3]], roads: [[3, 4, 3, 3]] });
+    expect(battleOdds(game.state, bridge, ids(game, 'orden'), DEFENDER).shift).toBe(1);
+  });
+
+  it('9f: en la ciudad cada ficha suma 1 y hay una columna a la izquierda', () => {
+    const game = table([
+      ...times(3, { owner: 'caos' as const, kind: 'man-light-infantry', at: DEFENDER }),
+      ...times(2, { owner: 'caos' as const, kind: 'troll', at: DEFENDER }),
+      { owner: 'caos', kind: 'man-crossbow', at: DEFENDER },
+      { owner: 'orden', kind: 'man-heavy-infantry', at: SOUTH },
+    ]);
+    const odds = battleOdds(game.state, makeMap(CLEAR, {}, { cities: [[3, 3]] }), ids(game, 'orden'), DEFENDER);
+    expect([odds.defense, odds.position, odds.shift]).toEqual([29, 'city', 1]);
+  });
+
+  it('9k: cinco 4-3-3 contra tres 4-5-2 en un castillo usan la columna "−7 a −1"', () => {
+    const game = table(
+      [
+        ...times(3, { owner: 'caos' as const, kind: 'dwarf-light-infantry', at: DEFENDER }),
+        ...times(5, { owner: 'orden' as const, kind: 'man-light-infantry', at: SOUTH }),
+      ],
+      [{ type: 'placeCastle', hex: DEFENDER, owner: 'caos' }],
+    );
+    const map = makeMap(CLEAR, {}, { cities: [[3, 3]] });
+    const inCastle = battleOdds(game.state, map, ids(game, 'orden'), DEFENDER, { inCastle: true });
+    expect([inCastle.attack, inCastle.defense, inCastle.position, inCastle.columnLabel]).toEqual([20, 18, 'castle', '−7 a −1']);
+    // Fuera del castillo, en la ciudad: 18 de defensa y una columna.
+    expect(battleOdds(game.state, map, ids(game, 'orden'), DEFENDER).position).toBe('city');
+  });
+
+  it('8e.1: no se ataca a través de un acantilado', () => {
+    const game = table([
+      { owner: 'caos', kind: 'man-light-infantry', at: DEFENDER },
+      { owner: 'orden', kind: 'man-heavy-infantry', at: SOUTH },
+    ]);
+    const map = makeMap(CLEAR, { cliffs: [[3, 4, 3, 3]] }, { coast: [[3, 4], [3, 3]] });
+    expect(battleOdds(game.state, map, ids(game, 'orden'), DEFENDER).problems.length).toBeGreaterThan(0);
+    expect(possibleAttackers(game.state, map, DEFENDER, 'orden')).toEqual([]);
+  });
+
+  it('dice quién puede atacar un hex: los vecinos de otro jugador', () => {
+    const game = table([
+      { owner: 'caos', kind: 'man-light-infantry', at: DEFENDER },
+      { owner: 'orden', kind: 'man-heavy-infantry', at: SOUTH },
+      { owner: 'orden', kind: 'man-bow', at: C(0, 0) },
+    ]);
+    expect(possibleAttackerPlayers(game.state, makeMap(), DEFENDER)).toEqual(['orden']);
+    expect(possibleAttackers(game.state, makeMap(), DEFENDER, 'orden').map((u) => u.kind)).toEqual(['man-heavy-infantry']);
+  });
+});
+
+describe('bajas y retirada', () => {
+  it('8c.3: si piden más bajas de las que hay, caen todas', () => {
+    expect(lossesFor({ attacker: 1, defender: 3 }, 4, 2)).toEqual({ attacker: 1, defender: 2 });
+  });
+
+  it('8c2.1: se retira con 1 o 2', () => {
+    expect([1, 2, 3, 4, 5, 6].map(withdrawSucceeds)).toEqual([true, true, false, false, false, false]);
+  });
+
+  it('la retirada va de uno a tres hexes, sin agua ni enemigos', () => {
+    const rows = ['ccccccc', 'ccccccc', 'ccccccc', 'ccccccc', 'ccccccc', 'ccccccc', 'SSSSSSS'];
+    const game = table([
+      { owner: 'caos', kind: 'man-light-infantry', at: DEFENDER },
+      { owner: 'orden', kind: 'man-heavy-infantry', at: SOUTH },
+    ]);
+    const hexes = retreatHexes(game.state, makeMap(rows), ids(game, 'orden'));
+    expect(hexes.get(hexKey(C(3, 5)))).toBe(1);
+    expect(hexes.has(hexKey(C(3, 6)))).toBe(false); // mar
+    expect(hexes.has(hexKey(DEFENDER))).toBe(false); // enemigo
+    expect(Math.max(...hexes.values())).toBe(3);
+    expect(hexes.has(hexKey(SOUTH))).toBe(false); // hay que moverse
+  });
+
+  it('las defensas de ciudad y las fichas del castillo no se retiran', () => {
+    const game = table([{ owner: 'caos', kind: 'man-light-infantry', at: DEFENDER }]);
+    const defenders = Object.values(game.state.units);
+    expect(canTryWithdraw(defenders, false)).toBe(true);
+    expect(canTryWithdraw(defenders, true)).toBe(false);
+    expect(canTryWithdraw([{ ...defenders[0]!, kind: 'city-defense-4' }], false)).toBe(false);
+  });
+});
+
+describe('órdenes de combate', () => {
+  const base = () =>
+    table([
+      ...times(3, { owner: 'caos' as const, kind: 'man-light-infantry', at: DEFENDER }),
+      { owner: 'orden', kind: 'man-heavy-infantry', at: SOUTH },
+    ]);
+
+  it('las bajas de una ronda se quitan de una vez y se deshacen de una vez', () => {
+    const game = base();
+    const caos = ids(game, 'caos');
+    const after = run(game, { type: 'removeUnits', unitIds: caos.slice(0, 2) });
+    expect(after.history.at(-1)).toHaveLength(2);
+    expect(ids(after, 'caos')).toEqual([caos[2]]);
+  });
+
+  it('la retirada no gasta MP y no pasa de tres hexes', () => {
+    const game = base();
+    const [orden] = ids(game, 'orden');
+    const back = run(game, { type: 'moveUnits', unitIds: [orden!], to: C(3, 6), reason: 'retreat' });
+    expect(movePoints(back.state.units[orden!]!).spent).toBe(0);
+    expect(back.history.at(-1)).toEqual([{ type: 'UnitMoved', unitId: orden, to: C(3, 6), reason: 'retreat' }]);
+    expect(dispatch(game, { type: 'moveUnits', unitIds: [orden!], to: C(0, 0), reason: 'retreat' }).ok).toBe(false);
+  });
+
+  it('tras el combate solo se avanza un hex, y sin MP', () => {
+    const game = base();
+    const [orden] = ids(game, 'orden');
+    expect(dispatch(game, { type: 'moveUnits', unitIds: [orden!], to: C(3, 6), reason: 'advance' }).ok).toBe(false);
+    expect(dispatch(game, { type: 'moveUnits', unitIds: [orden!], to: C(3, 5), reason: 'advance', mp: [1] }).ok).toBe(false);
+    expect(dispatch(game, { type: 'moveUnits', unitIds: [orden!], to: C(3, 5), reason: 'advance' }).ok).toBe(true);
+  });
+});

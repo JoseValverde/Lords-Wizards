@@ -58,7 +58,7 @@ describe('registro', () => {
     expect(log[0]!.rules).toEqual(['15', '17']);
     expect(log[0]!.details[0]).toMatch(/terminó Bluebird/);
     expect(log[1]!.rules).toEqual(['15']);
-    expect(log[2]!.rules).toEqual(['8']);
+    expect(log[2]!.rules).toEqual(['8', 'crt']);
     expect(log[3]!.rules).toEqual(['7', '7a.2']);
     expect(log[3]!.details).toEqual(['Se mueven: infantería ligera ×2.', 'Se quedan en Lavidian (8, 1): Lord y ballesteros.']);
   });
@@ -77,8 +77,22 @@ describe('registro', () => {
     expect(listUnits(['wizard'])).toBe('Wizard');
   });
 
+  it('cuenta las bajas de una ronda y la retirada', () => {
+    const game = setup();
+    const ids = Object.keys(game.state.units);
+    const after = run(
+      game,
+      { type: 'removeUnits', unitIds: ids.slice(1, 3) },
+      { type: 'moveUnits', unitIds: [ids[0]!], to: fromMapCoord(8, 3), reason: 'retreat' },
+    );
+    const log = buildLog(after.history, undoableSteps(game), nameOf);
+    expect(log[0]!.text).toBe('Ballesteros de Caos se retira de Lavidian (8, 1) al hex 8, 3.');
+    expect(log[0]!.rules).toEqual(['8c']);
+    expect(log[1]!.text).toBe('Caen 2 fichas: infantería ligera ×2 de Caos.');
+  });
+
   it('elige las reglas de una tirada por su motivo', () => {
-    expect(rulesForRoll('Combate en Gelken')).toEqual(['8']);
+    expect(rulesForRoll('Combate en Gelken')).toEqual(['8', 'crt']);
     expect(rulesForRoll('retirada')).toEqual(['8c']);
     expect(rulesForRoll('contratar un dragón rojo')).toEqual(['13']);
     expect(rulesForRoll('')).toEqual([]);

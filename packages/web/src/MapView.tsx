@@ -405,7 +405,11 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
                 fontSize={Math.max(hexRadius * 0.3, 13 / (view?.scale ?? 1))}
                 strokeWidth={Math.max(hexRadius * 0.06, 3 / (view?.scale ?? 1))}
               >
-                {dropReach
+                {reach.purpose === 'retreat'
+                  ? dropReach
+                    ? 'Retirada aquí'
+                    : 'No se retira ahí'
+                  : dropReach
                   ? dropReach.onlyHex
                     ? 'Solo este hex (regla 7b.5)'
                     : dropReach.left > 0

@@ -1,0 +1,314 @@
+import {
+  battleOdds,
+  canTryWithdraw,
+  crtResult,
+  hexEquals,
+  hexKey,
+  lossesFor,
+  possibleAttackers,
+  retreatHexes,
+  unitsAt,
+  withdrawSucceeds,
+  type BattleOdds,
+  type CombatResult,
+  type Command,
+  type GameEvent,
+  type GameState,
+  type Hex,
+  type MapTerrain,
+  type PlayerId,
+  type StackReach,
+  type UnitId,
+} from '@lw/engine';
+import { useState } from 'react';
+
+/**
+ * El curso de una batalla en la mesa (regla 8), en modo consejo: la mesa
+ * calcula la columna, tira, propone las bajas y guía la retirada y el avance;
+ * cada paso es una orden normal que queda en el registro y se puede deshacer.
+ */
+
+export type Side = 'attacker' | 'defender';
+
+export type BattleStep = 'setup' | 'losses' | 'between' | 'retreat' | 'advance' | 'over';
+
+/** Lo que ha dicho cada bando sobre retirarse tras la ronda (regla 8c2.1). */
+export type Declaration = 'stay' | 'failed' | null;
+
+export interface Battle {
+  readonly defenderHex: Hex;
+  readonly attacker: PlayerId;
+  /** Fichas que atacan; tras cada ronda, las que quedan. */
+  readonly attackerIds: readonly UnitId[];
+  /** Desde dónde atacaban: el defensor puede avanzar a ellos si el atacante se va. */
+  readonly attackerHexes: readonly Hex[];
+  readonly inCastle: boolean;
+  /** Rondas ya tiradas. */
+  readonly round: number;
+  readonly step: BattleStep;
+  readonly roll: { readonly die: number; readonly columnLabel: string; readonly result: CombatResult } | null;
+  readonly declared: { readonly attacker: Declaration; readonly defender: Declaration };
+  /** Quién se retira, en orden (el defensor primero si se van los dos), y desde dónde. */
+  readonly retreat: { readonly queue: readonly Side[]; readonly origins: Readonly<Record<UnitId, Hex>>; readonly mutual: boolean } | null;
+  /** Quién puede avanzar un hex, y adónde. */
+  readonly advance: { readonly side: Side; readonly into: readonly Hex[] } | null;
+  readonly note: string;
+}
+
+interface UseBattleArgs {
+  readonly state: GameState;
+  readonly map: MapTerrain;
+  readonly run: (command: Command, success: (events: readonly GameEvent[]) => string) => readonly GameEvent[] | null;
+  readonly setMessage: (text: string) => void;
+  /** "en Gelken", "al hex 8, 2"…: el lugar con su preposición. */
+  readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
+}
+
+const sideName = (s: Side) => (s === 'attacker' ? 'el atacante' : 'el defensor');
+const capital = (text: string) => `${text[0]!.toUpperCase()}${text.slice(1)}`;
+
+export function useBattle({ state, map, run, setMessage, placeName }: UseBattleArgs) {
+  const [battle, setBattle] = useState<Battle | null>(null);
+
+  const alive = (ids: readonly UnitId[]) => ids.filter((id) => state.units[id]);
+  const defenders = battle ? unitsAt(state, battle.defenderHex) : [];
+  const odds: BattleOdds | null = battle
+    ? battleOdds(state, map, alive(battle.attackerIds), battle.defenderHex, { inCastle: battle.inCastle })
+    : null;
+
+  const update = (change: Partial<Battle>) => setBattle((b) => (b ? { ...b, ...change } : b));
+
+  /** Empieza una batalla contra un hex con todas las fichas vecinas del atacante. */
+  const start = (defenderHex: Hex, attacker: PlayerId) => {
+    const attackers = possibleAttackers(state, map, defenderHex, attacker);
+    const castle = Object.values(state.castles).find((c) => hexEquals(c.hex, defenderHex));
+    const here = unitsAt(state, defenderHex);
+    setBattle({
+      defenderHex,
+      attacker,
+      attackerIds: attackers.map((u) => u.id),
+      attackerHexes: [],
+      inCastle: !!castle && castle.owner === here[0]?.owner && here.length <= 5,
+      round: 0,
+      step: 'setup',
+      roll: null,
+      declared: { attacker: null, defender: null },
+      retreat: null,
+      advance: null,
+      note: '',
+    });
+    setMessage(`Combate ${placeName(defenderHex)}: elige las fichas que atacan y tira la primera ronda.`);
+  };
+
+  const toggleAttacker = (id: UnitId) =>
+    setBattle((b) =>
+      b && b.step === 'setup'
+        ? { ...b, attackerIds: b.attackerIds.includes(id) ? b.attackerIds.filter((x) => x !== id) : [...b.attackerIds, id] }
+        : b,
+    );
+
+  /** Tira una ronda con la columna de ahora (la fuerza cambia tras cada ronda de bajas). */
+  const rollRound = () => {
+    if (!battle || !odds || odds.problems.length > 0) return;
+    const round = battle.round + 1;
+    const events = run({ type: 'rollDice', count: 1, purpose: `combate ${placeName(battle.defenderHex)}, ronda ${round}` }, (ev) => {
+      const e = ev[0];
+      if (e?.type !== 'DiceRolled') return '';
+      const r = crtResult(odds.column, e.values[0]!);
+      const loses = (n: number) => (n === 0 ? 'no pierde nada' : `pierde ${n}`);
+      return `Ronda ${round}, columna "${odds.columnLabel}", dado ${e.values[0]}: el atacante ${loses(r.attacker)} y el defensor ${loses(r.defender)}.`;
+    });
+    const rolled = events?.[0];
+    if (rolled?.type !== 'DiceRolled') return;
+    const die = rolled.values[0]!;
+    const result = lossesFor(crtResult(odds.column, die), odds.attackers.length, odds.defenders.length);
+    update({
+      round,
+      roll: { die, columnLabel: odds.columnLabel, result },
+      step: 'losses',
+      attackerHexes: battle.attackerHexes.length > 0 ? battle.attackerHexes : odds.attackers.map((u) => u.hex).filter((h, i, all) => all.findIndex((x) => hexEquals(x, h)) === i),
+      declared: { attacker: null, defender: null },
+    });
+  };
+
+  /** Quita las bajas elegidas y decide cómo sigue la batalla. */
+  const takeLosses = (attackerLosses: readonly UnitId[], defenderLosses: readonly UnitId[]) => {
+    if (!battle) return;
+    const ids = [...attackerLosses, ...defenderLosses];
+    if (ids.length > 0) {
+      const done = run({ type: 'removeUnits', unitIds: ids }, () => `Bajas de la ronda ${battle.round}: ${attackerLosses.length} del atacante y ${defenderLosses.length} del defensor.`);
+      if (!done) return;
+    }
+    const attackersLeft = battle.attackerIds.filter((id) => state.units[id] && !attackerLosses.includes(id));
+    const defendersLeft = defenders.filter((u) => !defenderLosses.includes(u.id));
+    if (attackersLeft.length === 0 && defendersLeft.length === 0) {
+      update({ attackerIds: [], step: 'over', note: 'Han caído los dos bandos.' });
+    } else if (defendersLeft.length === 0) {
+      update({
+        attackerIds: attackersLeft,
+        step: 'advance',
+        advance: { side: 'attacker', into: [battle.defenderHex] },
+        note: 'El defensor ha caído. El atacante puede avanzar al hex que defendía.',
+      });
+    } else if (attackersLeft.length === 0) {
+      update({
+        attackerIds: [],
+        step: 'advance',
+        advance: { side: 'defender', into: battle.attackerHexes },
+        note: 'El atacante ha caído. El defensor puede avanzar a uno de los hexes desde los que le atacaban.',
+      });
+    } else {
+      update({ attackerIds: attackersLeft, step: 'between', note: '' });
+    }
+  };
+
+  /** Empieza la retirada del primer bando de la cola. */
+  const beginRetreat = (queue: Side[], note: string) => {
+    if (!battle) return;
+    const origins: Record<UnitId, Hex> = {};
+    for (const side of queue) {
+      const ids = side === 'attacker' ? alive(battle.attackerIds) : defenders.map((u) => u.id);
+      for (const id of ids) origins[id] = state.units[id]!.hex;
+    }
+    update({ step: 'retreat', retreat: { queue, origins, mutual: queue.length > 1 }, note });
+  };
+
+  /** Un bando intenta retirarse: 1 o 2 en un dado (regla 8c2.1). El atacante declara primero. */
+  const tryWithdraw = (side: Side) => {
+    if (!battle) return;
+    const purpose = side === 'attacker' ? 'retirada del atacante' : 'retirada del defensor';
+    const events = run({ type: 'rollDice', count: 1, purpose }, (ev) => {
+      const e = ev[0];
+      return e?.type === 'DiceRolled' ? `${capital(sideName(side))} intenta retirarse: ${e.values[0]}, ${withdrawSucceeds(e.values[0]!) ? 'lo consigue' : 'no lo consigue'}.` : '';
+    });
+    const rolled = events?.[0];
+    if (rolled?.type !== 'DiceRolled') return;
+    if (withdrawSucceeds(rolled.values[0]!)) {
+      beginRetreat([side], `${capital(sideName(side))} se retira: arrastra sus fichas de uno a tres hexes.`);
+    } else {
+      update({ declared: { ...battle.declared, [side]: 'failed' } });
+    }
+  };
+
+  const stay = (side: Side) => battle && update({ declared: { ...battle.declared, [side]: 'stay' } });
+
+  /** Los dos bandos se retiran de común acuerdo: sin tirar, el defensor primero (regla 8c2.1). */
+  const bothWithdraw = () => beginRetreat(['defender', 'attacker'], 'Se retiran los dos, sin tirar. Primero el defensor: arrastra sus fichas de uno a tres hexes.');
+
+  const retreatingSide: Side | null = battle?.retreat?.queue[0] ?? null;
+  const retreatingIds: UnitId[] =
+    battle && retreatingSide
+      ? Object.keys(battle.retreat!.origins).filter((id) => {
+          const u = state.units[id];
+          if (!u) return false;
+          return retreatingSide === 'attacker' ? battle.attackerIds.includes(id) : !battle.attackerIds.includes(id);
+        })
+      : [];
+  /** Fichas que aún no se han movido de su hex de salida. */
+  const stillHere = retreatingIds.filter((id) => hexEquals(state.units[id]!.hex, battle!.retreat!.origins[id]!));
+  const stranded = stillHere.filter((id) => retreatHexes(state, map, [id], battle!.retreat!.origins[id]).size === 0);
+
+  /** Termina la retirada de un bando: las que no tienen adónde ir caen. */
+  const finishRetreat = () => {
+    if (!battle?.retreat || !retreatingSide) return;
+    if (stillHere.some((id) => !stranded.includes(id))) {
+      setMessage('Aún quedan fichas por retirar: arrástralas de uno a tres hexes.');
+      return;
+    }
+    if (stranded.length > 0) {
+      run({ type: 'removeUnits', unitIds: stranded }, () => `${stranded.length === 1 ? 'Una ficha no tenía' : `${stranded.length} fichas no tenían`} adónde retirarse y cae${stranded.length === 1 ? '' : 'n'}.`);
+    }
+    const [, ...rest] = battle.retreat.queue;
+    if (rest.length > 0) {
+      update({ retreat: { ...battle.retreat, queue: rest }, note: 'Ahora se retira el atacante: arrastra sus fichas de uno a tres hexes. No puede entrar en el hex que deja el defensor.' });
+      return;
+    }
+    if (!battle.retreat.mutual) {
+      // Se retiró un solo bando: el otro puede avanzar un hex.
+      const advancing: Side = retreatingSide === 'attacker' ? 'defender' : 'attacker';
+      update({
+        step: 'advance',
+        retreat: null,
+        advance: { side: advancing, into: retreatingSide === 'defender' ? [battle.defenderHex] : battle.attackerHexes },
+        note: advancing === 'attacker' ? 'El defensor se ha retirado: el atacante puede avanzar al hex que deja.' : 'El atacante se ha retirado: el defensor puede avanzar a uno de los hexes desde los que le atacaban.',
+      });
+    } else {
+      update({ step: 'over', retreat: null, note: 'Se han retirado los dos bandos. Nadie avanza.' });
+    }
+  };
+
+  /** Avanza las fichas elegidas un hex (no gasta MP). */
+  const advanceTo = (unitIds: readonly UnitId[], to: Hex) => {
+    if (!battle || unitIds.length === 0) return;
+    // Pueden venir de hexes distintos: se mueven por hex de salida.
+    const byHex = new Map<string, UnitId[]>();
+    for (const id of unitIds) {
+      const u = state.units[id];
+      if (!u) continue;
+      byHex.set(hexKey(u.hex), [...(byHex.get(hexKey(u.hex)) ?? []), id]);
+    }
+    for (const ids of byHex.values()) {
+      run({ type: 'moveUnits', unitIds: ids, to, reason: 'advance' }, () => `${ids.length === 1 ? 'Avanza una ficha' : `Avanzan ${ids.length} fichas`} ${placeName(to, 'a')}.`);
+    }
+    update({ step: 'over', advance: null, note: 'Combate terminado.' });
+  };
+
+  const skipAdvance = () => update({ step: 'over', advance: null, note: 'Combate terminado, sin avanzar.' });
+
+  /** Alcance para arrastrar durante una retirada; null si las fichas no se están retirando. */
+  const retreatReach = (unitIds: readonly UnitId[]): StackReach | null => {
+    if (!battle?.retreat || unitIds.length === 0 || !unitIds.every((id) => retreatingIds.includes(id))) return null;
+    const origin = battle.retreat.origins[unitIds[0]!]!;
+    if (unitIds.some((id) => !hexEquals(battle.retreat!.origins[id]!, origin))) return null;
+    let hexes = retreatHexes(state, map, unitIds, origin);
+    // Si se retiran los dos, el atacante no puede entrar en el hex que deja el defensor.
+    if (retreatingSide === 'attacker') hexes = new Map([...hexes].filter(([key]) => key !== hexKey(battle.defenderHex)));
+    return {
+      hexes: new Map([...hexes.keys()].map((key) => [key, { left: 0, onlyHex: false }])),
+      left: 0,
+      mp: 0,
+      mode: 'land',
+      purpose: 'retreat',
+    };
+  };
+
+  /** Si un arrastre es parte de la retirada en curso; si lo es, lo hace. */
+  const retreatMove = (unitIds: readonly UnitId[], to: Hex): boolean => {
+    const reach = retreatReach(unitIds);
+    if (!reach) return false;
+    if (!reach.hexes.has(hexKey(to))) {
+      setMessage('La retirada es de uno a tres hexes, sin agua, fichas enemigas ni acantilados: las fichas vuelven a su sitio.');
+      return true;
+    }
+    run({ type: 'moveUnits', unitIds, to, reason: 'retreat' }, () => `${unitIds.length === 1 ? 'Una ficha se retira' : `${unitIds.length} fichas se retiran`} ${placeName(to, 'a')}.`);
+    return true;
+  };
+
+  return {
+    battle,
+    odds,
+    defenders,
+    retreatingSide,
+    retreatingIds,
+    stillHere,
+    stranded,
+    canWithdraw: (side: Side) =>
+      side === 'attacker' ? canTryWithdraw(odds?.attackers ?? [], false) : canTryWithdraw(defenders, battle?.inCastle ?? false),
+    start,
+    toggleAttacker,
+    setInCastle: (inCastle: boolean) => update({ inCastle }),
+    rollRound,
+    takeLosses,
+    tryWithdraw,
+    stay,
+    bothWithdraw,
+    finishRetreat,
+    advanceTo,
+    skipAdvance,
+    close: () => setBattle(null),
+    retreatReach,
+    retreatMove,
+  };
+}
+
+export type BattleControls = ReturnType<typeof useBattle>;

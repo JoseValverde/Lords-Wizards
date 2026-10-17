@@ -1144,3 +1144,124 @@ body {
   display: inline-block;
   margin-top: 8px;
 }
+
+/* Combate */
+
+.attack-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 10px;
+}
+
+.combat {
+  background: rgb(229 72 63 / 0.06);
+  box-shadow: inset 3px 0 0 var(--bad);
+}
+
+.combat__odds {
+  background: var(--field);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+}
+
+.combat__sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.combat__sums strong,
+.combat__column strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.combat__reasons {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+
+.combat__column {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.combat__results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.combat__result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.combat__result--rolled {
+  border-color: var(--accent);
+  background: rgb(224 180 76 / 0.15);
+}
+
+.combat__die {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.combat__problem {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  color: var(--bad);
+}
+
+.combat__note {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.combat__step {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.combat__step p {
+  margin: 0;
+}
+
+.combat__choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.combat__choice > span {
+  min-width: 90px;
+  font-weight: 600;
+}
+
+.combat__list {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.combat__rules {
+  margin-top: 10px;
+}

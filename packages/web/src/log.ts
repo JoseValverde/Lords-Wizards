@@ -46,10 +46,12 @@ const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text
 const playerName = (state: GameState, id: string | null): string => (id ? (state.players[id]?.name ?? id) : 'Sin dueño');
 
 /** Reglas a las que remite una tirada según para qué se hizo. */
+const capitalize = (text: string) => `${text[0]?.toUpperCase() ?? ''}${text.slice(1)}`;
+
 export function rulesForRoll(purpose: string): string[] {
   const p = purpose.toLowerCase();
   const found: string[] = [];
-  if (/combat|ataque|batalla/.test(p)) found.push('8');
+  if (/combat|ataque|batalla/.test(p)) found.push('8', 'crt');
   if (/retir/.test(p)) found.push('8c');
   if (/contrat|drag|ent|troll|roc|skorre|gigante/.test(p)) found.push('13');
   if (/atrici/.test(p)) found.push('14');
@@ -105,6 +107,19 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
           `${units.length === 1 ? 'Gasta' : 'Gastan'} ${mp(spent)}; ${units.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left === 0 ? 'ninguno' : mp(left)} este turno.`,
         );
       }
+      if (first.reason) {
+        const verb = first.reason === 'retreat' ? (units.length === 1 ? 'se retira' : 'se retiran') : units.length === 1 ? 'avanza' : 'avanzan';
+        details.unshift(
+          first.reason === 'retreat'
+            ? 'Retirada tras el combate: de uno a tres hexes, sin gastar MP.'
+            : 'Avance tras el combate: un hex como mucho, sin gastar MP.',
+        );
+        return {
+          text: `${capitalize(what)} de ${owners} ${verb} ${from ? place(from, nameOf, 'de') : ''} ${place(first.to, nameOf, 'a')}.`.replace('  ', ' '),
+          details,
+          rules: ['8c'],
+        };
+      }
       return {
         text: `${owners} mueve ${what} ${from ? place(from, nameOf, 'de') : ''} ${place(first.to, nameOf, 'a')}.`.replace('  ', ' '),
         details,
@@ -113,6 +128,22 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
     }
 
     case 'UnitRemoved': {
+      const removed = events
+        .filter((e) => e.type === 'UnitRemoved')
+        .map((e) => before.units[e.unitId])
+        .filter((u) => u !== undefined);
+      if (removed.length > 1) {
+        const byOwner = new Map<string, string[]>();
+        for (const u of removed) {
+          const who = playerName(before, u.owner);
+          byOwner.set(who, [...(byOwner.get(who) ?? []), u.kind]);
+        }
+        return {
+          text: `Caen ${removed.length} fichas: ${[...byOwner].map(([who, kinds]) => `${listUnits(kinds)} de ${who}`).join('; ')}.`,
+          details: ['Bajas de una ronda de combate, quitadas a la vez. Cada bando elige cuáles pierde.'],
+          rules: ['8c', 'crt'],
+        };
+      }
       const unit = before.units[first.unitId];
       return {
         text: `Se retira ${unit ? `${listUnits([unit.kind])} de ${playerName(before, unit.owner)}` : 'una ficha'}${unit ? ` ${place(unit.hex, nameOf, 'en')}` : ''}.`,

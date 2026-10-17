@@ -1,7 +1,7 @@
 import { LAST_TURN } from './calendar.ts';
-import type { Command, GameEvent } from './events.ts';
+import { MOVE_REASON_RANGE, type Command, type GameEvent } from './events.ts';
 import { dealLegends, identifyItem, maxSpots } from './deal.ts';
-import { hexEquals, hexKey, isHex } from './hex.ts';
+import { hexDistance, hexEquals, hexKey, isHex } from './hex.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
 import { rollDice, seedRng } from './rng.ts';
 import { ALIGNMENTS, type GameState, type Legend, type Player, type Unit } from './state.ts';
@@ -87,6 +87,14 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (units.some((u) => !hexEquals(u.hex, from))) return fail('Las fichas no están en el mismo hex.');
       if (hexEquals(from, command.to)) return fail(units.length === 1 ? 'La ficha ya está en ese hex.' : 'Las fichas ya están en ese hex.');
       const mp = command.mp;
+      if (command.reason !== undefined) {
+        if (!(command.reason in MOVE_REASON_RANGE)) return fail('Motivo de movimiento no válido.');
+        if (mp !== undefined) return fail('Una retirada o un avance no gastan MP.');
+        const range = MOVE_REASON_RANGE[command.reason];
+        if (hexDistance(from, command.to) > range) {
+          return fail(command.reason === 'retreat' ? 'La retirada es de uno a tres hexes.' : 'Tras el combate solo se avanza un hex.');
+        }
+      }
       if (mp !== undefined) {
         if (mp.length !== units.length) return fail('Faltan los MP de alguna ficha.');
         if (mp.some((n) => !isMp(n))) return fail('MP no válidos.');
@@ -105,6 +113,7 @@ export function decide(state: GameState, command: Command): DecideResult {
         ...ordered.map((u): GameEvent => {
           const cost = spent.get(u.id);
           const to = { q: command.to.q, r: command.to.r };
+          if (command.reason) return { type: 'UnitMoved', unitId: u.id, to, reason: command.reason };
           return cost === undefined ? { type: 'UnitMoved', unitId: u.id, to } : { type: 'UnitMoved', unitId: u.id, to, mp: cost };
         }),
       );
@@ -113,6 +122,14 @@ export function decide(state: GameState, command: Command): DecideResult {
     case 'removeUnit': {
       if (!state.units[command.unitId]) return fail(`No hay ninguna ficha "${command.unitId}".`);
       return ok({ type: 'UnitRemoved', unitId: command.unitId });
+    }
+
+    case 'removeUnits': {
+      if (command.unitIds.length === 0) return fail('No hay fichas que quitar.');
+      if (new Set(command.unitIds).size !== command.unitIds.length) return fail('Una ficha aparece dos veces.');
+      const missing = command.unitIds.find((id) => !state.units[id]);
+      if (missing) return fail(`No hay ninguna ficha "${missing}".`);
+      return ok(...command.unitIds.map((unitId): GameEvent => ({ type: 'UnitRemoved', unitId })));
     }
 
     case 'adjustGold': {

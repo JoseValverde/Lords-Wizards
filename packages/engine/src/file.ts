@@ -1,6 +1,6 @@
 import { LAST_TURN } from './calendar.ts';
 import { dealLegends, identifyItem } from './deal.ts';
-import type { GameEvent } from './events.ts';
+import { MOVE_REASON_RANGE, type GameEvent } from './events.ts';
 import { applyEvent, isMp, MAX_DICE_PER_ROLL, replay, type Game } from './game.ts';
 import { isHex } from './hex.ts';
 import { legendDefinition, magicItem } from './legends.ts';
@@ -174,6 +174,7 @@ function eventProblem(e: unknown): string | null {
       if (!isId(e.unitId) || !(e.owner === null || isId(e.owner)) || !isHex(e.hex)) return 'ficha mal formada';
       return isText(e.kind) && isUnitKind(e.kind) ? null : `tipo de ficha desconocido: ${String(e.kind)}`;
     case 'UnitMoved':
+      if (e.reason !== undefined && !(typeof e.reason === 'string' && e.reason in MOVE_REASON_RANGE)) return 'movimiento mal formado';
       return isId(e.unitId) && isHex(e.to) && (e.mp === undefined || isMp(e.mp)) ? null : 'movimiento mal formado';
     case 'UnitRemoved':
       return isId(e.unitId) ? null : 'retirada mal formada';

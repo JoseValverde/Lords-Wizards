@@ -215,6 +215,8 @@ export interface StackReach {
   /** El movimiento de la ficha más lenta, con todos sus MP. */
   readonly mp: number;
   readonly mode: MoveMode | 'mixed';
+  /** Si no es un movimiento normal sino una retirada tras el combate, que no gasta MP. */
+  readonly purpose?: 'retreat';
 }
 
 /** Alcance de cada ficha desde donde está, con los MP que le quedan. */

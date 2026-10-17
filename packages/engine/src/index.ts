@@ -12,3 +12,4 @@ export * from './legends.ts';
 export * from './combat.ts';
 export * from './terrain.ts';
 export * from './movement.ts';
+export * from './battle.ts';

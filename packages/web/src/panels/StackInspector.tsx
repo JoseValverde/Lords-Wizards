@@ -31,6 +31,9 @@ interface StackInspectorProps {
   readonly onRevealLegend: () => void;
   readonly onTakeItem: (playerId: PlayerId) => void;
   readonly onRemoveLegend: () => void;
+  /** Jugadores que pueden atacar este hex; vacío si nadie puede. */
+  readonly attackers: readonly Player[];
+  readonly onAttack: (attacker: PlayerId) => void;
 }
 
 export function StackInspector({
@@ -48,6 +51,8 @@ export function StackInspector({
   onRevealLegend,
   onTakeItem,
   onRemoveLegend,
+  attackers,
+  onAttack,
 }: StackInspectorProps) {
   const [taker, setTaker] = useState<PlayerId>(players[0]?.id ?? '');
   const placeHere = placeAt(hex);
@@ -88,6 +93,16 @@ export function StackInspector({
         </p>
       )}
       {!placeHere && castleOwner && <p className="panel__lead place-line">Castillo de {castleOwner}</p>}
+
+      {attackers.length > 0 && (
+        <div className="attack-box">
+          {attackers.map((p) => (
+            <button key={p.id} type="button" className="button button--primary" onClick={() => onAttack(p.id)}>
+              {attackers.length === 1 ? 'Atacar este hex' : `Atacar con ${p.name}`}
+            </button>
+          ))}
+        </div>
+      )}
 
       {legend && (
         <div className="legend-box">

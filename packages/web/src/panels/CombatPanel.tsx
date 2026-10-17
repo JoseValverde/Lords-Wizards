@@ -1,0 +1,303 @@
+import { CRT_COLUMNS, crtColumnIndex, hexEquals, possibleAttackers, strengthLabel, unitType, type GameState, type Hex, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
+import { useState } from 'react';
+import type { BattleControls, Side } from '../battleFlow.ts';
+import { ALIGNMENT_COLORS, CounterFace, UNOWNED_COLOR, unitName } from '../Counter.tsx';
+
+interface CombatPanelProps {
+  readonly controls: BattleControls;
+  readonly state: GameState;
+  readonly map: MapTerrain;
+  readonly players: readonly Player[];
+  readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
+  readonly onOpenRule: (id: string) => void;
+}
+
+const loses = (n: number) => (n === 0 ? 'no pierde nada' : n === 1 ? 'pierde 1 ficha' : `pierde ${n} fichas`);
+
+/** Panel de una batalla: fuerzas, columna, tiradas, bajas, retirada y avance (regla 8). */
+export function CombatPanel({ controls, state, map, players, placeName, onOpenRule }: CombatPanelProps) {
+  const { battle, odds, defenders } = controls;
+  if (!battle || !odds) return null;
+  const nameOfPlayer = (id: string | null) => (id ? (players.find((p) => p.id === id)?.name ?? id) : 'nadie');
+  const colorOf = (u: Unit) => {
+    const p = players.find((pl) => pl.id === u.owner);
+    return p ? ALIGNMENT_COLORS[p.alignment] : UNOWNED_COLOR;
+  };
+  const castleHere = Object.values(state.castles).some((c) => hexEquals(c.hex, battle.defenderHex));
+  const candidates = battle.step === 'setup' ? possibleAttackers(state, map, battle.defenderHex, battle.attacker) : odds.attackers;
+
+  return (
+    <section className="panel combat" aria-labelledby="combat-title" data-help="combat">
+      <div className="panel__head">
+        <h2 id="combat-title" className="panel__title">
+          Combate {placeName(battle.defenderHex)}
+        </h2>
+        <button type="button" className="button button--ghost" onClick={controls.close} aria-label="Terminar el combate">
+          ✕
+        </button>
+      </div>
+      <p className="panel__lead">
+        {nameOfPlayer(battle.attacker)} ataca a {nameOfPlayer(defenders[0]?.owner ?? null)}
+        {battle.round > 0 && ` · ronda ${battle.round}`}
+      </p>
+
+      <div className="combat__odds">
+        <div className="combat__sums">
+          <span>
+            Ataque <strong>{odds.attack}</strong>
+          </span>
+          <span>
+            Defensa <strong>{odds.defense}</strong>
+          </span>
+          <span>
+            Diferencia <strong>{odds.difference > 0 ? `+${odds.difference}` : odds.difference}</strong>
+          </span>
+        </div>
+        {odds.reasons.length > 0 && (
+          <ul className="combat__reasons">
+            {odds.reasons.map((r, i) => (
+              <li key={i}>{r}</li>
+            ))}
+          </ul>
+        )}
+        <p className="combat__column">
+          Columna <strong>{odds.columnLabel}</strong>
+          {odds.shift > 0 && ` (sin desplazar, ${CRT_COLUMNS[crtColumnIndex(odds.difference)]!.label})`}
+        </p>
+        <ol className="combat__results" aria-label="Resultados posibles según el dado">
+          {odds.results.map((r, i) => (
+            <li key={i} className={battle.roll && battle.step === 'losses' && battle.roll.die === i + 1 ? 'combat__result combat__result--rolled' : 'combat__result'}>
+              <span className="combat__die">{i + 1}</span>
+              <span>
+                {r.attacker || '–'}/{r.defender || '–'}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="panel__hint">A la izquierda de la barra, lo que pierde el atacante; a la derecha, el defensor.</p>
+        {odds.problems.map((p, i) => (
+          <p key={i} className="combat__problem">
+            {p}
+          </p>
+        ))}
+      </div>
+
+      {battle.note && <p className="combat__note">{battle.note}</p>}
+
+      {battle.step === 'setup' && (
+        <>
+          <h3 className="add-unit__title">Fichas que atacan</h3>
+          <UnitChecklist units={candidates} checked={battle.attackerIds} onToggle={controls.toggleAttacker} colorOf={colorOf} placeName={placeName} />
+          {castleHere && (
+            <label className="field--check">
+              <input type="checkbox" checked={battle.inCastle} onChange={(e) => controls.setInCastle(e.target.checked)} />
+              Los defensores están dentro del castillo (caben cinco)
+            </label>
+          )}
+          <button type="button" className="button button--primary" disabled={odds.problems.length > 0} onClick={controls.rollRound}>
+            Tirar la ronda 1
+          </button>
+        </>
+      )}
+
+      {battle.step === 'losses' && battle.roll && (
+        <Losses key={battle.round} controls={controls} attackers={odds.attackers} defenders={defenders} colorOf={colorOf} placeName={placeName} />
+      )}
+
+      {battle.step === 'between' && <Between controls={controls} />}
+
+      {battle.step === 'retreat' && controls.retreatingSide && (
+        <div className="combat__step">
+          <p>
+            Se retira <strong>{controls.retreatingSide === 'attacker' ? 'el atacante' : 'el defensor'}</strong>: toca cada pila y arrástrala a un hex de la zona verde, de uno a tres hexes. La retirada no gasta MP.
+          </p>
+          <p className="panel__hint">
+            {controls.stillHere.length === 0
+              ? 'Ya se han retirado todas.'
+              : `Faltan ${controls.stillHere.length === 1 ? '1 ficha' : `${controls.stillHere.length} fichas`}${controls.stranded.length > 0 ? `; ${controls.stranded.length} no tiene${controls.stranded.length === 1 ? '' : 'n'} adónde ir y caerá${controls.stranded.length === 1 ? '' : 'n'}` : ''}.`}
+          </p>
+          <button
+            type="button"
+            className="button button--primary"
+            disabled={controls.stillHere.some((id) => !controls.stranded.includes(id))}
+            onClick={controls.finishRetreat}
+          >
+            Retirada hecha
+          </button>
+        </div>
+      )}
+
+      {battle.step === 'advance' && battle.advance && <Advance key={battle.round} controls={controls} state={state} colorOf={colorOf} placeName={placeName} />}
+
+      {battle.step === 'over' && (
+        <button type="button" className="button" onClick={controls.close}>
+          Cerrar
+        </button>
+      )}
+
+      <div className="log__rules combat__rules">
+        {['8', 'crt', '8c', '8e'].map((id) => (
+          <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id === '8e' ? 'tec' : id)}>
+            {id === 'crt' ? 'Tabla de combate' : id === '8e' ? 'Tabla de terreno' : `Regla ${id}`}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+interface ChecklistProps {
+  readonly units: readonly Unit[];
+  readonly checked: readonly UnitId[];
+  readonly onToggle: (id: UnitId) => void;
+  readonly colorOf: (u: Unit) => string;
+  readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
+  readonly showPlace?: boolean;
+}
+
+function UnitChecklist({ units, checked, onToggle, colorOf, placeName, showPlace = true }: ChecklistProps) {
+  if (units.length === 0) return <p className="panel__hint">Ninguna.</p>;
+  return (
+    <ul className="stack-list combat__list">
+      {units.map((u) => {
+        const t = unitType(u.kind);
+        return (
+          <li key={u.id} className="stack-list__row">
+            <input type="checkbox" checked={checked.includes(u.id)} onChange={() => onToggle(u.id)} aria-label={`Marcar ${unitName(u.kind)}`} />
+            <svg width={32} height={32} viewBox="-22 -22 44 44" aria-hidden="true">
+              <CounterFace kind={u.kind} color={colorOf(u)} size={40} />
+            </svg>
+            <span className="stack-list__text">
+              <span className="stack-list__name">{unitName(u.kind)}</span>
+              <span className="stack-list__meta">
+                {t ? strengthLabel(t) : ''}
+                {showPlace ? ` · ${placeName(u.hex)}` : ''}
+              </span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+interface LossesProps {
+  readonly controls: BattleControls;
+  readonly attackers: readonly Unit[];
+  readonly defenders: readonly Unit[];
+  readonly colorOf: (u: Unit) => string;
+  readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
+}
+
+/** Cada bando elige sus bajas; el atacante dice primero cuáles (hoja de combate). */
+function Losses({ controls, attackers, defenders, colorOf, placeName }: LossesProps) {
+  const roll = controls.battle!.roll!;
+  const need = roll.result;
+  // Si hay que perderlas todas, ya van marcadas.
+  const [att, setAtt] = useState<UnitId[]>(need.attacker >= attackers.length ? attackers.map((u) => u.id) : []);
+  const [def, setDef] = useState<UnitId[]>(need.defender >= defenders.length ? defenders.map((u) => u.id) : []);
+  const toggle = (list: UnitId[], set: (ids: UnitId[]) => void) => (id: UnitId) => set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const ready = att.length === need.attacker && def.length === need.defender;
+  return (
+    <div className="combat__step">
+      <p>
+        Dado <strong>{roll.die}</strong> en la columna "{roll.columnLabel}": el atacante <strong>{loses(need.attacker)}</strong> y el defensor <strong>{loses(need.defender)}</strong>.
+        {need.attacker + need.defender > 0 && ' Cada bando elige cuáles.'}
+      </p>
+      {need.attacker > 0 && (
+        <>
+          <h3 className="add-unit__title">
+            Bajas del atacante ({att.length} de {need.attacker})
+          </h3>
+          <UnitChecklist units={attackers} checked={att} onToggle={toggle(att, setAtt)} colorOf={colorOf} placeName={placeName} />
+        </>
+      )}
+      {need.defender > 0 && (
+        <>
+          <h3 className="add-unit__title">
+            Bajas del defensor ({def.length} de {need.defender})
+          </h3>
+          <UnitChecklist units={defenders} checked={def} onToggle={toggle(def, setDef)} colorOf={colorOf} placeName={placeName} showPlace={false} />
+        </>
+      )}
+      <button type="button" className="button button--primary" disabled={!ready} onClick={() => controls.takeLosses(att, def)}>
+        {need.attacker + need.defender === 0 ? 'Nadie pierde: seguir' : 'Quitar las bajas'}
+      </button>
+    </div>
+  );
+}
+
+/** Tras una ronda: retirarse o seguir. El atacante declara primero (hoja de combate). */
+function Between({ controls }: { readonly controls: BattleControls }) {
+  const { battle } = controls;
+  const declared = battle!.declared;
+  const side = (s: Side, label: string) => {
+    const said = declared[s];
+    if (said) return <p className="panel__hint">{label}: {said === 'stay' ? 'sigue combatiendo' : 'no consiguió retirarse'}.</p>;
+    const canTry = controls.canWithdraw(s);
+    return (
+      <div className="combat__choice">
+        <span>{label}</span>
+        <button type="button" className="button" disabled={!canTry} onClick={() => controls.tryWithdraw(s)} title={canTry ? 'Lo consigue con 1 o 2 en un dado' : 'No puede retirarse: está en el castillo o son defensas de ciudad'}>
+          Intentar retirarse (1-2)
+        </button>
+        <button type="button" className="button" onClick={() => controls.stay(s)}>
+          Seguir
+        </button>
+      </div>
+    );
+  };
+  const bothDeclared = declared.attacker !== null && declared.defender !== null;
+  return (
+    <div className="combat__step">
+      <p>Tras la ronda {battle!.round} siguen los dos bandos. Antes de la siguiente, cada uno puede intentar retirarse.</p>
+      {declared.attacker === null && declared.defender === null && controls.canWithdraw('attacker') && controls.canWithdraw('defender') && (
+        <button type="button" className="button" onClick={controls.bothWithdraw}>
+          Los dos se retiran (sin tirar)
+        </button>
+      )}
+      {side('attacker', 'El atacante')}
+      {declared.attacker !== null && side('defender', 'El defensor')}
+      {bothDeclared && (
+        <button type="button" className="button button--primary" onClick={controls.rollRound}>
+          Tirar la ronda {battle!.round + 1}
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface AdvanceProps {
+  readonly controls: BattleControls;
+  readonly state: GameState;
+  readonly colorOf: (u: Unit) => string;
+  readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
+}
+
+/** Avance tras el combate: un hex como mucho (regla 8c). */
+function Advance({ controls, state, colorOf, placeName }: AdvanceProps) {
+  const { battle } = controls;
+  const advance = battle!.advance!;
+  const units =
+    advance.side === 'attacker'
+      ? battle!.attackerIds.map((id) => state.units[id]).filter((u) => u !== undefined)
+      : Object.values(state.units).filter((u) => hexEquals(u.hex, battle!.defenderHex));
+  const [chosen, setChosen] = useState<UnitId[]>([]);
+  const toggle = (id: UnitId) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  return (
+    <div className="combat__step">
+      <h3 className="add-unit__title">Fichas que avanzan</h3>
+      <UnitChecklist units={units} checked={chosen} onToggle={toggle} colorOf={colorOf} placeName={placeName} />
+      <div className="combat__choice">
+        {advance.into.map((h) => (
+          <button key={`${h.q},${h.r}`} type="button" className="button button--primary" disabled={chosen.length === 0} onClick={() => controls.advanceTo(chosen, h)}>
+            Avanzar {placeName(h, 'a')}
+          </button>
+        ))}
+        <button type="button" className="button" onClick={controls.skipAdvance}>
+          No avanzar
+        </button>
+      </div>
+    </div>
+  );
+}

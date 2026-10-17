@@ -20,6 +20,14 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     ],
     rules: ['fases', '2'],
   },
+  combat: {
+    title: 'Combate',
+    body: [
+      'Suma el ataque de las fichas marcadas y la defensa del hex atacado, aplica terreno, ciudad, castillo y río, y da la columna de la tabla de combate con sus seis resultados.',
+      'Tira cada ronda, propone las bajas, y lleva la retirada (arrastrando en la zona verde) y el avance de un hex. Cada paso se puede deshacer.',
+    ],
+    rules: ['8', 'crt', '8c', 'tec'],
+  },
   'turn-track': {
     title: 'Pista de turnos',
     body: [
