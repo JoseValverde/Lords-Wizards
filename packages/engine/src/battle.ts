@@ -7,9 +7,11 @@
  * normales (rollDice, removeUnits, moveUnits con reason).
  */
 
+import { castleAt, legendAt } from './cities.ts';
 import { CRT, CRT_COLUMNS, crtColumnIndex, shiftColumn, type CombatResult } from './combat.ts';
 import { hexEquals, hexKey, neighbors, type Hex } from './hex.ts';
 import { blockedFor, moveMode, type MapTerrain } from './movement.ts';
+import { placeAt } from './places.ts';
 import { unitsAt } from './stacks.ts';
 import type { GameState, PlayerId, Unit, UnitId } from './state.ts';
 import { CASTLE, defenseColumnShift, defenseStrength, TERRAIN, type DefensePosition } from './terrain.ts';
@@ -18,12 +20,20 @@ import { unitType } from './units.ts';
 /** Si una ficha se retira con este dado (regla 8c2.1): con 1 o 2. */
 export const withdrawSucceeds = (die: number): boolean => die === 1 || die === 2;
 
-/** Fichas que no pueden retirarse: las defensas de ciudad (regla 8c2.1). */
-const cannotWithdraw = (u: Unit): boolean => unitType(u.kind)?.symbol === 'city-defense';
+const isMonster = (u: Unit): boolean => unitType(u.kind)?.symbol === 'monster';
+
+/** Fichas que no pueden retirarse: las defensas de ciudad y su monstruo (reglas 10b y 22) y las del castillo (regla 9g). */
+const cannotWithdraw = (u: Unit): boolean => unitType(u.kind)?.symbol === 'city-defense' || isMonster(u) || u.inCastle === true;
+
+/**
+ * A quién se ataca cuando el defensor tiene fichas dentro del castillo y fuera
+ * de él (regla 9h): solo a las de la ciudad (+1 y una columna), o a todas las del
+ * hex (+1 y dos columnas). Si no hay de las dos clases, no importa.
+ */
+export type CastleTarget = 'city' | 'hex';
 
 export interface BattleOptions {
-  /** Los defensores están dentro del castillo del hex (regla 9). */
-  readonly inCastle?: boolean;
+  readonly target?: CastleTarget;
 }
 
 export interface BattleOdds {
@@ -34,6 +44,10 @@ export interface BattleOdds {
   /** Ataque menos defensa. */
   readonly difference: number;
   readonly position: DefensePosition;
+  /** El defensor tiene fichas dentro y fuera del castillo: el atacante elige a quién ataca (regla 9h). */
+  readonly mixed: boolean;
+  /** Es una ciudad con leyenda y aún no ha aparecido su defensa: hay que declarar el ataque (regla 10). */
+  readonly needsDeclaration: boolean;
   /** Columnas a la izquierda a favor del defensor. */
   readonly shift: number;
   /** Columna de la tabla, ya desplazada. */
@@ -46,6 +60,9 @@ export interface BattleOdds {
   /** Por qué no se puede librar la batalla tal como está planteada. */
   readonly problems: readonly string[];
 }
+
+/** Una ciudad que aún guarda su leyenda: sin conquistar (regla 10). */
+export const isUnconqueredCity = (state: GameState, hex: Hex): boolean => placeAt(hex)?.kind === 'city' && legendAt(state, hex) !== undefined;
 
 /** Hexes distintos desde los que atacan unas fichas. */
 export function attackingHexes(attackers: readonly Unit[]): Hex[] {
@@ -73,8 +90,8 @@ export function possibleAttackers(state: GameState, map: MapTerrain, defenderHex
 /** Jugadores con fichas junto a un hex ocupado por otro, que podrían atacarlo. */
 export function possibleAttackerPlayers(state: GameState, map: MapTerrain, defenderHex: Hex): PlayerId[] {
   const defenders = unitsAt(state, defenderHex);
-  if (defenders.length === 0) return [];
-  const owner = defenders[0]!.owner;
+  if (defenders.length === 0 && !isUnconqueredCity(state, defenderHex)) return [];
+  const owner = defenders[0]?.owner ?? null;
   const players = new Set<PlayerId>();
   for (const u of Object.values(state.units)) {
     if (u.owner !== null && u.owner !== owner && canAttackAcross(map, u.hex, defenderHex)) players.add(u.owner);
@@ -91,26 +108,30 @@ const columnsText = (n: number): string => (n === 1 ? '1 columna' : `${n} column
  */
 export function battleOdds(state: GameState, map: MapTerrain, attackerIds: readonly UnitId[], defenderHex: Hex, options: BattleOptions = {}): BattleOdds {
   const attackers = attackerIds.map((id) => state.units[id]).filter((u) => u !== undefined);
-  const defenders = unitsAt(state, defenderHex);
+  const inHex = unitsAt(state, defenderHex);
   const problems: string[] = [];
   const reasons: string[] = [];
 
+  const insiders = castleAt(state, defenderHex) ? inHex.filter((u) => u.inCastle) : [];
+  const mixed = insiders.length > 0 && insiders.length < inHex.length;
+  const target = options.target ?? 'hex';
+  const onlyCity = mixed && target === 'city';
+  const defenders = onlyCity ? inHex.filter((u) => !u.inCastle) : inHex;
+  const needsDeclaration = inHex.length === 0 && isUnconqueredCity(state, defenderHex);
+
   if (attackers.length === 0) problems.push('No hay fichas atacando.');
-  if (defenders.length === 0) problems.push('No hay fichas que atacar en ese hex.');
+  if (needsDeclaration) problems.push('Esta ciudad aún guarda su leyenda: declara el ataque para ver sus defensas (regla 10).');
+  else if (defenders.length === 0) problems.push('No hay fichas que atacar en ese hex.');
   const owners = new Set(attackers.map((u) => u.owner));
   if (owners.size > 1) problems.push('Todas las fichas que atacan tienen que ser del mismo jugador.');
   const defenderOwner = defenders[0]?.owner;
-  if (attackers.some((u) => u.owner === defenderOwner)) problems.push('No se ataca a fichas propias.');
+  if (defenderOwner !== null && attackers.some((u) => u.owner === defenderOwner)) problems.push('No se ataca a fichas propias.');
   if (attackers.some((u) => !canAttackAcross(map, u.hex, defenderHex))) {
     problems.push('Solo atacan las fichas de los hexes vecinos, y nunca a través de un acantilado (regla 8e.1).');
   }
 
-  const castleHere = Object.values(state.castles).some((c) => hexEquals(c.hex, defenderHex));
   const terrain = map.terrainAt(defenderHex) ?? 'clear';
-  const position: DefensePosition = options.inCastle && castleHere ? 'castle' : terrain === 'city' ? 'city' : 'open';
-  if (position === 'castle' && defenders.length > CASTLE.capacity) {
-    problems.push(`En el castillo caben ${CASTLE.capacity} fichas de combate y hay ${defenders.length}.`);
-  }
+  const position: DefensePosition = insiders.length > 0 && !onlyCity ? 'castle' : terrain === 'city' ? 'city' : 'open';
 
   // Río: solo si todos los atacantes lo cruzan; un puente no lo anula (regla 8e.2).
   const fromHexes = attackingHexes(attackers);
@@ -120,13 +141,16 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   const attack = attackers.reduce((sum, u) => sum + (unitType(u.kind)?.attack ?? 0), 0);
   const defense = defenseStrength(
     defenders.map((u) => unitType(u.kind)?.defense ?? 0),
-    { position },
+    { position, unbonused: defenders.filter(isMonster).length },
   );
   const shift = defenseColumnShift({ terrain, position, river });
 
   if (position === 'castle') reasons.push(`Castillo: +${CASTLE.defensePerUnit} de defensa por ficha y ${columnsText(CASTLE.columnShift)} a la izquierda (regla 9).`);
   else if (position === 'city') reasons.push(`Ciudad: +${TERRAIN.city.defensePerUnit} de defensa por ficha y ${columnsText(TERRAIN.city.columnShift)} a la izquierda.`);
   else if (TERRAIN[terrain].columnShift > 0) reasons.push(`${TERRAIN[terrain].name}: ${columnsText(TERRAIN[terrain].columnShift)} a la izquierda.`);
+  if (onlyCity) reasons.push(`Solo se ataca a las fichas de la ciudad: las ${insiders.length} del castillo no combaten (regla 9h).`);
+  if (mixed && !onlyCity) reasons.push('Se ataca a todo el hex, castillo incluido (regla 9h).');
+  if (defenders.some(isMonster)) reasons.push('El monstruo defiende con su fuerza impresa y no recibe el +1 de la ciudad; su ataque no cuenta en el Básico (reglas 10e y 22).');
   if (river === 'all') reasons.push('Río entre el defensor y todos los atacantes: 1 columna más a la izquierda (regla 8e.2).');
   if (river === 'some') reasons.push('Río solo frente a parte de los atacantes: no da ventaja (regla 8e.2).');
 
@@ -139,6 +163,8 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
     defense,
     difference,
     position,
+    mixed,
+    needsDeclaration,
     shift,
     column,
     columnLabel: CRT_COLUMNS[column]!.label,
@@ -206,7 +232,7 @@ export function retreatHexes(state: GameState, map: MapTerrain, unitIds: readonl
   return result;
 }
 
-/** Si unas fichas pueden intentar retirarse: ni las del castillo ni las defensas de ciudad (reglas 8c2.1 y 9g). */
-export function canTryWithdraw(units: readonly Unit[], inCastle: boolean): boolean {
-  return units.length > 0 && !inCastle && !units.some(cannotWithdraw);
+/** Si unas fichas pueden intentar retirarse: ni las del castillo, ni las defensas de ciudad, ni su monstruo (reglas 8c2.1, 9g y 10b). */
+export function canTryWithdraw(units: readonly Unit[]): boolean {
+  return units.length > 0 && !units.some(cannotWithdraw);
 }

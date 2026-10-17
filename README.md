@@ -27,6 +27,7 @@ packages/engine/     motor de reglas: puro, sin interfaz
   src/battle.ts      batalla: fuerzas, columna, bajas y hexes de retirada (regla 8)
   src/places.ts      ciudades, pueblos y ruinas con su hex, valor e imperio
   src/economy.ts     atrición, ingresos, contratación y unidades especiales (reglas 13, 14, 17 y 18)
+  src/cities.ts      castillos (dentro y fuera), defensas de ciudad y monstruos de leyenda (reglas 9, 10 y 22)
   test/              pruebas con Vitest
 packages/web/        mesa digital (Vite + React)
   src/viewport.ts    zoom, desplazamiento y teselas visibles (cálculo puro)
@@ -62,6 +63,8 @@ Cada orden (`joinPlayer`, `placeUnit`, `rollDice`…) se valida contra el estado
 El estado del dado va dentro del estado de partida. Por eso una tirada deshecha sale igual al repetirla, y cada evento `DiceRolled` lleva apuntados los valores que salieron.
 
 El motor es una mesa con las reglas que han ido llegando por bloques en la Fase 3: movimiento, combate y economía. Cada ficha que llega a un hex se pone encima de la pila, y `moveUnits` mueve varias fichas de un hex como una sola orden.
+
+**Ciudades** (`cities.ts`, `battle.ts`): cada ficha está dentro o fuera del castillo de su hex (`setCastle`; caben cinco de combate, los líderes aparte). Atacar una ciudad con leyenda (`attackCity`) tira dentro del motor el dado de las defensas, descubre la leyenda y pone las fichas de defensa de 4, 2 y 1, y el monstruo como una ficha con su fuerza impresa; si es un líder local, tira también su tipo y su nivel. Quien acaba un movimiento en una ciudad o pueblo sin leyenda ni enemigos pasa a controlarlo, sin orden aparte. `battleOdds` calcula el combate con las fichas de dentro y de fuera, el +1 que no recibe el monstruo y la elección entre atacar la ciudad o todo el hex (regla 9h).
 
 **Economía** (`economy.ts`, órdenes en `game.ts`): quién controla cada ciudad y pueblo vive en el estado (`control`, orden `setControl`). Los ingresos (`collectIncome`) suman el valor de lo que controla un jugador y solo se cobran al acabar el mes, una vez. La atrición (`rollAttrition` y `applyAttrition`) tira el dado dentro del motor y exige quitar exactamente las fichas que dice, solo de tropas que cuentan. Contratar (`hireUnits`) cobra el coste en una ciudad propia; las unidades especiales (`searchSpecial`, `rollDragonPrice` y `hireSpecial`) las busca un líder, una vez por turno. Al importar un fichero se rehacen el dado y los ingresos, así que un fichero con lo uno o lo otro retocado se rechaza.
 
@@ -107,7 +110,7 @@ Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
 - **Qué puedes hacer:** primer panel de la derecha. Lista las fases del turno con cómo se hace cada una en la mesa y sus reglas; tocando una se marca por dónde vas. Añade pistas sobre lo seleccionado (cuánto mueve, enemigos o ciudades con leyenda al lado) y lo que trae el turno siguiente.
 - **Ayuda:** con la casilla "Ayuda" de la barra, al dejar el puntero quieto sobre un hex, una pila, un castillo, una leyenda o un panel aparece una ficha con qué es y enlaces a sus reglas. Sobre un hex cuenta su terreno, sus lados y si llegan ahí las fichas marcadas.
 - **Inspector:** al tocar un hex se abre su pila, de arriba abajo. Se pueden marcar fichas (al arrastrar ese hex se mueven solo las marcadas), retirar fichas y añadir fichas de cualquier tipo del catálogo.
-- **Combate:** desde el inspector, *Atacar este hex* abre el panel de combate. Calcula ataque, defensa, columna y los seis resultados posibles con terreno, ciudad, castillo y río (`battle.ts`); tira cada ronda, propone las bajas y lleva la retirada (de uno a tres hexes, arrastrando, sin MP) y el avance de un hex. Cada paso es una orden normal (`rollDice`, `removeUnits`, `moveUnits` con `reason`) que queda en el registro y se deshace.
+- **Combate:** desde el inspector, *Atacar este hex* abre el panel de combate. Calcula ataque, defensa, columna y los seis resultados posibles con terreno, ciudad, castillo y río (`battle.ts`); tira cada ronda, propone las bajas y lleva la retirada (de uno a tres hexes, arrastrando, sin MP) y el avance de un hex. En una ciudad con leyenda se declara el ataque primero (con todas las fichas) y salen sus defensas; con fichas dentro y fuera del castillo se elige a quién se ataca. Cada paso es una orden normal (`rollDice`, `removeUnits`, `moveUnits` con `reason`) que queda en el registro y se deshace.
 - **Economía:** panel con la atrición (tira el dado y el jugador elige las bajas), los ingresos del mes, la contratación de tropas en ciudades propias y la búsqueda de unidades especiales por un líder. Cada paso es una orden normal. Propone el control de las ciudades donde hay fichas, y el inspector deja cambiar quién controla cada ciudad y pueblo.
 - **Turnos:** pista de año y turno, con los meses del calendario élfico. Avisa de los turnos que cierran mes (ingresos) y de los de atrición, y el panel de fases dice quién tiene pendiente cobrar o tirar la atrición.
 - **Dados:** 1d6 o 2d6, con motivo opcional y las últimas tiradas.
@@ -118,7 +121,7 @@ Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
 
 - **Leyendas:** fichas moradas con "?" en las ciudades. Al tocar la ciudad, el inspector permite darle la vuelta; si es un objeto, un jugador se lo queda, y si es un monstruo o nada, se retira del mapa.
 - **Objetos mágicos:** panel con los objetos de cada jugador. "Identificar" tira en la tabla de objetos mágicos (en Magia no se repiten) y muestra el nombre y un resumen del efecto. Dice si los líderes del jugador lo pueden usar, y se puede dar a otro jugador.
-- **Castillos:** insignia con el color del dueño en la esquina del hex. Todavía no se distingue entre fichas dentro y fuera del castillo.
+- **Castillos:** insignia con el color de quien lo controla en la esquina del hex. El inspector dice cuántas fichas hay dentro (cinco de combate como mucho) y las mete o las saca.
 - **Partida:** panel para guardar, cargar, exportar e importar (ver abajo).
 
 Los símbolos de las fichas son versiones sencillas de los originales. Los resúmenes de reglas están escritos para la mesa, no copiados del reglamento.
@@ -137,7 +140,7 @@ npm run tiles
 - **Copias automáticas:** antes de cargar otra partida, importar una que no continúa la tuya o empezar una nueva, la que estabas jugando se guarda sola como copia. Se conservan las 5 más recientes; las copias manuales no se borran nunca solas.
 - **Fichero de partida:** "Exportar fichero" descarga un JSON con el historial completo (`file.ts` en el motor). "Importar fichero" lo abre.
 - **Jugar a distancia:** al acabar tu turno exportas el fichero y se lo envías a quien juega después. Lo importa, juega su turno y te lo devuelve. Al importar, la mesa dice cuántas acciones nuevas trae y las marca como "Nuevo" en el registro. Si el fichero no continúa tu partida (es otra, o deshace acciones tuyas), lo avisa y guarda la tuya como copia.
-- **Comprobación al importar:** se valida la forma de cada evento y se rehace la partida entera. Todo lo que depende del azar (tiradas, reparto de leyendas, identificación de objetos, atrición, búsqueda de unidades especiales) tiene que salir del dado con semilla en el punto en que se hizo, así que un fichero retocado se rechaza. Los ingresos se recalculan con lo que controla cada jugador en ese punto y la atrición con sus tropas. Tampoco se aceptan saltos de turno ni movimientos de fichas que no existen.
+- **Comprobación al importar:** se valida la forma de cada evento y se rehace la partida entera. Todo lo que depende del azar (tiradas, reparto de leyendas, identificación de objetos, atrición, búsqueda de unidades especiales, defensas de ciudad y líderes locales) tiene que salir del dado con semilla en el punto en que se hizo, así que un fichero retocado se rechaza. Los ingresos se recalculan con lo que controla cada jugador en ese punto y la atrición con sus tropas. Tampoco se aceptan saltos de turno ni movimientos de fichas que no existen.
 
 Lo que el fichero no evita: la semilla va dentro, así que alguien con conocimientos podría calcular de antemano qué saldrá en las próximas tiradas, o mirar qué leyenda hay en cada ciudad. Entre amigos no debería importar; si importara, la solución es que un servidor tire los dados (Fase 6).
 

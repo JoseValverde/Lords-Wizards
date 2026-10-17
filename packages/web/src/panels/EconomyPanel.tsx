@@ -1,6 +1,8 @@
 import {
   attritionPercent,
   attritionPool,
+  castleAt,
+  castleEntryProblem,
   controlSuggestions,
   counterLabel,
   hexKey,
@@ -196,11 +198,15 @@ function Hire({ state, player, run }: SectionProps) {
   const [cityKey, setCityKey] = useState('');
   const [kind, setKind] = useState('');
   const [count, setCount] = useState(1);
+  const [castle, setCastle] = useState(false);
   const city = cities.find((c) => hexKey(c.hex) === cityKey) ?? cities[0];
   const type = options.find((t) => t.id === kind) ?? options[0];
   const validCount = Number.isInteger(count) && count >= 1 && count <= MAX_HIRE_COUNT;
   const total = (type?.cost ?? 0) * (validCount ? count : 0);
   const afford = total <= player.gold;
+  // Las tropas contratadas pueden entrar en el castillo de la ciudad si caben cinco (regla 13b).
+  const hasCastle = city ? castleAt(state, city.hex) !== undefined : false;
+  const castleProblem = castle && hasCastle && type && validCount ? castleEntryProblem(state, city!.hex, player.id, type.id, count - 1) : null;
 
   return (
     <details className="economy__section" open>
@@ -233,6 +239,13 @@ function Hire({ state, player, run }: SectionProps) {
             Cuántas
             <input type="number" min={1} max={MAX_HIRE_COUNT} step={1} value={count} onChange={(e) => setCount(Math.floor(Number(e.target.value)))} />
           </label>
+          {hasCastle && (
+            <label className="field--check">
+              <input type="checkbox" checked={castle} onChange={(e) => setCastle(e.target.checked)} />
+              Meterlas en el castillo
+            </label>
+          )}
+          {castleProblem && <p className="combat__problem">{castleProblem}</p>}
           <p className={afford ? 'panel__hint' : 'combat__problem'}>
             {validCount ? `${count} × ${type.cost} = ${total} GT` : `De 1 a ${MAX_HIRE_COUNT} fichas`}
             {validCount && (afford ? `; quedarían ${player.gold - total}.` : `; ${player.name} solo tiene ${player.gold}.`)}
@@ -240,11 +253,11 @@ function Hire({ state, player, run }: SectionProps) {
           <button
             type="button"
             className="button button--primary"
-            disabled={!city || !validCount || !afford}
+            disabled={!city || !validCount || !afford || castleProblem !== null}
             onClick={() =>
               city &&
               run(
-                { type: 'hireUnits', playerId: player.id, kind: type.id, hex: city.hex, count },
+                { type: 'hireUnits', playerId: player.id, kind: type.id, hex: city.hex, count, ...(castle && hasCastle ? { inCastle: true } : {}) },
                 () => `${player.name} contrata ${count === 1 ? '1' : `${count} ×`} ${type.name.toLowerCase()} en ${city.name} por ${total} GT.`,
               )
             }

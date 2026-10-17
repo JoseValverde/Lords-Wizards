@@ -8,9 +8,11 @@ export interface ChecklistProps {
   readonly colorOf: (u: Unit) => string;
   readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
   readonly showPlace?: boolean;
+  /** No se puede cambiar la marca: por ejemplo, al atacar una ciudad hay que hacerlo con todas las fichas. */
+  readonly locked?: boolean;
 }
 
-export function UnitChecklist({ units, checked, onToggle, colorOf, placeName, showPlace = true }: ChecklistProps) {
+export function UnitChecklist({ units, checked, onToggle, colorOf, placeName, showPlace = true, locked = false }: ChecklistProps) {
   if (units.length === 0) return <p className="panel__hint">Ninguna.</p>;
   return (
     <ul className="stack-list combat__list">
@@ -18,7 +20,7 @@ export function UnitChecklist({ units, checked, onToggle, colorOf, placeName, sh
         const t = unitType(u.kind);
         return (
           <li key={u.id} className="stack-list__row">
-            <input type="checkbox" checked={checked.includes(u.id)} onChange={() => onToggle(u.id)} aria-label={`Marcar ${unitName(u.kind)}`} />
+            <input type="checkbox" checked={checked.includes(u.id)} onChange={() => onToggle(u.id)} disabled={locked} aria-label={`Marcar ${unitName(u.kind)}`} />
             <svg width={32} height={32} viewBox="-22 -22 44 44" aria-hidden="true">
               <CounterFace kind={u.kind} color={colorOf(u)} size={40} />
             </svg>

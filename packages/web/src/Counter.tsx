@@ -109,6 +109,8 @@ function symbolGlyph(symbol: UnitSymbol): ReactNode {
       return <path d="M-0.15 -0.04 Q-0.07 -0.1 0 0.06 Q0.07 -0.1 0.15 -0.04" {...line} />;
     case 'city-defense':
       return <path d="M-0.12 0.14 V-0.06 H-0.06 V-0.12 H0.06 V-0.06 H0.12 V0.14 Z" {...line} strokeWidth={0.025} />;
+    case 'monster':
+      return <path d="M-0.14 0.1 L-0.1 -0.12 L-0.03 0.02 L0.03 0.02 L0.1 -0.12 L0.14 0.1" {...line} />;
   }
 }
 

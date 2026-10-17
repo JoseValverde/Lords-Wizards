@@ -62,6 +62,9 @@ export function listUnits(kinds: readonly string[]): string {
 /** Pasa a minúscula solo la primera letra: "Monstruo F" → "monstruo F". */
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
+/** Las defensas de ciudad y los monstruos no son de ningún jugador. */
+const NOBODY = '';
+
 const PLACES_BY_ID = new Map(PLACES.map((p) => [p.id, p]));
 
 const playerName = (state: GameState, id: string | null): string => (id ? (state.players[id]?.name ?? id) : 'Sin dueño');
@@ -102,7 +105,10 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         const left = after.players[first.owner ?? '']?.gold;
         return {
           text: `${playerName(before, first.owner)} contrata ${listUnits(kinds)} ${place(first.hex, nameOf, 'en')}.`,
-          details: [`${gold === 0 ? 'No cuesta nada' : `Paga ${gold} GT`}${left === undefined ? '' : ` y le quedan ${left}`}. Las tropas contratadas este turno no sufren la atrición de este turno.`],
+          details: [
+            `${gold === 0 ? 'No cuesta nada' : `Paga ${gold} GT`}${left === undefined ? '' : ` y le quedan ${left}`}. Las tropas contratadas este turno no sufren la atrición de este turno.`,
+            ...(first.inCastle ? ['Entran directamente en el castillo (regla 13b).'] : []),
+          ],
           rules: ['13', '18'],
         };
       }
@@ -140,6 +146,12 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
           `${units.length === 1 ? 'Gasta' : 'Gastan'} ${mp(spent)}; ${units.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left === 0 ? 'ninguno' : mp(left)} este turno.`,
         );
       }
+      const conquest = events.find((e) => e.type === 'PlaceControlled');
+      if (conquest?.owner) {
+        const city = nameOf(conquest.hex) ?? describeHex(conquest.hex);
+        details.push(`${city} queda sin leyenda ni enemigos y pasa a ser de ${playerName(after, conquest.owner)}: ahora suma para sus ingresos (regla 17).`);
+      }
+      const extraRules = conquest ? ['17'] : [];
       if (first.reason) {
         const verb = first.reason === 'retreat' ? (units.length === 1 ? 'se retira' : 'se retiran') : units.length === 1 ? 'avanza' : 'avanzan';
         details.unshift(
@@ -150,13 +162,13 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         return {
           text: `${capitalize(what)} de ${owners} ${verb} ${from ? place(from, nameOf, 'de') : ''} ${place(first.to, nameOf, 'a')}.`.replace('  ', ' '),
           details,
-          rules: ['8c'],
+          rules: ['8c', ...extraRules],
         };
       }
       return {
         text: `${owners} mueve ${what} ${from ? place(from, nameOf, 'de') : ''} ${place(first.to, nameOf, 'a')}.`.replace('  ', ' '),
         details,
-        rules: ['7', '7a.2'],
+        rules: ['7', '7a.2', ...extraRules],
       };
     }
 
@@ -177,18 +189,18 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
       if (removed.length > 1) {
         const byOwner = new Map<string, string[]>();
         for (const u of removed) {
-          const who = playerName(before, u.owner);
+          const who = u.owner === null ? NOBODY : playerName(before, u.owner);
           byOwner.set(who, [...(byOwner.get(who) ?? []), u.kind]);
         }
         return {
-          text: `Caen ${removed.length} fichas: ${[...byOwner].map(([who, kinds]) => `${listUnits(kinds)} de ${who}`).join('; ')}.`,
+          text: `Caen ${removed.length} fichas: ${[...byOwner].map(([who, kinds]) => (who === NOBODY ? listUnits(kinds) : `${listUnits(kinds)} de ${who}`)).join('; ')}.`,
           details: ['Bajas de una ronda de combate, quitadas a la vez. Cada bando elige cuáles pierde.'],
           rules: ['8c', 'crt'],
         };
       }
       const unit = before.units[first.unitId];
       return {
-        text: `Se retira ${unit ? `${listUnits([unit.kind])} de ${playerName(before, unit.owner)}` : 'una ficha'}${unit ? ` ${place(unit.hex, nameOf, 'en')}` : ''}.`,
+        text: `Se retira ${unit ? `${listUnits([unit.kind])}${unit.owner === null ? '' : ` de ${playerName(before, unit.owner)}`}` : 'una ficha'}${unit ? ` ${place(unit.hex, nameOf, 'en')}` : ''}.`,
         details: ['Las fichas salen del mapa por bajas en combate o por atrición.'],
         rules: ['8c', '14'],
       };
@@ -308,6 +320,47 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
       const legend = after.legends[first.legendId]!;
       const name = legend.item ? magicItem(legend.item)!.name : lowerFirst(counterLabel(legend.counter));
       return { text: `${playerName(before, first.from)} da ${name} a ${playerName(before, first.to)}.`, details: [], rules: ['19', '12'] };
+    }
+
+    case 'UnitCastled': {
+      const moved = events.filter((e) => e.type === 'UnitCastled').map((e) => before.units[e.unitId]).filter((u) => u !== undefined);
+      const unit = moved[0];
+      const what = listUnits(moved.map((u) => u.kind));
+      return {
+        text: `${playerName(before, unit?.owner ?? null)} ${first.inside ? 'mete' : 'saca'} ${what} ${first.inside ? 'en el' : 'del'} castillo${unit ? ` ${place(unit.hex, nameOf, 'de')}` : ''}.`,
+        details: ['Dentro del castillo cada ficha suma 1 a su defensa, quien lo ataca desplaza dos columnas y no se puede retirar. Caben cinco de combate; los líderes aparte (regla 9).'],
+        rules: ['9'],
+      };
+    }
+
+    case 'CityAttacked': {
+      const defenders = events.filter((e) => e.type === 'UnitPlaced').map((e) => e.kind);
+      const defense = defenders.filter((k) => k.startsWith('city-defense'));
+      const count = (kind: string) => defense.filter((k) => k === kind).length;
+      const monster = defenders.find((k) => k.startsWith('monster-'));
+      const legend = Object.values(after.legends).find((l) => l.place.at === 'hex' && l.place.hex.q === first.hex.q && l.place.hex.r === first.hex.r);
+      const details = [`Defensas de ${first.strength}: ${count('city-defense-4')} de 4, ${count('city-defense-2')} de 2 y ${count('city-defense-1')} de 1, siempre las mayores posibles. Reciben el +1 de la ciudad y no se retiran.`];
+      const rules = ['10', '11'];
+      if (monster) {
+        const t = unitType(monster);
+        details.push(`La leyenda era un monstruo: ${t?.name.toLowerCase() ?? monster} (letra ${t?.mark ?? '?'}). Defiende con ${t?.defense ?? 0} y no recibe el +1 de la ciudad. Su ataque no cuenta en el Básico.`);
+        rules.push('22');
+      } else if (legend?.counter.kind === 'item') {
+        details.push('La leyenda es un objeto mágico: será de quien venza a todos los defensores.');
+        rules.push('21');
+      } else {
+        details.push('La leyenda estaba en blanco: no hay nada más que las defensas.');
+      }
+      if (first.leader) {
+        details.push(
+          `Es un líder local: ${first.leader.kind === 'lord' ? 'Lord' : 'Wizard'} de nivel ${first.leader.level} (dados ${first.leader.rolls.join(' y ')}). Se trata como un líder normal, pero no sale de la ciudad.`,
+        );
+      }
+      return {
+        text: `${playerName(before, first.attacker)} declara el ataque ${place(first.hex, nameOf, 'a')}: sale un ${first.die} y las defensas suman ${first.strength}.`,
+        details,
+        rules,
+      };
     }
 
     case 'PlaceControlled': {

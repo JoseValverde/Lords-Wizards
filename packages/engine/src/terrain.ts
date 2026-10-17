@@ -122,9 +122,13 @@ export function defenseColumnShift(s: DefenseSituation): number {
   return place + (s.river === 'all' ? 1 : 0);
 }
 
-/** Defensa total: la suma de las fichas más el +1 por ficha de la ciudad o el castillo. */
-export function defenseStrength(defenses: readonly number[], s: Pick<DefenseSituation, 'position' | 'doughnut'>): number {
+/**
+ * Defensa total: la suma de las fichas más el +1 por ficha de la ciudad o el
+ * castillo. `unbonused` son las fichas que no reciben ese +1: el monstruo de
+ * una leyenda no lo recibe, las defensas de ciudad sí (regla 10e).
+ */
+export function defenseStrength(defenses: readonly number[], s: Pick<DefenseSituation, 'position' | 'doughnut'> & { readonly unbonused?: number }): number {
   const base = defenses.reduce((a, b) => a + b, 0);
   const perUnit = s.position === 'castle' ? CASTLE.defensePerUnit : s.position === 'city' && !s.doughnut ? TERRAIN.city.defensePerUnit : 0;
-  return base + perUnit * defenses.length;
+  return base + perUnit * Math.max(0, defenses.length - (s.unbonused ?? 0));
 }

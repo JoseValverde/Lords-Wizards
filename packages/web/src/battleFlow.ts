@@ -1,15 +1,19 @@
 import {
   battleOdds,
   canTryWithdraw,
+  counterLabel,
   crtResult,
   hexEquals,
   hexKey,
+  isUnconqueredCity,
+  legendAt,
   lossesFor,
   possibleAttackers,
   retreatHexes,
   unitsAt,
   withdrawSucceeds,
   type BattleOdds,
+  type CastleTarget,
   type CombatResult,
   type Command,
   type GameEvent,
@@ -42,7 +46,8 @@ export interface Battle {
   readonly attackerIds: readonly UnitId[];
   /** Desde dónde atacaban: el defensor puede avanzar a ellos si el atacante se va. */
   readonly attackerHexes: readonly Hex[];
-  readonly inCastle: boolean;
+  /** Si el defensor tiene fichas dentro y fuera del castillo: a quién se ataca (regla 9h). */
+  readonly target: CastleTarget;
   /** Rondas ya tiradas. */
   readonly round: number;
   readonly step: BattleStep;
@@ -71,24 +76,25 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
   const [battle, setBattle] = useState<Battle | null>(null);
 
   const alive = (ids: readonly UnitId[]) => ids.filter((id) => state.units[id]);
-  const defenders = battle ? unitsAt(state, battle.defenderHex) : [];
-  const odds: BattleOdds | null = battle
-    ? battleOdds(state, map, alive(battle.attackerIds), battle.defenderHex, { inCastle: battle.inCastle })
-    : null;
+  // Una ciudad con leyenda se ataca con todas las fichas disponibles, las que haya al empezar la ronda (regla 10).
+  const attackerIds = battle && battle.step === 'setup' && isUnconqueredCity(state, battle.defenderHex)
+    ? possibleAttackers(state, map, battle.defenderHex, battle.attacker).map((u) => u.id)
+    : (battle?.attackerIds ?? []);
+  const odds: BattleOdds | null = battle ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target }) : null;
+  /** A quienes se ataca: las fichas del hex, o solo las de la ciudad si el atacante lo elige así. */
+  const defenders = odds?.defenders ?? [];
 
   const update = (change: Partial<Battle>) => setBattle((b) => (b ? { ...b, ...change } : b));
 
   /** Empieza una batalla contra un hex con todas las fichas vecinas del atacante. */
   const start = (defenderHex: Hex, attacker: PlayerId) => {
     const attackers = possibleAttackers(state, map, defenderHex, attacker);
-    const castle = Object.values(state.castles).find((c) => hexEquals(c.hex, defenderHex));
-    const here = unitsAt(state, defenderHex);
     setBattle({
       defenderHex,
       attacker,
       attackerIds: attackers.map((u) => u.id),
       attackerHexes: [],
-      inCastle: !!castle && castle.owner === here[0]?.owner && here.length <= 5,
+      target: 'hex',
       round: 0,
       step: 'setup',
       roll: null,
@@ -97,7 +103,26 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       advance: null,
       note: '',
     });
-    setMessage(`Combate ${placeName(defenderHex)}: elige las fichas que atacan y tira la primera ronda.`);
+    setMessage(
+      isUnconqueredCity(state, defenderHex)
+        ? `Ataque ${placeName(defenderHex, 'a')}: declara el ataque para ver sus defensas.`
+        : `Combate ${placeName(defenderHex)}: elige las fichas que atacan y tira la primera ronda.`,
+    );
+  };
+
+  /**
+   * Declarar el ataque a una ciudad con leyenda (regla 10): se tiran sus defensas, se descubre la
+   * leyenda y hay que atacar con todas las fichas disponibles.
+   */
+  const declareAttack = () => {
+    if (!battle) return;
+    const city = placeName(battle.defenderHex, 'a');
+    const events = run({ type: 'attackCity', hex: battle.defenderHex, attacker: battle.attacker }, (ev) => {
+      const e = ev[0];
+      return e?.type === 'CityAttacked' ? `Ataque ${city}: sale un ${e.die} y las defensas suman ${e.strength}.` : '';
+    });
+    if (!events) return;
+    update({ attackerIds: possibleAttackers(state, map, battle.defenderHex, battle.attacker).map((u) => u.id), note: 'Ya han aparecido las defensas. Hay que atacar con todas las fichas disponibles.' });
   };
 
   const toggleAttacker = (id: UnitId) =>
@@ -124,11 +149,28 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     const result = lossesFor(crtResult(odds.column, die), odds.attackers.length, odds.defenders.length);
     update({
       round,
+      attackerIds: odds.attackers.map((u) => u.id),
       roll: { die, columnLabel: odds.columnLabel, result },
       step: 'losses',
       attackerHexes: battle.attackerHexes.length > 0 ? battle.attackerHexes : odds.attackers.map((u) => u.hex).filter((h, i, all) => all.findIndex((x) => hexEquals(x, h)) === i),
       declared: { attacker: null, defender: null },
     });
+  };
+
+  /**
+   * Con todos los defensores de una ciudad eliminados, su leyenda se resuelve: un objeto es de
+   * quien atacó y un monstruo o una leyenda en blanco salen del mapa (regla 10f). Sin esto la
+   * ciudad seguiría sin poder ocuparse. Devuelve una frase para la nota del panel.
+   */
+  const resolveLegend = (hex: Hex, attacker: PlayerId): string => {
+    const legend = legendAt(state, hex);
+    if (!legend || !legend.revealed) return '';
+    if (legend.counter.kind === 'item') {
+      run({ type: 'takeLegendItem', legendId: legend.id, playerId: attacker }, () => `${state.players[attacker]?.name ?? attacker} se queda ${counterLabel(legend.counter).toLowerCase()}.`);
+      return ` ${state.players[attacker]?.name ?? 'El atacante'} se queda el objeto mágico de la ciudad.`;
+    }
+    run({ type: 'removeLegend', legendId: legend.id }, () => 'La leyenda sale del mapa.');
+    return ' La leyenda sale del mapa y la ciudad queda libre.';
   };
 
   /** Quita las bajas elegidas y decide cómo sigue la batalla. */
@@ -143,12 +185,15 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     const defendersLeft = defenders.filter((u) => !defenderLosses.includes(u.id));
     if (attackersLeft.length === 0 && defendersLeft.length === 0) {
       update({ attackerIds: [], step: 'over', note: 'Han caído los dos bandos.' });
+    } else if (defendersLeft.length === 0 && unitsAt(state, battle.defenderHex).some((u) => !defenderLosses.includes(u.id))) {
+      // Solo se atacó a la ciudad y quedan fichas dentro del castillo: el hex no está libre (regla 9h).
+      update({ attackerIds: attackersLeft, step: 'over', note: 'Han caído las fichas de la ciudad, pero quedan otras dentro del castillo: no se puede avanzar. Para seguir, ataca el hex entero.' });
     } else if (defendersLeft.length === 0) {
       update({
         attackerIds: attackersLeft,
         step: 'advance',
         advance: { side: 'attacker', into: [battle.defenderHex] },
-        note: 'El defensor ha caído. El atacante puede avanzar al hex que defendía.',
+        note: `El defensor ha caído.${resolveLegend(battle.defenderHex, battle.attacker)} El atacante puede avanzar al hex que defendía.`,
       });
     } else if (attackersLeft.length === 0) {
       update({
@@ -293,10 +338,11 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     stillHere,
     stranded,
     canWithdraw: (side: Side) =>
-      side === 'attacker' ? canTryWithdraw(odds?.attackers ?? [], false) : canTryWithdraw(defenders, battle?.inCastle ?? false),
+      side === 'attacker' ? canTryWithdraw(odds?.attackers ?? []) : canTryWithdraw(defenders),
     start,
+    declareAttack,
+    setTarget: (target: CastleTarget) => update({ target }),
     toggleAttacker,
-    setInCastle: (inCastle: boolean) => update({ inCastle }),
     rollRound,
     takeLosses,
     tryWithdraw,

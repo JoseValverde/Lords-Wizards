@@ -1,3 +1,4 @@
+import { MONSTERS, type MonsterId } from './legends.ts';
 import type { Alignment } from './state.ts';
 
 /**
@@ -27,7 +28,8 @@ export type UnitSymbol =
   | 'troll'
   | 'giant'
   | 'flyer'
-  | 'city-defense';
+  | 'city-defense'
+  | 'monster';
 
 export interface UnitType {
   readonly id: string;
@@ -111,7 +113,28 @@ export const UNIT_TYPES: readonly UnitType[] = [
   { id: 'city-defense-1', name: 'Defensa de ciudad', race: 'none', attack: 1, defense: 1, move: 0, alignments: [], cost: null, upkeep: null, symbol: 'city-defense' },
 ];
 
-const BY_ID = new Map(UNIT_TYPES.map((t) => [t.id, t]));
+/** Ficha de un monstruo de leyenda (regla 10e): una sola ficha con la fuerza que lleva impresa. */
+export const monsterKind = (id: MonsterId): string => `monster-${id}`;
+
+/**
+ * Las fichas de monstruo no se contratan ni salen en el catálogo: aparecen en
+ * una ciudad al atacarla, con su letra de la tabla de monstruos.
+ */
+const MONSTER_TYPES: readonly UnitType[] = Object.values(MONSTERS).map((m) => ({
+  id: monsterKind(m.id),
+  name: m.name,
+  race: 'creature',
+  attack: m.attack,
+  defense: m.defense,
+  move: 0,
+  alignments: [],
+  cost: null,
+  upkeep: null,
+  symbol: 'monster',
+  mark: m.id,
+}));
+
+const BY_ID = new Map([...UNIT_TYPES, ...MONSTER_TYPES].map((t) => [t.id, t]));
 
 export const unitType = (id: string): UnitType | undefined => BY_ID.get(id);
 

@@ -1,4 +1,4 @@
-import { CRT_COLUMNS, crtColumnIndex, hexEquals, possibleAttackers, type GameState, type Hex, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
+import { CRT_COLUMNS, crtColumnIndex, hexEquals, isUnconqueredCity, possibleAttackers, type GameState, type Hex, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
 import type { BattleControls, Side } from '../battleFlow.ts';
 import { ALIGNMENT_COLORS, UNOWNED_COLOR } from '../Counter.tsx';
@@ -24,7 +24,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
     const p = players.find((pl) => pl.id === u.owner);
     return p ? ALIGNMENT_COLORS[p.alignment] : UNOWNED_COLOR;
   };
-  const castleHere = Object.values(state.castles).some((c) => hexEquals(c.hex, battle.defenderHex));
+  const mustAttackWithAll = isUnconqueredCity(state, battle.defenderHex);
   const candidates = battle.step === 'setup' ? possibleAttackers(state, map, battle.defenderHex, battle.attacker) : odds.attackers;
 
   return (
@@ -38,66 +38,84 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
         </button>
       </div>
       <p className="panel__lead">
-        {nameOfPlayer(battle.attacker)} ataca a {nameOfPlayer(defenders[0]?.owner ?? null)}
+        {odds.needsDeclaration ? `${nameOfPlayer(battle.attacker)} ataca la ciudad: aún no se ven sus defensas` : `${nameOfPlayer(battle.attacker)} ataca a ${defenders[0]?.owner ? nameOfPlayer(defenders[0].owner) : 'la defensa de la ciudad'}`}
         {battle.round > 0 && ` · ronda ${battle.round}`}
       </p>
 
-      <div className="combat__odds">
-        <div className="combat__sums">
-          <span>
-            Ataque <strong>{odds.attack}</strong>
-          </span>
-          <span>
-            Defensa <strong>{odds.defense}</strong>
-          </span>
-          <span>
-            Diferencia <strong>{odds.difference > 0 ? `+${odds.difference}` : odds.difference}</strong>
-          </span>
-        </div>
-        {odds.reasons.length > 0 && (
-          <ul className="combat__reasons">
-            {odds.reasons.map((r, i) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
-        )}
-        <p className="combat__column">
-          Columna <strong>{odds.columnLabel}</strong>
-          {odds.shift > 0 && ` (sin desplazar, ${CRT_COLUMNS[crtColumnIndex(odds.difference)]!.label})`}
-        </p>
-        <ol className="combat__results" aria-label="Resultados posibles según el dado">
-          {odds.results.map((r, i) => (
-            <li key={i} className={battle.roll && battle.step === 'losses' && battle.roll.die === i + 1 ? 'combat__result combat__result--rolled' : 'combat__result'}>
-              <span className="combat__die">{i + 1}</span>
-              <span>
-                {r.attacker || '–'}/{r.defender || '–'}
-              </span>
-            </li>
-          ))}
-        </ol>
-        <p className="panel__hint">A la izquierda de la barra, lo que pierde el atacante; a la derecha, el defensor.</p>
-        {odds.problems.map((p, i) => (
-          <p key={i} className="combat__problem">
-            {p}
+      {odds.needsDeclaration ? (
+        <p className="combat__problem">{odds.problems.find((p) => /leyenda/.test(p))}</p>
+      ) : (
+        <div className="combat__odds">
+          <div className="combat__sums">
+            <span>
+              Ataque <strong>{odds.attack}</strong>
+            </span>
+            <span>
+              Defensa <strong>{odds.defense}</strong>
+            </span>
+            <span>
+              Diferencia <strong>{odds.difference > 0 ? `+${odds.difference}` : odds.difference}</strong>
+            </span>
+          </div>
+          {odds.reasons.length > 0 && (
+            <ul className="combat__reasons">
+              {odds.reasons.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          )}
+          <p className="combat__column">
+            Columna <strong>{odds.columnLabel}</strong>
+            {odds.shift > 0 && ` (sin desplazar, ${CRT_COLUMNS[crtColumnIndex(odds.difference)]!.label})`}
           </p>
-        ))}
-      </div>
+          <ol className="combat__results" aria-label="Resultados posibles según el dado">
+            {odds.results.map((r, i) => (
+              <li key={i} className={battle.roll && battle.step === 'losses' && battle.roll.die === i + 1 ? 'combat__result combat__result--rolled' : 'combat__result'}>
+                <span className="combat__die">{i + 1}</span>
+                <span>
+                  {r.attacker || '–'}/{r.defender || '–'}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="panel__hint">A la izquierda de la barra, lo que pierde el atacante; a la derecha, el defensor.</p>
+          {odds.problems.map((p, i) => (
+            <p key={i} className="combat__problem">
+              {p}
+            </p>
+          ))}
+        </div>
+      )}
 
       {battle.note && <p className="combat__note">{battle.note}</p>}
 
       {battle.step === 'setup' && (
         <>
           <h3 className="add-unit__title">Fichas que atacan</h3>
-          <UnitChecklist units={candidates} checked={battle.attackerIds} onToggle={controls.toggleAttacker} colorOf={colorOf} placeName={placeName} />
-          {castleHere && (
-            <label className="field--check">
-              <input type="checkbox" checked={battle.inCastle} onChange={(e) => controls.setInCastle(e.target.checked)} />
-              Los defensores están dentro del castillo (caben cinco)
-            </label>
+          <UnitChecklist units={candidates} checked={mustAttackWithAll ? candidates.map((u) => u.id) : battle.attackerIds} onToggle={controls.toggleAttacker} colorOf={colorOf} placeName={placeName} locked={mustAttackWithAll} />
+          {mustAttackWithAll && <p className="panel__hint">Una ciudad con leyenda se ataca con todas las fichas disponibles (regla 10).</p>}
+          {odds.mixed && (
+            <fieldset className="combat__target">
+              <legend>El defensor tiene fichas dentro y fuera del castillo</legend>
+              <label className="field--check">
+                <input type="radio" name="castle-target" checked={battle.target === 'hex'} onChange={() => controls.setTarget('hex')} />
+                Atacar todo el hex: +1 por ficha y dos columnas a la izquierda
+              </label>
+              <label className="field--check">
+                <input type="radio" name="castle-target" checked={battle.target === 'city'} onChange={() => controls.setTarget('city')} />
+                Atacar solo a las de la ciudad: +1 y una columna; las del castillo no combaten
+              </label>
+            </fieldset>
           )}
-          <button type="button" className="button button--primary" disabled={odds.problems.length > 0} onClick={controls.rollRound}>
-            Tirar la ronda 1
-          </button>
+          {odds.needsDeclaration ? (
+            <button type="button" className="button button--primary" disabled={candidates.length === 0} onClick={controls.declareAttack}>
+              Declarar el ataque y ver las defensas
+            </button>
+          ) : (
+            <button type="button" className="button button--primary" disabled={odds.problems.length > 0} onClick={controls.rollRound}>
+              Tirar la ronda 1
+            </button>
+          )}
         </>
       )}
 
@@ -137,7 +155,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
       )}
 
       <div className="log__rules combat__rules">
-        {['8', 'crt', '8c', '8e'].map((id) => (
+        {['8', 'crt', '8c', '8e', ...(mustAttackWithAll ? ['10'] : []), ...(odds.mixed || odds.position === 'castle' ? ['9'] : [])].map((id) => (
           <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id === '8e' ? 'tec' : id)}>
             {id === 'crt' ? 'Tabla de combate' : id === '8e' ? 'Tabla de terreno' : `Regla ${id}`}
           </button>

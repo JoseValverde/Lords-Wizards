@@ -11,6 +11,7 @@ import {
   neighbors,
   parseHexKey,
   possibleAttackerPlayers,
+  castleController,
   parseGameFile,
   readGameFile,
   stackReach,
@@ -242,7 +243,7 @@ export function App() {
       return {
         title: `Castillo${nameOf(castle.hex) ? ` de ${nameOf(castle.hex)}` : ''}`,
         body: [
-          `De ${ownerName(castle.owner)}. Caben cinco fichas de combate; cada una suma 1 a su defensa y quien ataca desplaza dos columnas a la izquierda.`,
+          `De ${ownerName(castleController(state, castle))}, que tiene fichas dentro o, si no hay nadie, lo construyó. Caben cinco fichas de combate; cada una suma 1 a su defensa, no se retira y quien ataca desplaza dos columnas a la izquierda. Los líderes entran aparte.`,
         ],
         rules: ['9'],
       };
@@ -508,7 +509,10 @@ export function App() {
               onRemove={(id) => run({ type: 'removeUnit', unitId: id }, () => `${unitName(state.units[id]?.kind ?? '')} retirada del mapa.`)}
               onAdd={addUnit}
               onClose={() => selectHex(null)}
-              castle={castleHere}
+              castle={castleHere ? { ...castleHere, owner: castleController(state, castleHere) } : null}
+              onSetCastle={(unitIds, inside) =>
+                run({ type: 'setCastle', unitIds, inside }, () => `${unitIds.length === 1 ? 'Una ficha' : `${unitIds.length} fichas`} ${inside ? 'entra' : 'sale'}${unitIds.length === 1 ? '' : 'n'} ${inside ? 'en el' : 'del'} castillo.`)
+              }
               legend={legendHere}
               onRevealLegend={() =>
                 legendHere &&

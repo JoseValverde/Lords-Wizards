@@ -1,4 +1,5 @@
 import { LAST_TURN, turnInfo } from './calendar.ts';
+import { castleAt, castleEntryProblem, cityDefenders, isCastleCombatUnit, legendAt, rollCityDefense } from './cities.ts';
 import { MOVE_REASON_RANGE, type Command, type GameEvent } from './events.ts';
 import { dealLegends, identifyItem, maxSpots } from './deal.ts';
 import {
@@ -126,14 +127,24 @@ export function decide(state: GameState, command: Command): DecideResult {
       const spent = new Map(units.map((u, i) => [u.id, mp?.[i]]));
       // Se mueven de abajo arriba para que la pila conserve su orden al llegar.
       const ordered = [...units].sort((a, b) => a.z - b.z);
-      return ok(
-        ...ordered.map((u): GameEvent => {
-          const cost = spent.get(u.id);
-          const to = { q: command.to.q, r: command.to.r };
-          if (command.reason) return { type: 'UnitMoved', unitId: u.id, to, reason: command.reason };
-          return cost === undefined ? { type: 'UnitMoved', unitId: u.id, to } : { type: 'UnitMoved', unitId: u.id, to, mp: cost };
-        }),
-      );
+      const moved = ordered.map((u): GameEvent => {
+        const cost = spent.get(u.id);
+        const to = { q: command.to.q, r: command.to.r };
+        if (command.reason) return { type: 'UnitMoved', unitId: u.id, to, reason: command.reason };
+        return cost === undefined ? { type: 'UnitMoved', unitId: u.id, to } : { type: 'UnitMoved', unitId: u.id, to, mp: cost };
+      });
+      // Quien acaba en una ciudad o un pueblo conquistado lo controla (regla 9d): sin leyenda y sin fichas de otros.
+      const mover = units[0]!.owner;
+      const place = placeAt(command.to);
+      const conquers =
+        mover !== null &&
+        units.every((u) => u.owner === mover) &&
+        place !== undefined &&
+        isIncomePlace(place) &&
+        legendAt(state, command.to) === undefined &&
+        state.control[hexKey(command.to)] !== mover &&
+        !Object.values(state.units).some((u) => hexEquals(u.hex, command.to) && u.owner !== mover);
+      return ok(...moved, ...(conquers ? [{ type: 'PlaceControlled', hex: { q: command.to.q, r: command.to.r }, owner: mover } satisfies GameEvent] : []));
     }
 
     case 'removeUnit': {
@@ -250,6 +261,59 @@ export function decide(state: GameState, command: Command): DecideResult {
       return ok({ type: 'ItemTransferred', legendId: legend.id, from: legend.place.playerId, to: command.to });
     }
 
+    case 'setCastle': {
+      if (command.unitIds.length === 0) return fail('No hay fichas que mover al castillo.');
+      if (new Set(command.unitIds).size !== command.unitIds.length) return fail('Una ficha aparece dos veces.');
+      const units: Unit[] = [];
+      for (const id of command.unitIds) {
+        const unit = state.units[id];
+        if (!unit) return fail(`No hay ninguna ficha "${id}".`);
+        units.push(unit);
+      }
+      const hex = units[0]!.hex;
+      if (units.some((u) => !hexEquals(u.hex, hex))) return fail('Las fichas no están en el mismo hex.');
+      if (!castleAt(state, hex)) return fail('No hay ningún castillo en ese hex.');
+      const owner = units[0]!.owner;
+      if (units.some((u) => u.owner !== owner)) return fail('Las fichas tienen que ser del mismo jugador.');
+      const changing = units.filter((u) => (u.inCastle === true) !== command.inside);
+      if (changing.length === 0) return fail(command.inside ? 'Esas fichas ya están dentro del castillo.' : 'Esas fichas ya están fuera del castillo.');
+      if (command.inside) {
+        let extra = 0;
+        for (const u of changing) {
+          const problem = castleEntryProblem(state, hex, owner, u.kind, extra);
+          if (problem) return fail(problem);
+          if (isCastleCombatUnit(u)) extra++;
+        }
+      }
+      return ok(...changing.map((u): GameEvent => ({ type: 'UnitCastled', unitId: u.id, inside: command.inside })));
+    }
+
+    case 'attackCity': {
+      if (!state.players[command.attacker]) return fail(`No hay ningún jugador "${command.attacker}".`);
+      if (!isHex(command.hex)) return fail('Hex no válido.');
+      const place = placeAt(command.hex);
+      if (!place || place.kind !== 'city') return fail('Solo una ciudad con leyenda tiene defensas que descubrir.');
+      const legend = legendAt(state, command.hex);
+      if (!legend) return fail(`${place.name} no guarda ninguna leyenda: se ataca como cualquier otro hex.`);
+      if (cityDefenders(state, command.hex).length > 0) return fail(`Las defensas de ${place.name} ya han aparecido.`);
+      const roll = rollCityDefense(state, place, legend);
+      const hex = { q: command.hex.q, r: command.hex.r };
+      const kinds = [...roll.units, ...(roll.monster ? [roll.monster] : [])];
+      return ok(
+        {
+          type: 'CityAttacked',
+          hex,
+          attacker: command.attacker,
+          die: roll.die,
+          strength: roll.strength,
+          ...(roll.leader ? { leader: roll.leader } : {}),
+          rng: roll.rng,
+        },
+        ...(legend.revealed ? [] : [{ type: 'LegendRevealed', legendId: legend.id } satisfies GameEvent]),
+        ...kinds.map((kind, i): GameEvent => ({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber + i}`, owner: null, kind, hex })),
+      );
+    }
+
     case 'setControl': {
       if (command.places.length === 0) return fail('No hay lugares que apuntar.');
       const seen = new Set<string>();
@@ -316,8 +380,15 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (problem) return fail(problem);
       const total = (type.cost ?? 0) * count;
       if (total > player.gold) return fail(`${player.name} tiene ${player.gold} GT y harían falta ${total}.`);
+      if (command.inCastle) {
+        const entry = castleEntryProblem(state, command.hex, player.id, type.id, count - 1);
+        if (entry) return fail(entry);
+      }
       const hex = { q: command.hex.q, r: command.hex.r };
-      const placed = Array.from({ length: count }, (_, i): GameEvent => ({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber + i}`, owner: player.id, kind: type.id, hex, hired: true }));
+      const placed = Array.from(
+        { length: count },
+        (_, i): GameEvent => ({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber + i}`, owner: player.id, kind: type.id, hex, hired: true, ...(command.inCastle ? { inCastle: true as const } : {}) }),
+      );
       const reason = `Contrata ${count === 1 ? '1' : `${count} ×`} ${type.name.toLowerCase()}`;
       return ok(...placed, ...(total > 0 ? [{ type: 'GoldAdjusted', playerId: player.id, amount: -total, reason } satisfies GameEvent] : []));
     }
@@ -403,7 +474,12 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         z: state.nextZ,
         mpSpent: 0,
         ...(event.hired ? { hiredTurn: state.turn } : {}),
+        ...(event.inCastle ? { inCastle: true as const } : {}),
       };
+      if (event.inCastle) {
+        const problem = castleEntryProblem(state, event.hex, event.owner, event.kind);
+        if (problem) throw new Error(`Ficha en el castillo que no cabe: ${problem}`);
+      }
       return {
         ...state,
         units: { ...state.units, [unit.id]: unit },
@@ -417,9 +493,11 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       // Un fichero retocado no puede dar a una ficha más movimiento del que tiene.
       const move = unitType(unit.kind)?.move ?? 0;
       if (event.mp !== undefined && unit.mpSpent + event.mp > move) throw new Error(`Movimiento de más: ${unit.id} gasta ${unit.mpSpent + event.mp} de ${move} MP`);
+      // Quien se mueve sale del castillo: dentro de él solo se está en el hex donde está.
+      const { inCastle: _left, ...outside } = unit;
       return {
         ...state,
-        units: { ...state.units, [unit.id]: { ...unit, hex: event.to, z: state.nextZ, mpSpent: unit.mpSpent + (event.mp ?? 0) } },
+        units: { ...state.units, [unit.id]: { ...outside, hex: event.to, z: state.nextZ, mpSpent: unit.mpSpent + (event.mp ?? 0) } },
         nextZ: state.nextZ + 1,
       };
     }
@@ -493,6 +571,24 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         if (l.place.at !== 'player' || l.place.playerId !== event.from) throw new Error(`El objeto ${event.legendId} no es de ${event.from}`);
         return { ...l, place: { at: 'player', playerId: event.to } };
       });
+    }
+
+    case 'UnitCastled': {
+      const unit = requireUnit(state, event.unitId);
+      if (!event.inside) {
+        const { inCastle: _out, ...outside } = unit;
+        return { ...state, units: { ...state.units, [unit.id]: outside } };
+      }
+      const problem = castleEntryProblem(state, unit.hex, unit.owner, unit.kind);
+      if (problem) throw new Error(`Ficha en el castillo que no cabe: ${problem}`);
+      return { ...state, units: { ...state.units, [unit.id]: { ...unit, inCastle: true as const } } };
+    }
+
+    case 'CityAttacked': {
+      const legend = legendAt(state, event.hex);
+      if (!legend || !state.players[event.attacker]) throw new Error('Ataque a una ciudad sin leyenda.');
+      const next = event.leader ? { ...legend, leader: { kind: event.leader.kind, level: event.leader.level } } : legend;
+      return { ...state, rng: event.rng, legends: { ...state.legends, [legend.id]: next } };
     }
 
     case 'PlaceControlled': {

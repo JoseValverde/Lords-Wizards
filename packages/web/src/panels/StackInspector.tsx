@@ -25,7 +25,10 @@ interface StackInspectorProps {
   readonly onRemove: (unitId: UnitId) => void;
   readonly onAdd: (owner: PlayerId | null, kind: string) => void;
   readonly onClose: () => void;
+  /** Castillo del hex; su dueño es quien tiene fichas dentro (regla 9c). */
   readonly castle: Castle | null;
+  /** Mete las fichas marcadas en el castillo o las saca (regla 9). */
+  readonly onSetCastle: (unitIds: readonly UnitId[], inside: boolean) => void;
   /** Leyenda en este hex, boca abajo o descubierta. */
   readonly legend: Legend | null;
   readonly onRevealLegend: () => void;
@@ -50,6 +53,7 @@ export function StackInspector({
   onAdd,
   onClose,
   castle,
+  onSetCastle,
   legend,
   onRevealLegend,
   onTakeItem,
@@ -73,6 +77,11 @@ export function StackInspector({
   const kindValid = kinds.some((t) => t.id === kind);
   const groups = [...new Set(kinds.map((t) => t.race))];
   const topFirst = [...units].reverse();
+  const inside = units.filter((u) => u.inCastle);
+  const insideCombat = inside.filter((u) => unitType(u.kind)?.race !== 'leader').length;
+  const marked = units.filter((u) => selected.includes(u.id));
+  const canEnter = marked.filter((u) => !u.inCastle && unitType(u.kind)?.symbol !== 'fleet');
+  const canLeave = marked.filter((u) => u.inCastle);
   const allSelected = units.length > 0 && units.every((u) => selected.includes(u.id));
   const colorOf = (u: Unit) => {
     const p = players.find((pl) => pl.id === u.owner);
@@ -113,11 +122,27 @@ export function StackInspector({
         </label>
       )}
 
+      {castle && units.length > 0 && (
+        <div className="castle-box">
+          <p className="panel__hint castle-box__text">
+            Dentro del castillo: {insideCombat} de 5 fichas de combate{inside.length > insideCombat ? ' y los líderes' : ''}. Cada una suma 1 a su defensa y no se retira.
+          </p>
+          <div className="combat__choice">
+            <button type="button" className="button button--small" disabled={canEnter.length === 0} onClick={() => onSetCastle(canEnter.map((u) => u.id), true)}>
+              Meter las marcadas
+            </button>
+            <button type="button" className="button button--small" disabled={canLeave.length === 0} onClick={() => onSetCastle(canLeave.map((u) => u.id), false)}>
+              Sacar las marcadas
+            </button>
+          </div>
+        </div>
+      )}
+
       {attackers.length > 0 && (
         <div className="attack-box">
           {attackers.map((p) => (
             <button key={p.id} type="button" className="button button--primary" onClick={() => onAttack(p.id)}>
-              {attackers.length === 1 ? 'Atacar este hex' : `Atacar con ${p.name}`}
+              {attackers.length === 1 ? (units.length === 0 ? 'Atacar esta ciudad' : 'Atacar este hex') : `Atacar con ${p.name}`}
             </button>
           ))}
         </div>
@@ -188,6 +213,7 @@ export function StackInspector({
                     <span className="stack-list__name">{unitName(u.kind)}</span>
                     <span className="stack-list__meta">
                       {t ? strengthLabel(t) : ''} · {ownerName}
+                      {u.inCastle && <span className="stack-list__castle"> · en el castillo</span>}
                       {mp.move > 0 && (
                         <span className={mp.left === 0 ? 'stack-list__mp stack-list__mp--out' : 'stack-list__mp'}>
                           {' '}

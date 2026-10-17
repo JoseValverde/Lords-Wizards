@@ -156,7 +156,7 @@ const RULES: readonly RuleRef[] = [
       'Dentro de un castillo caben cinco fichas de combate; los líderes y los objetos no cuentan. Cada ficha de dentro suma 1 a su defensa, y quien ataca un castillo desplaza dos columnas a la izquierda.',
       'Una ciudad la controla quien tiene fichas en la ciudad, no en el castillo. Las fichas de dentro de un castillo no pueden retirarse del combate.',
     ],
-    note: 'La mesa todavía no distingue entre fichas dentro y fuera del castillo: llegará con el bloque de ciudades del motor.',
+    note: 'La mesa distingue las fichas de dentro y de fuera del castillo, y deja elegir a quién se ataca cuando hay de las dos (9h). Todavía no deja que dos jugadores compartan una ciudad con uno en el castillo (9d a 9f), ni el ataque "en rosquilla" (9i): mientras haya fichas enemigas en el hex, no se entra. Tampoco permite retirarse hacia el castillo (9g).',
   },
   {
     id: '10',
@@ -168,6 +168,7 @@ const RULES: readonly RuleRef[] = [
       'Una ciudad que aún tiene su leyenda no se puede atravesar ni ocupar. Al atacarla se tira un dado: el resultado por el valor de la ciudad da la fuerza de sus defensas, en fichas de 4, 2 y 1.',
       'Si la leyenda es un objeto mágico, se lo queda quien vence a todos los defensores.',
     ],
+    note: 'La mesa tira las defensas al declarar el ataque (con todas las fichas disponibles), pone las fichas de 4, 2 y 1 siempre con las mayores posibles, y las trata como el resto de defensores: reciben el +1 de la ciudad y no se retiran. Cuando caen todas, la leyenda se resuelve sola y quien llega con fichas controla la ciudad. La regla 10d pide quitar primero las defensas más débiles; la mesa lo deja a elección de quien pierde las fichas.',
   },
   {
     id: '11',
@@ -305,6 +306,7 @@ const RULES: readonly RuleRef[] = [
       'Un monstruo descubierto defiende su ciudad junto a las defensas de la ciudad. Su letra dice qué es en la tabla de monstruos.',
       'Los líderes locales (C, D, H, M y N) tiran un dado para saber si son Lord o Wizard y otro para su nivel, y no salen de la ciudad.',
     ],
+    note: 'La mesa pone al monstruo como una ficha con su fuerza impresa (los "dos dragones" o "dos trolls" son una sola ficha) y apunta el tipo y el nivel del líder local. Los niveles y los duelos llegan con el bloque de líderes: de momento un líder local solo defiende con la fuerza de su ficha.',
   },
   {
     id: 'mit',

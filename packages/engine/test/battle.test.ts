@@ -37,7 +37,7 @@ function run(game: Game, ...commands: Command[]): Game {
 }
 
 /** Orden ataca desde (3, 4) y otros hexes; Caos defiende en (3, 3). */
-function table(units: { owner: 'orden' | 'caos'; kind: string; at: Hex }[], extra: Command[] = []): Game {
+function table(units: { owner: 'orden' | 'caos' | null; kind: string; at: Hex }[], extra: Command[] = []): Game {
   return run(
     createGame('batalla'),
     { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' },
@@ -124,10 +124,49 @@ describe('fuerzas y columna', () => {
       [{ type: 'placeCastle', hex: DEFENDER, owner: 'caos' }],
     );
     const map = makeMap(CLEAR, {}, { cities: [[3, 3]] });
-    const inCastle = battleOdds(game.state, map, ids(game, 'orden'), DEFENDER, { inCastle: true });
-    expect([inCastle.attack, inCastle.defense, inCastle.position, inCastle.columnLabel]).toEqual([20, 18, 'castle', '−7 a −1']);
     // Fuera del castillo, en la ciudad: 18 de defensa y una columna.
     expect(battleOdds(game.state, map, ids(game, 'orden'), DEFENDER).position).toBe('city');
+    const inside = run(game, { type: 'setCastle', unitIds: ids(game, 'caos'), inside: true });
+    const odds = battleOdds(inside.state, map, ids(inside, 'orden'), DEFENDER);
+    expect([odds.attack, odds.defense, odds.position, odds.columnLabel, odds.mixed]).toEqual([20, 18, 'castle', '−7 a −1', false]);
+  });
+
+  it('9h: con fichas dentro y fuera del castillo, el atacante elige entre la ciudad y todo el hex', () => {
+    const placed = table(
+      [
+        ...times(2, { owner: 'caos' as const, kind: 'dwarf-light-infantry', at: DEFENDER }), // defensa 5
+        ...times(2, { owner: 'caos' as const, kind: 'man-light-infantry', at: DEFENDER }), // defensa 3
+        { owner: 'orden', kind: 'man-heavy-horse', at: SOUTH },
+      ],
+      [{ type: 'placeCastle', hex: DEFENDER, owner: 'caos' }],
+    );
+    const dwarves = Object.values(placed.state.units).filter((u) => u.kind === 'dwarf-light-infantry').map((u) => u.id);
+    const game = run(placed, { type: 'setCastle', unitIds: dwarves, inside: true });
+    const map = makeMap(CLEAR, {}, { cities: [[3, 3]] });
+    const attackers = ids(game, 'orden');
+
+    // a) Solo las dos de fuera: 3 + 3 + 2 del +1 de la ciudad, y una columna.
+    const city = battleOdds(game.state, map, attackers, DEFENDER, { target: 'city' });
+    expect([city.defenders.length, city.defense, city.position, city.shift, city.mixed]).toEqual([2, 8, 'city', 1, true]);
+    // b) Todo el hex, por defecto: 5 + 5 + 3 + 3 + 4 del +1 del castillo, y dos columnas.
+    const hex = battleOdds(game.state, map, attackers, DEFENDER);
+    expect([hex.defenders.length, hex.defense, hex.position, hex.shift, hex.mixed]).toEqual([4, 20, 'castle', 2, true]);
+    // Las del castillo no se retiran, y las de fuera sí.
+    expect(canTryWithdraw(hex.defenders)).toBe(false);
+    expect(canTryWithdraw(city.defenders)).toBe(true);
+  });
+
+  it('10e: el monstruo defiende con su fuerza impresa y sin el +1 de la ciudad; las defensas de ciudad sí lo reciben', () => {
+    const game = table([
+      { owner: null, kind: 'city-defense-4', at: DEFENDER },
+      { owner: null, kind: 'city-defense-2', at: DEFENDER },
+      { owner: null, kind: 'monster-P', at: DEFENDER }, // un dragón púrpura 9-9
+      { owner: 'orden', kind: 'man-heavy-horse', at: SOUTH },
+    ]);
+    const odds = battleOdds(game.state, makeMap(CLEAR, {}, { cities: [[3, 3]] }), ids(game, 'orden'), DEFENDER);
+    expect(odds.defense).toBe(4 + 2 + 9 + 2); // el +1 solo para las dos fichas de defensa
+    expect(odds.reasons.some((r) => /monstruo/.test(r))).toBe(true);
+    expect(odds.problems).toEqual([]);
   });
 
   it('8e.1: no se ataca a través de un acantilado', () => {
@@ -177,9 +216,10 @@ describe('bajas y retirada', () => {
   it('las defensas de ciudad y las fichas del castillo no se retiran', () => {
     const game = table([{ owner: 'caos', kind: 'man-light-infantry', at: DEFENDER }]);
     const defenders = Object.values(game.state.units);
-    expect(canTryWithdraw(defenders, false)).toBe(true);
-    expect(canTryWithdraw(defenders, true)).toBe(false);
-    expect(canTryWithdraw([{ ...defenders[0]!, kind: 'city-defense-4' }], false)).toBe(false);
+    expect(canTryWithdraw(defenders)).toBe(true);
+    expect(canTryWithdraw([{ ...defenders[0]!, inCastle: true }])).toBe(false);
+    expect(canTryWithdraw([{ ...defenders[0]!, kind: 'city-defense-4' }])).toBe(false);
+    expect(canTryWithdraw([{ ...defenders[0]!, kind: 'monster-A' }])).toBe(false);
   });
 });
 

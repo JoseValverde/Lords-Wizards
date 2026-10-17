@@ -209,3 +209,37 @@ describe('registro de la economía', () => {
     throw new Error('Ninguna semilla dio un dragón');
   });
 });
+
+describe('registro de las ciudades', () => {
+  const start = setupEstreno('registro-ciudades');
+  const steps = undoableSteps(start);
+  const log = (game: Game) => buildLog(game.history, steps, realNameOf);
+  const delvor = placeById('delvor').hex;
+  const staberstar = placeById('staberstar').hex;
+
+  it('meter fichas en el castillo se cuenta con sus reglas', () => {
+    const infantry = Object.values(start.state.units).filter((u) => u.owner === 'orden' && u.kind === 'man-light-infantry').map((u) => u.id);
+    const entry = log(run(start, { type: 'setCastle', unitIds: infantry, inside: true }))[0]!;
+    expect(entry.text).toBe('Orden mete infantería ligera ×3 en el castillo de Delvor (7, 30).');
+    expect(entry.rules).toEqual(['9']);
+    const out = log(run(start, { type: 'setCastle', unitIds: infantry, inside: true }, { type: 'setCastle', unitIds: infantry.slice(0, 1), inside: false }))[0]!;
+    expect(out.text).toBe('Orden saca infantería ligera del castillo de Delvor (7, 30).');
+  });
+
+  it('declarar el ataque a una ciudad cuenta el dado, las defensas y la leyenda', () => {
+    const entry = log(run(start, { type: 'attackCity', hex: staberstar, attacker: 'orden' }))[0]!;
+    expect(entry.text).toMatch(/^Orden declara el ataque a Staberstar \(\d+, \d+\): sale un [1-6] y las defensas suman \d+\.$/);
+    expect(entry.details[0]).toMatch(/^Defensas de \d+: \d+ de 4, \d+ de 2 y \d+ de 1/);
+    expect(entry.details[1]).toMatch(/monstruo|objeto mágico|en blanco/);
+    expect(entry.rules).toEqual(expect.arrayContaining(['10', '11']));
+  });
+
+  it('quien llega a un pueblo lo conquista y el registro lo dice', () => {
+    const village = placeById('pueblo-c').hex;
+    const caos = Object.values(start.state.units).find((u) => u.owner === 'caos' && u.kind === 'man-light-infantry')!;
+    const entry = log(run(start, { type: 'moveUnits', unitIds: [caos.id], to: village }))[0]!;
+    expect(entry.details.join(' ')).toMatch(/Pueblo C queda sin leyenda ni enemigos y pasa a ser de Caos/);
+    expect(entry.rules).toEqual(['7', '7a.2', '17']);
+    void delvor;
+  });
+});

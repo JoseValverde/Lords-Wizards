@@ -25,8 +25,9 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     body: [
       'Suma el ataque de las fichas marcadas y la defensa del hex atacado, aplica terreno, ciudad, castillo y río, y da la columna de la tabla de combate con sus seis resultados.',
       'Tira cada ronda, propone las bajas, y lleva la retirada (arrastrando en la zona verde) y el avance de un hex. Cada paso se puede deshacer.',
+      'En una ciudad con leyenda, declara el ataque para ver sus defensas; con fichas dentro y fuera del castillo, elige a quién atacas.',
     ],
-    rules: ['8', 'crt', '8c', 'tec'],
+    rules: ['8', 'crt', '8c', 'tec', '9', '10'],
   },
   economy: {
     title: 'Economía',

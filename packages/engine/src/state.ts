@@ -30,6 +30,8 @@ export interface Unit {
   readonly mpSpent: number;
   /** Turno en que se contrató, si se contrató: ese turno no sufre atrición (regla 14). */
   readonly hiredTurn?: number;
+  /** Dentro del castillo del hex (regla 9): +1 de defensa, y no se retira del combate. */
+  readonly inCastle?: true;
 }
 
 /** La tirada de atrición de un jugador en un turno (regla 14). */
@@ -82,6 +84,8 @@ export interface Legend {
   readonly revealed: boolean;
   /** Objeto concreto de la tabla de objetos mágicos, una vez identificado (clave de MAGIC_ITEMS). */
   readonly item: string | null;
+  /** Si es un líder local, lo que salió con los dados: Lord o Wizard y su nivel (regla 22). */
+  readonly leader?: { readonly kind: 'lord' | 'wizard'; readonly level: number };
 }
 
 export interface DiceRoll {

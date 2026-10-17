@@ -25,6 +25,8 @@ export type GameEvent =
       readonly hex: Hex;
       /** Contratada este turno (regla 13): no sufre la atrición de ese turno. */
       readonly hired?: true;
+      /** Entra directamente en el castillo del hex (regla 13b). */
+      readonly inCastle?: true;
     }
   /**
    * mp: puntos de movimiento que gasta la ficha en este paso (regla 7a); sin él, no gasta.
@@ -60,6 +62,22 @@ export type GameEvent =
   | { readonly type: 'LegendRemoved'; readonly legendId: LegendId }
   | { readonly type: 'ItemIdentified'; readonly legendId: LegendId; readonly rolls: readonly number[]; readonly item: string; readonly rng: RngState }
   | { readonly type: 'ItemTransferred'; readonly legendId: LegendId; readonly from: PlayerId; readonly to: PlayerId }
+  /** Una ficha entra en el castillo de su hex o sale de él (regla 9). */
+  | { readonly type: 'UnitCastled'; readonly unitId: UnitId; readonly inside: boolean }
+  /**
+   * Se declara el ataque a una ciudad con leyenda (regla 10): el dado da la fuerza de las
+   * defensas, que aparecen como fichas en los eventos siguientes, y, si la leyenda es un
+   * líder local, los dos dados de su tipo y su nivel (regla 22).
+   */
+  | {
+      readonly type: 'CityAttacked';
+      readonly hex: Hex;
+      readonly attacker: PlayerId;
+      readonly die: number;
+      readonly strength: number;
+      readonly leader?: { readonly kind: 'lord' | 'wizard'; readonly level: number; readonly rolls: readonly [number, number] };
+      readonly rng: RngState;
+    }
   /** Quién controla una ciudad o un pueblo (regla 17); owner null: de nadie. */
   | { readonly type: 'PlaceControlled'; readonly hex: Hex; readonly owner: PlayerId | null }
   /** Dado de atrición de un jugador y fichas que le toca perder (regla 14). */
@@ -118,6 +136,10 @@ export type Command =
   | { readonly type: 'identifyItem'; readonly legendId: LegendId }
   /** Un objeto mágico pasa de un jugador a otro: venta, regalo, préstamo… */
   | { readonly type: 'transferItem'; readonly legendId: LegendId; readonly to: PlayerId }
+  /** Mete fichas en el castillo de su hex o las saca (regla 9): caben cinco de combate, y los líderes aparte. */
+  | { readonly type: 'setCastle'; readonly unitIds: readonly UnitId[]; readonly inside: boolean }
+  /** Declara el ataque a una ciudad con leyenda: tira las defensas y descubre la leyenda (regla 10). */
+  | { readonly type: 'attackCity'; readonly hex: Hex; readonly attacker: PlayerId }
   /** Apunta quién controla cada ciudad y pueblo: al empezar, o cuando cambia de manos. */
   | { readonly type: 'setControl'; readonly places: readonly { readonly hex: Hex; readonly owner: PlayerId | null }[] }
   /** Tira el dado de atrición del jugador (turnos 6, 12 y 18 de cada año). */
@@ -127,7 +149,7 @@ export type Command =
   /** Cobra los ingresos del mes: lo que suman sus ciudades y pueblos. */
   | { readonly type: 'collectIncome'; readonly playerId: PlayerId }
   /** Contrata tropas corrientes en una ciudad que controla, pagando su coste. */
-  | { readonly type: 'hireUnits'; readonly playerId: PlayerId; readonly kind: string; readonly hex: Hex; readonly count?: number }
+  | { readonly type: 'hireUnits'; readonly playerId: PlayerId; readonly kind: string; readonly hex: Hex; readonly count?: number; readonly inCastle?: boolean }
   /** Un líder busca una unidad especial en el terreno donde está. */
   | { readonly type: 'searchSpecial'; readonly leaderId: UnitId; readonly kind: string; readonly ground: SearchGround }
   /** Tira el precio del dragón encontrado: 10 GT por el dado. */

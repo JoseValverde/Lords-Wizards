@@ -4,13 +4,12 @@ Cómo se juega a *Lords & Wizards* en esta mesa digital. No sustituye al reglame
 
 ## Qué hace la mesa y qué no
 
-La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y los objetos mágicos. Del reglamento, hace cumplir el **movimiento**: cuenta los puntos de movimiento (MP) de cada ficha y no deja ir más allá de donde llega. Te guía en el **combate**: calcula la columna, tira y te dice las bajas, y lleva la retirada y el avance. Y lleva la **economía**: tira la atrición, cobra los ingresos y contrata tropas y unidades especiales, todo desde el panel *Economía*.
+La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y los objetos mágicos. Del reglamento, hace cumplir el **movimiento**: cuenta los puntos de movimiento (MP) de cada ficha y no deja ir más allá de donde llega. Te guía en el **combate**: calcula la columna, tira y te dice las bajas, y lleva la retirada y el avance. Lleva las **ciudades**: las defensas y el monstruo de una ciudad con leyenda, quién está dentro del castillo y quién controla cada ciudad. Y lleva la **economía**: tira la atrición, cobra los ingresos y contrata tropas y unidades especiales, todo desde el panel *Economía*.
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
 - **Duelos de líderes, objetos mágicos en combate y defensas de ciudad:** todavía a mano.
-- **Quién controla cada ciudad:** la mesa lo propone cuando hay fichas encima, pero lo apuntáis vosotros (ver [Economía](#economía)).
-- **Castillos:** todavía no distingue qué fichas están dentro y cuáles fuera; el límite de cinco al contratar lo vigiláis vosotros.
+- **Dos jugadores en una misma ciudad** (uno en el castillo y otro en la ciudad), el ataque «en rosquilla» y retirarse hacia el castillo: todavía no. Mientras haya fichas enemigas en un hex, no se entra.
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
@@ -55,7 +54,7 @@ Juega primero un jugador su turno entero y después el otro. Cuando habéis juga
 El panel **Qué puedes hacer** lista las fases en orden. Toca una para marcar por dónde vas; la marca se borra al pasar el turno.
 
 1. **Movimiento.** Mueve tus pilas (ver abajo).
-2. **Leyendas.** Si tienes fichas junto a una ciudad con leyenda, tócala y, en el inspector, pulsa *Darle la vuelta*.
+2. **Leyendas.** Una ciudad con leyenda se descubre atacándola (ver [Ciudades y castillos](#ciudades-y-castillos)). Si quieres mirar la leyenda sin atacar, por un objeto mágico o por acuerdo entre los jugadores, tócala y, en el inspector, pulsa *Darle la vuelta*.
    - Si es un objeto, elige quién se lo queda y pulsa *Coger*.
    - Si es un monstruo o nada, *Retirar del mapa* cuando corresponda.
 3. **Combate.** Mira cómo se resuelve en [Combate](#combate).
@@ -143,19 +142,19 @@ Se ataca después de mover, a hexes vecinos con fichas de otro jugador.
 3. **Ver la columna.** El panel suma el ataque y la defensa (las cifras de la ficha: ataque, defensa y movimiento, como en 4-3-3) y te dice la columna de la tabla de combate. Te explica qué la ha movido a favor del defensor:
    - El terreno del hex atacado: bosque, montaña o pantano, una columna.
    - Una ciudad: +1 de defensa por ficha y una columna.
-   - Un castillo: +1 por ficha y dos columnas. Si en el hex hay castillo, marca si los defensores están dentro (caben cinco).
+   - Un castillo: +1 por ficha y dos columnas, para las fichas que están dentro (ver [Ciudades y castillos](#ciudades-y-castillos)). Si el defensor tiene fichas dentro y fuera, el panel te deja elegir a quién atacas.
    - Un río entre el defensor y **todos** los atacantes: una columna más, aunque haya puente. Si alguno ataca sin río de por medio, no cuenta.
 
    Debajo verás los seis resultados posibles, uno por cara del dado.
 4. **Tirar.** *Tirar la ronda 1* tira el dado; el resultado queda marcado y en el registro.
 5. **Bajas.** El panel dice cuántas fichas pierde cada bando. Cada uno marca las suyas (el atacante primero) y pulsa *Quitar las bajas*. Si toca perder más de las que hay, caen todas. Tras las bajas, la fuerza se recalcula.
-6. **Seguir o retirarse.** Si quedan los dos bandos, el atacante dice primero si sigue o intenta retirarse (lo consigue con 1 o 2); después, el defensor. Las fichas dentro de un castillo y las defensas de ciudad no pueden retirarse. Si los dos quieren irse, *Los dos se retiran* acaba la batalla sin tirar.
+6. **Seguir o retirarse.** Si quedan los dos bandos, el atacante dice primero si sigue o intenta retirarse (lo consigue con 1 o 2); después, el defensor. Las fichas dentro de un castillo, las defensas de ciudad y su monstruo no pueden retirarse. Si los dos quieren irse, *Los dos se retiran* acaba la batalla sin tirar.
 7. **Retirada.** Quien se retira arrastra sus pilas a un hex de la zona verde, de uno a tres hexes, sin gastar MP. Con los dos, va primero el defensor, y el atacante no puede entrar en el hex que deja. Las fichas que no tienen adónde ir caen. Pulsa *Retirada hecha* al terminar.
 8. **Avance.** Si un bando cae o se retira solo, el otro puede avanzar **un hex** al que ha quedado libre: marca las fichas y pulsa *Avanzar*. El avance no gasta MP.
 
 Cada paso es una acción normal: queda en el registro y se puede deshacer. La ✕ del panel lo cierra cuando queráis.
 
-Lo que el panel aún no hace: los duelos de Lords y Wizards, los objetos mágicos en combate, las defensas y monstruos de una ciudad con leyenda (añádelos desde el inspector con *Añadir ficha aquí*), y el ataque "en rosquilla" desde el castillo y desde fuera a la vez.
+Lo que el panel aún no hace: los duelos de Lords y Wizards, los objetos mágicos en combate, y el ataque "en rosquilla" desde el castillo y desde fuera a la vez.
 
 Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar, sale lo mismo. Así nadie puede repetir una tirada que no le gusta.
 
@@ -212,11 +211,41 @@ Ents, rocs, trolls, skorres, gigantes, narques y dragones no se compran en una c
 - **Un dragón** pide 10 GT por lo que salga en un dado, o cualquier objeto mágico, aunque tú no puedas usarlo (*Dar el objeto*). Pulsa *Tirar el precio* para saberlo; si no puedes pagarlo, se va.
 - La unidad aparece en el hex del líder, y ni sufre la atrición ni cuenta para ella.
 
-## Oro, objetos mágicos y castillos
+## Ciudades y castillos
+
+### Atacar una ciudad con leyenda
+
+Una ciudad que conserva su leyenda no se atraviesa ni se ocupa: solo se ataca. Toca la ciudad con fichas tuyas al lado y pulsa **Atacar esta ciudad**:
+
+1. El panel te recuerda que se ataca con **todas** las fichas disponibles (regla 10): no puedes desmarcar ninguna.
+2. *Declarar el ataque y ver las defensas* tira un dado: el número por el valor de la ciudad es la fuerza de sus defensas. Aparecen como fichas sin dueño de 4, de 2 y de 1, siempre las mayores posibles (con 30, siete de 4 y una de 2). Y se descubre la leyenda.
+3. Si era un **monstruo**, aparece como una ficha más, con su fuerza impresa. Defiende junto a las defensas, pero no recibe el +1 de la ciudad, y su ataque no cuenta en el Básico. Un «dos dragones» o «dos trolls» es una sola ficha.
+4. Si era un **líder local** (monstruos C, D, M, N y H), la mesa tira dos dados: el primero dice si es Lord (1 a 3) o Wizard (4 a 6), y el segundo su nivel. Aparece en el registro y en el inspector; defiende con la fuerza de su ficha y no sale de la ciudad. Los duelos de líderes llegan después.
+5. Desde ahí es un combate normal. Las defensas y el monstruo no se retiran y cada bando elige sus bajas (la regla pide quitar primero las defensas más débiles; ese orden lo ponéis vosotros).
+6. Cuando cae el último defensor, la **leyenda se resuelve sola**: un objeto mágico se lo queda quien atacó, y un monstruo o una leyenda en blanco salen del mapa. La ciudad queda libre.
+7. Al avanzar a ella (o llegar de cualquier otra forma), la ciudad **pasa a ser tuya**: suma a tus ingresos desde el mes siguiente.
+
+Si cierras el panel sin acabar, las defensas se quedan en la ciudad y se puede volver a atacar cuando queráis.
+
+### Dentro y fuera del castillo
+
+Cada ficha de un hex con castillo está dentro o fuera. En el inspector verás *Dentro del castillo: n de 5* y, para las fichas marcadas, *Meter las marcadas* y *Sacar las marcadas*.
+
+- Caben **cinco fichas de combate**. Los líderes entran aparte y no cuentan para las cinco; una flota no entra nunca.
+- Cada ficha de dentro suma 1 a su defensa, quien ataca un castillo desplaza dos columnas, y no se retira.
+- El castillo lo controla quien tiene fichas dentro; otro jugador no puede meter las suyas. Si no hay nadie dentro, sigue siendo de quien lo tenía.
+- Una ficha que se mueve sale del castillo. Las tropas que contratas pueden entrar directamente (casilla *Meterlas en el castillo* del panel Economía) si caben.
+- Al atacar un hex con fichas dentro y fuera, eliges: **todo el hex** (+1 por ficha y dos columnas, y combaten todas) o **solo las de la ciudad** (+1 y una columna, y las del castillo no combaten). Si solo atacas a la ciudad y caen todas, no puedes avanzar mientras queden fichas en el castillo.
+
+### Quién controla una ciudad
+
+Quien llega con fichas a una ciudad o pueblo sin leyenda y sin enemigos lo controla, y la mesa lo apunta sola. Lo mismo vale para un pueblo, que no tiene leyenda: basta con entrar. Si dejas una ciudad vacía, sigue siendo tuya hasta que otro entre. El panel Economía propone el cambio cuando hay fichas sobre una ciudad que figura de otro, por si las pusisteis a mano.
+
+## Oro y objetos mágicos
 
 - **Talentos de Oro:** elige una cantidad y súmala (+) o réstala (−) a cada jugador. *Dar* pasa oro de un jugador a otro: préstamos, pagos, rescates. Los ingresos y las contrataciones no se hacen aquí, sino en el panel *Economía*.
 - **Objetos mágicos:** el panel muestra los de cada jugador. Boca abajo solo se sabe la categoría. *Identificar* tira en la tabla de objetos y dice cuál es, qué hace y si tus líderes pueden usarlo. *Dar* lo pasa a otro jugador.
-- **Castillos:** la insignia en la esquina del hex, con el color del dueño. Todavía no se distingue qué fichas están dentro del castillo y cuáles fuera.
+- **Castillos:** la insignia en la esquina del hex, con el color de quien lo controla. Qué fichas están dentro se ve y se cambia en el inspector (ver [Ciudades y castillos](#ciudades-y-castillos)).
 
 ## Ayuda y reglas
 
@@ -253,6 +282,8 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **En las ruinas con leyenda se puede entrar.** Solo las ciudades con leyenda bloquean el paso (regla 7b.61).
 - **Las tropas se contratan solo en ciudades que controlas,** no en pueblos, y nunca antes de mover salvo el primer turno (regla 18). La mesa no vigila el orden de las fases: lo hacéis vosotros.
 - **Una unidad especial encontrada se contrata en ese turno o se pierde.** El reglamento solo lo dice de los dragones; la mesa lo aplica a todas.
+- **Las defensas de ciudad no se retiran ni sufren la atrición,** y el monstruo defiende con su fuerza impresa sin el +1 de la ciudad (reglas 10e y 22). Las defensas más débiles deberían caer primero (regla 10d); la mesa no lo exige.
+- **Nadie entra en una ciudad mientras haya fichas enemigas en ella,** aunque estén solo en el castillo. El reglamento sí lo permite (reglas 9d y 9e), pero eso llega más adelante.
 - **El río en combate desplaza una columna, y solo si todos los atacantes lo cruzan,** como dice la regla 8e.2. La tabla de terreno dice "+3".
 
 Si en vuestra mesa preferís otra cosa, acordadlo antes de empezar.
