@@ -32,6 +32,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBattle } from './battleFlow.ts';
 import { unitName } from './Counter.tsx';
+import { pendingEconomy } from './economyFlow.ts';
 import { HELP, type HelpContent } from './help.ts';
 import { HelpLayer } from './HelpLayer.tsx';
 import { buildLog, place } from './log.ts';
@@ -39,6 +40,7 @@ import { MapView } from './MapView.tsx';
 import { describeHex, hexFacts, isMapHex, nameOf, placeAt, terrain, terrainName } from './mapData.ts';
 import { CombatPanel } from './panels/CombatPanel.tsx';
 import { DicePanel } from './panels/DicePanel.tsx';
+import { EconomyPanel } from './panels/EconomyPanel.tsx';
 import { GamePanel } from './panels/GamePanel.tsx';
 import { ItemsPanel } from './panels/ItemsPanel.tsx';
 import { GoldTrack } from './panels/GoldTrack.tsx';
@@ -47,7 +49,7 @@ import { StackInspector } from './panels/StackInspector.tsx';
 import { TurnGuide } from './panels/TurnGuide.tsx';
 import { TurnTrack } from './panels/TurnTrack.tsx';
 import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
-import { ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
+import { ESTRENO_CONTROL, ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
 import { browserStore, createSaveStore, downloadGameFile, exportFileName, type SavedGame } from './storage.ts';
 
 /** Órdenes de preparación del estreno: no se deshacen y el registro las resume. */
@@ -183,6 +185,8 @@ export function App() {
     hints.push('Toca una pila para ver hasta dónde llega este turno.');
   }
 
+  hints.unshift(...pendingEconomy(state));
+
   /** Contenido de la ficha de ayuda de cada cosa de la mesa. */
   const resolveHelp = (id: string, arg: string | null): HelpContent | null => {
     if (id === 'hex') {
@@ -282,6 +286,10 @@ export function App() {
     setMessage(success(result.events));
     return result.events;
   };
+
+  /** Partidas guardadas antes de los ingresos no saben quién controla qué: se apunta lo del estreno. */
+  const claimEstreno = () =>
+    run({ type: 'setControl', places: ESTRENO_CONTROL.filter((p) => state.players[p.owner]) }, () => 'Apuntadas las ciudades y pueblos de cada imperio.');
 
   const selectHex = (h: Hex | null) => {
     setSelectedHex(h);
@@ -488,6 +496,7 @@ export function App() {
             hints={hints}
             onOpenRule={openRule}
           />
+          <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
           {selectedHex && (
             <StackInspector
               hex={selectedHex}
@@ -510,6 +519,10 @@ export function App() {
                 run({ type: 'takeLegendItem', legendId: legendHere.id, playerId }, () => `${state.players[playerId]?.name} se queda ${legendName(legendHere.id)}.`)
               }
               onRemoveLegend={() => legendHere && run({ type: 'removeLegend', legendId: legendHere.id }, () => 'Leyenda retirada del mapa.')}
+              controller={state.control[hexKey(selectedHex)] ?? null}
+              onSetControl={(owner) =>
+                run({ type: 'setControl', places: [{ hex: selectedHex, owner }] }, () => `${nameOf(selectedHex) ?? 'El lugar'} ${owner ? `pasa a ${ownerName(owner)}` : 'queda sin dueño'}.`)
+              }
               attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
               onAttack={(attacker) => combat.start(selectedHex, attacker)}
             />

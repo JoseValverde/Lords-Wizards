@@ -1,4 +1,23 @@
-import { applyEvent, counterLabel, magicItem, MONSTERS, movePoints, replay, turnInfo, unitType, type GameEvent, type GameState, type Hex, type MonthName } from '@lw/engine';
+import {
+  applyEvent,
+  attritionPercent,
+  attritionPool,
+  counterLabel,
+  incomeOf,
+  magicItem,
+  MONSTERS,
+  movePoints,
+  PLACES,
+  placeAt,
+  replay,
+  SEARCH_GROUND_NAMES,
+  turnInfo,
+  unitType,
+  type GameEvent,
+  type GameState,
+  type Hex,
+  type MonthName,
+} from '@lw/engine';
 import { describeHex } from './mapData.ts';
 
 export interface LogEntry {
@@ -43,6 +62,8 @@ export function listUnits(kinds: readonly string[]): string {
 /** Pasa a minúscula solo la primera letra: "Monstruo F" → "monstruo F". */
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
+const PLACES_BY_ID = new Map(PLACES.map((p) => [p.id, p]));
+
 const playerName = (state: GameState, id: string | null): string => (id ? (state.players[id]?.name ?? id) : 'Sin dueño');
 
 /** Reglas a las que remite una tirada según para qué se hizo. */
@@ -73,12 +94,24 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         rules: ['5c'],
       };
 
-    case 'UnitPlaced':
+    case 'UnitPlaced': {
+      if (first.hired) {
+        const kinds = events.filter((e) => e.type === 'UnitPlaced').map((e) => e.kind);
+        const paid = events.find((e) => e.type === 'GoldAdjusted');
+        const gold = paid ? -paid.amount : 0;
+        const left = after.players[first.owner ?? '']?.gold;
+        return {
+          text: `${playerName(before, first.owner)} contrata ${listUnits(kinds)} ${place(first.hex, nameOf, 'en')}.`,
+          details: [`${gold === 0 ? 'No cuesta nada' : `Paga ${gold} GT`}${left === undefined ? '' : ` y le quedan ${left}`}. Las tropas contratadas este turno no sufren la atrición de este turno.`],
+          rules: ['13', '18'],
+        };
+      }
       return {
         text: `${playerName(before, first.owner)} pone ${listUnits([first.kind])} ${place(first.hex, nameOf, 'en')}.`,
-        details: ['En la mesa sin reglas no se cobra el coste. En partida, contratar se hace al final del turno, en ciudades propias.'],
+        details: ['Añadir a mano no cobra el coste. En partida, contratar se hace desde el panel Economía, en ciudades propias.'],
         rules: ['13'],
       };
+    }
 
     case 'UnitMoved': {
       const moved = events.filter((e) => e.type === 'UnitMoved');
@@ -132,6 +165,15 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         .filter((e) => e.type === 'UnitRemoved')
         .map((e) => before.units[e.unitId])
         .filter((u) => u !== undefined);
+      if (first.reason === 'attrition') {
+        const owner = removed[0]?.owner ?? null;
+        const record = owner ? after.attrition[owner] : undefined;
+        return {
+          text: `${playerName(before, owner)} pierde por la atrición ${listUnits(removed.map((u) => u.kind))}.`,
+          details: [`Elige él cuáles caen y no recupera su coste.${record ? ` Eran ${record.loss} ${record.loss === 1 ? 'ficha' : 'fichas'}, según el dado.` : ''}`],
+          rules: ['14'],
+        };
+      }
       if (removed.length > 1) {
         const byOwner = new Map<string, string[]>();
         for (const u of removed) {
@@ -185,11 +227,21 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
       const details: string[] = [];
       const rules = ['15'];
       if (ended.endsMonth) {
-        details.push(`Al cerrar el turno ${ended.turnOfYear} terminó ${ended.monthName}: tocaba cobrar los ingresos${ended.attrition ? ', después de la atrición' : ''}. La mesa todavía no los cobra sola.`);
+        const missed = before.playerOrder.filter((id) => before.incomeTurn[id] !== before.turn && incomeOf(before, id).total > 0);
+        details.push(
+          `Al cerrar el turno ${ended.turnOfYear} terminó ${ended.monthName}: tocaba cobrar los ingresos${ended.attrition ? ', después de la atrición' : ''}.${
+            missed.length > 0 ? ` No los cobró ${missed.map((id) => playerName(before, id)).join(' ni ')}: no se acumulan.` : ''
+          }`,
+        );
         rules.push('17');
       }
       if (ended.attrition) {
-        details.push(`El turno ${ended.turnOfYear} es de atrición: después del combate y antes de contratar, cada jugador pierde parte de sus tropas según un dado.`);
+        const missed = before.playerOrder.filter((id) => before.attrition[id]?.turn !== before.turn);
+        details.push(
+          `El turno ${ended.turnOfYear} era de atrición: después del combate y antes de contratar, cada jugador pierde parte de sus tropas según un dado.${
+            missed.length > 0 ? ` No la tiraron ${missed.map((id) => playerName(before, id)).join(' ni ')}.` : ''
+          }`,
+        );
         rules.push('14');
       }
       if (next.year !== ended.year) details.push(`Empieza el año ${next.year}.`);
@@ -257,6 +309,81 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
       const name = legend.item ? magicItem(legend.item)!.name : lowerFirst(counterLabel(legend.counter));
       return { text: `${playerName(before, first.from)} da ${name} a ${playerName(before, first.to)}.`, details: [], rules: ['19', '12'] };
     }
+
+    case 'PlaceControlled': {
+      const changes = events.filter((e) => e.type === 'PlaceControlled');
+      const line = (e: (typeof changes)[number]) => {
+        const name = nameOf(e.hex) ?? describeHex(e.hex);
+        return e.owner ? `${playerName(after, e.owner)} controla ${name}` : `${name} queda sin dueño`;
+      };
+      if (changes.length === 1) {
+        const value = placeAt(first.hex)?.value ?? 0;
+        return {
+          text: `${line(first)}.`,
+          details: [`Vale ${value} GT al mes para quien lo controla. Quien tiene fichas en una ciudad la controla, aunque haya un castillo con otras dentro (regla 17).`],
+          rules: ['17', '9'],
+        };
+      }
+      return { text: `Se apunta quién controla ${changes.length} lugares.`, details: changes.map((e) => `${line(e)}.`), rules: ['17'] };
+    }
+
+    case 'AttritionRolled': {
+      const pool = attritionPool(before, first.playerId).length;
+      return {
+        text: `${playerName(before, first.playerId)} tira la atrición: ${first.die}, el ${attritionPercent(first.die)} %.`,
+        details: [
+          pool === 0
+            ? 'No tiene tropas que cuenten para la atrición.'
+            : `De ${pool} ${pool === 1 ? 'ficha' : 'fichas'} que cuentan, ${first.loss === 0 ? 'no pierde ninguna' : `pierde ${first.loss}`} (redondeando como en el reglamento).`,
+          'No cuentan los líderes, las unidades especiales, las flotas ni las tropas recién contratadas.',
+        ],
+        rules: ['14'],
+      };
+    }
+
+    case 'IncomeCollected': {
+      const names = first.placeIds.map((id) => {
+        const p = PLACES_BY_ID.get(id);
+        return p ? `${p.name} ${p.value}` : id;
+      });
+      return {
+        text: `${playerName(before, first.playerId)} cobra ${first.amount} GT de ingresos y queda con ${after.players[first.playerId]?.gold ?? 0}.`,
+        details: [`Suman: ${names.join(', ')}.`],
+        rules: ['17', '18'],
+      };
+    }
+
+    case 'SpecialSought': {
+      const leader = before.units[first.leaderId];
+      const type = unitType(first.kind);
+      const who = leader ? `${listUnits([leader.kind])} de ${playerName(before, leader.owner)}` : 'Un líder';
+      return {
+        text: `${who} busca ${type ? lowerFirst(type.name) : first.kind} en ${SEARCH_GROUND_NAMES[first.ground].replace(/ \(.*\)/, '')}${leader ? ` (${place(leader.hex, nameOf, 'en')})` : ''}: sale un ${first.die} y ${first.found ? 'lo encuentra' : 'no hay nada'}.`,
+        details: [
+          first.found ? 'Puede contratarlo ahora, pagando su coste, y aparece en el hex del líder.' : 'Este líder no puede buscar otra unidad especial en este turno.',
+          'Un líder intenta un solo tipo por fase de contratación (regla 13a.2).',
+        ],
+        rules: ['13a', '13'],
+      };
+    }
+
+    case 'DragonPriceRolled':
+      return {
+        text: `El dragón pide ${first.die * 10} GT: un ${first.die} por 10.`,
+        details: ['Si no se paga en este turno, el dragón desaparece. También se le puede pagar con cualquier objeto mágico.'],
+        rules: ['13a'],
+      };
+
+    case 'SpecialHired': {
+      const type = unitType(first.kind);
+      const leader = before.units[first.leaderId];
+      const paid = 'item' in first.paid ? `con ${lowerFirst(counterLabel(before.legends[first.paid.item]!.counter))}` : first.paid.gold === 0 ? 'sin pagar nada' : `por ${first.paid.gold} GT`;
+      return {
+        text: `${playerName(before, leader?.owner ?? null)} contrata ${type ? lowerFirst(type.name) : first.kind} ${paid}${leader ? ` ${place(leader.hex, nameOf, 'en')}` : ''}.`,
+        details: ['La unidad especial no sufre atrición ni cuenta para ella (regla 14a.2).'],
+        rules: ['13a', '14'],
+      };
+    }
   }
 }
 
@@ -278,6 +405,11 @@ function describeSetup(state: GameState, nameOf: PlaceNamer): { text: string; de
   const castles = Object.values(state.castles).map((c) => `${playerName(state, c.owner)} tiene castillo ${place(c.hex, nameOf, 'en')}`);
   const legends = Object.values(state.legends);
   if (castles.length > 0) details.push(`${castles.join('; ')}.`);
+  const held = state.playerOrder
+    .map((id) => ({ id, income: incomeOf(state, id) }))
+    .filter(({ income }) => income.places.length > 0)
+    .map(({ id, income }) => `${playerName(state, id)} controla ${income.places.length} ciudades y pueblos (${income.total} GT al mes)`);
+  if (held.length > 0) details.push(`${held.join('; ')}.`);
   if (legends.length > 0) {
     const held = legends.filter((l) => l.place.at === 'player');
     const onMap = legends.filter((l) => l.place.at === 'hex').length;
@@ -287,7 +419,7 @@ function describeSetup(state: GameState, nameOf: PlaceNamer): { text: string; de
       }`,
     );
   }
-  return { text: 'Se prepara la mesa de la partida de estreno.', details, rules: ['23', '5a', '5b', '9', '11'] };
+  return { text: 'Se prepara la mesa de la partida de estreno.', details, rules: ['23', '5a', '5b', '9', '11', '17'] };
 }
 
 /**

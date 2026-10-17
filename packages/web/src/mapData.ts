@@ -4,6 +4,7 @@ import {
   hexKey,
   mapTerrainFromFile,
   neighbors,
+  placeAt,
   TERRAIN,
   toOffset,
   type Hex,
@@ -11,10 +12,10 @@ import {
   type MapTerrain,
   type OffsetCoord,
   type OffsetKind,
+  type PlaceKind,
   type TerrainFile,
 } from '@lw/engine';
 import gridJson from '../../../data/map/grid.json';
-import placesJson from '../../../data/map/places.json';
 import terrainJson from '../../../data/map/terrain.json';
 
 interface GridFile {
@@ -48,47 +49,10 @@ export const toMapCoord = (h: Hex): OffsetCoord => toOffset(h, offsetKind);
 
 export const fromMapCoord = (col: number, row: number): Hex => fromOffset({ col, row }, offsetKind);
 
-export type PlaceKind = 'city' | 'village' | 'ruins';
-
-export interface Place {
-  readonly id: string;
-  readonly name: string;
-  readonly kind: PlaceKind;
-  readonly hex: Hex;
-  /** GT al mes; las ruinas no dan. */
-  readonly value: number;
-  /** Imperio de la regla 23a; null en las ciudades y pueblos libres y en las ruinas. */
-  readonly empire: number | null;
-  readonly capital: boolean;
-}
-
-interface PlacesFile {
-  readonly cities: readonly { id: string; name: string; value: number; empire: number | null; capital: boolean; col: number; row: number }[];
-  readonly villages: readonly { id: string; name: string; value: number; empire: number | null; col: number; row: number }[];
-  readonly ruins: readonly { id: string; name: string; col: number; row: number }[];
-}
-
-const placesFile = placesJson as unknown as PlacesFile;
-
-/** Ciudades, pueblos y ruinas del mapa (data/map/places.json). */
-export const PLACES: readonly Place[] = [
-  ...placesFile.cities.map((c) => ({ ...c, kind: 'city' as const, hex: fromMapCoord(c.col, c.row) })),
-  ...placesFile.villages.map((v) => ({ ...v, kind: 'village' as const, capital: false, hex: fromMapCoord(v.col, v.row) })),
-  ...placesFile.ruins.map((r) => ({ ...r, kind: 'ruins' as const, value: 0, empire: null, capital: false, hex: fromMapCoord(r.col, r.row) })),
-].map(({ id, name, kind, hex, value, empire, capital }) => ({ id, name, kind, hex, value, empire, capital }));
-
-const PLACES_BY_HEX = new Map(PLACES.map((p) => [hexKey(p.hex), p]));
-
-export const placeAt = (h: Hex): Place | undefined => PLACES_BY_HEX.get(hexKey(h));
+export { PLACES, placeAt, placeById, type Place, type PlaceKind } from '@lw/engine';
 
 /** Nombre del lugar de un hex, si lo tiene. */
 export const nameOf = (h: Hex): string | undefined => placeAt(h)?.name;
-
-export const placeById = (id: string): Place => {
-  const found = PLACES.find((p) => p.id === id);
-  if (!found) throw new Error(`Lugar desconocido: ${id}`);
-  return found;
-};
 
 /** "8, 1": columna y fila, como se muestran en la interfaz. */
 export const describeHex = (h: Hex): string => {

@@ -28,6 +28,30 @@ export interface Unit {
   readonly z: number;
   /** MP gastados en el turno en curso; vuelven a 0 al pasar el turno. */
   readonly mpSpent: number;
+  /** Turno en que se contrató, si se contrató: ese turno no sufre atrición (regla 14). */
+  readonly hiredTurn?: number;
+}
+
+/** La tirada de atrición de un jugador en un turno (regla 14). */
+export interface AttritionRecord {
+  readonly turn: number;
+  readonly die: number;
+  /** Fichas que tiene que perder. */
+  readonly loss: number;
+  /** Fichas que ya ha quitado por la atrición; cuando llega a `loss`, está hecha. */
+  readonly removed: number;
+}
+
+/** Búsqueda de una unidad especial por un líder en un turno (reglas 13a.1 y 13a.2). */
+export interface SpecialSearch {
+  readonly turn: number;
+  /** Tipo de unidad buscada (id del catálogo). */
+  readonly kind: string;
+  readonly die: number;
+  readonly found: boolean;
+  /** GT que pide un dragón, una vez tirado el dado (10 por el dado); null si no se ha tirado o no es un dragón. */
+  readonly price: number | null;
+  readonly hired: boolean;
 }
 
 export type CastleId = string;
@@ -84,4 +108,12 @@ export interface GameState {
   readonly nextCastleNumber: number;
   /** Las 51 leyendas de la caja, una vez repartidas. Vacío hasta el reparto. */
   readonly legends: Readonly<Record<LegendId, Legend>>;
+  /** Quién controla cada ciudad y pueblo, por clave de hex (regla 17). Lo que no está aquí no es de nadie. */
+  readonly control: Readonly<Record<string, PlayerId>>;
+  /** Última tirada de atrición de cada jugador. */
+  readonly attrition: Readonly<Record<PlayerId, AttritionRecord>>;
+  /** Último turno en que cada jugador cobró sus ingresos. */
+  readonly incomeTurn: Readonly<Record<PlayerId, number>>;
+  /** Última búsqueda de unidades especiales de cada líder. */
+  readonly searches: Readonly<Record<UnitId, SpecialSearch>>;
 }

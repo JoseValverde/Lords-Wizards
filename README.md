@@ -25,12 +25,14 @@ packages/engine/     motor de reglas: puro, sin interfaz
   src/terrain.ts     tabla de efectos del terreno (TEC): coste de mover y ventaja del defensor
   src/movement.ts    terreno del mapa y alcance de una pila en el turno (regla 7)
   src/battle.ts      batalla: fuerzas, columna, bajas y hexes de retirada (regla 8)
+  src/places.ts      ciudades, pueblos y ruinas con su hex, valor e imperio
+  src/economy.ts     atrición, ingresos, contratación y unidades especiales (reglas 13, 14, 17 y 18)
   test/              pruebas con Vitest
 packages/web/        mesa digital (Vite + React)
   src/viewport.ts    zoom, desplazamiento y teselas visibles (cálculo puro)
   src/MapView.tsx    mapa por teselas, gestos y fichas que encajan en los hexes
   src/Counter.tsx    fichas y pilas en SVG
-  src/panels/        inspector, turnos, dados, Talentos de Oro, objetos mágicos, partida y registro
+  src/panels/        inspector, combate, economía, turnos, dados, Talentos de Oro, objetos mágicos, partida y registro
   src/Markers.tsx    castillos y fichas de leyenda en el mapa
   src/scenario.ts    preparación de la partida de estreno
   src/storage.ts     partidas guardadas en el navegador y descarga del fichero
@@ -41,6 +43,7 @@ packages/web/        mesa digital (Vite + React)
   src/help.ts        textos del modo ayuda
   src/HelpLayer.tsx  ficha de ayuda que sale al dejar el puntero sobre algo
   src/battleFlow.ts  curso de una batalla en la mesa: rondas, bajas, retirada y avance
+  src/economyFlow.ts lo que falta de la economía en el turno, para el panel de fases
   src/App.tsx        barra superior, paneles y mesa inicial
   public/map/        teselas del escaneo (generadas, fuera del control de versiones)
 data/map/grid.json   cuadrícula del mapa girado y recortado (generado)
@@ -58,7 +61,9 @@ Cada orden (`joinPlayer`, `placeUnit`, `rollDice`…) se valida contra el estado
 
 El estado del dado va dentro del estado de partida. Por eso una tirada deshecha sale igual al repetirla, y cada evento `DiceRolled` lleva apuntados los valores que salieron.
 
-Por ahora el motor es una mesa sin reglas: jugadores, oro, fichas, pilas, dados y turnos. Cada ficha que llega a un hex se pone encima de la pila, y `moveUnits` mueve varias fichas de un hex como una sola orden. Las reglas del juego llegan por bloques en la Fase 3.
+El motor es una mesa con las reglas que han ido llegando por bloques en la Fase 3: movimiento, combate y economía. Cada ficha que llega a un hex se pone encima de la pila, y `moveUnits` mueve varias fichas de un hex como una sola orden.
+
+**Economía** (`economy.ts`, órdenes en `game.ts`): quién controla cada ciudad y pueblo vive en el estado (`control`, orden `setControl`). Los ingresos (`collectIncome`) suman el valor de lo que controla un jugador y solo se cobran al acabar el mes, una vez. La atrición (`rollAttrition` y `applyAttrition`) tira el dado dentro del motor y exige quitar exactamente las fichas que dice, solo de tropas que cuentan. Contratar (`hireUnits`) cobra el coste en una ciudad propia; las unidades especiales (`searchSpecial`, `rollDragonPrice` y `hireSpecial`) las busca un líder, una vez por turno. Al importar un fichero se rehacen el dado y los ingresos, así que un fichero con lo uno o lo otro retocado se rechaza.
 
 El catálogo de unidades sale de la tabla de costes del reglamento. Sus pruebas comprueban los ejemplos de coste, mantenimiento y misiles del propio reglamento.
 
@@ -103,9 +108,10 @@ Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
 - **Ayuda:** con la casilla "Ayuda" de la barra, al dejar el puntero quieto sobre un hex, una pila, un castillo, una leyenda o un panel aparece una ficha con qué es y enlaces a sus reglas. Sobre un hex cuenta su terreno, sus lados y si llegan ahí las fichas marcadas.
 - **Inspector:** al tocar un hex se abre su pila, de arriba abajo. Se pueden marcar fichas (al arrastrar ese hex se mueven solo las marcadas), retirar fichas y añadir fichas de cualquier tipo del catálogo.
 - **Combate:** desde el inspector, *Atacar este hex* abre el panel de combate. Calcula ataque, defensa, columna y los seis resultados posibles con terreno, ciudad, castillo y río (`battle.ts`); tira cada ronda, propone las bajas y lleva la retirada (de uno a tres hexes, arrastrando, sin MP) y el avance de un hex. Cada paso es una orden normal (`rollDice`, `removeUnits`, `moveUnits` con `reason`) que queda en el registro y se deshace.
-- **Turnos:** pista de año y turno, con los meses del calendario élfico. Avisa de los turnos que cierran mes (ingresos) y de los de atrición.
+- **Economía:** panel con la atrición (tira el dado y el jugador elige las bajas), los ingresos del mes, la contratación de tropas en ciudades propias y la búsqueda de unidades especiales por un líder. Cada paso es una orden normal. Propone el control de las ciudades donde hay fichas, y el inspector deja cambiar quién controla cada ciudad y pueblo.
+- **Turnos:** pista de año y turno, con los meses del calendario élfico. Avisa de los turnos que cierran mes (ingresos) y de los de atrición, y el panel de fases dice quién tiene pendiente cobrar o tirar la atrición.
 - **Dados:** 1d6 o 2d6, con motivo opcional y las últimas tiradas.
-- **Talentos de Oro:** la pista del tablero, con un marcador por jugador en centenas, decenas y unidades. Sumar, restar y dar oro entre jugadores.
+- **Talentos de Oro:** la pista del tablero, con un marcador por jugador en centenas, decenas y unidades. Sumar, restar y dar oro entre jugadores a mano; los ingresos y las compras van por el panel de economía.
 - **Deshacer:** quita la última acción, sea un movimiento, una tirada, un cambio de oro o un cambio de turno.
 - **Registro:** columna a la izquierda que cuenta cada acción en español, de la más reciente a la más antigua. Explica lo que toca según el reglamento (por ejemplo, que al cerrar un mes se cobran ingresos) y enlaza a las reglas de cada acción. Se oculta con la casilla "Registro".
 - **Ventanas de reglas:** cada enlace abre una ventana flotante que se arrastra por la cabecera. Trae un resumen propio de la regla, una nota cuando el reglamento se contradice y un enlace a la página del reglamento escaneado.
@@ -131,7 +137,7 @@ npm run tiles
 - **Copias automáticas:** antes de cargar otra partida, importar una que no continúa la tuya o empezar una nueva, la que estabas jugando se guarda sola como copia. Se conservan las 5 más recientes; las copias manuales no se borran nunca solas.
 - **Fichero de partida:** "Exportar fichero" descarga un JSON con el historial completo (`file.ts` en el motor). "Importar fichero" lo abre.
 - **Jugar a distancia:** al acabar tu turno exportas el fichero y se lo envías a quien juega después. Lo importa, juega su turno y te lo devuelve. Al importar, la mesa dice cuántas acciones nuevas trae y las marca como "Nuevo" en el registro. Si el fichero no continúa tu partida (es otra, o deshace acciones tuyas), lo avisa y guarda la tuya como copia.
-- **Comprobación al importar:** se valida la forma de cada evento y se rehace la partida entera. Todo lo que depende del azar (tiradas, reparto de leyendas, identificación de objetos) tiene que salir del dado con semilla en el punto en que se hizo, así que un fichero retocado se rechaza. Tampoco se aceptan saltos de turno ni movimientos de fichas que no existen.
+- **Comprobación al importar:** se valida la forma de cada evento y se rehace la partida entera. Todo lo que depende del azar (tiradas, reparto de leyendas, identificación de objetos, atrición, búsqueda de unidades especiales) tiene que salir del dado con semilla en el punto en que se hizo, así que un fichero retocado se rechaza. Los ingresos se recalculan con lo que controla cada jugador en ese punto y la atrición con sus tropas. Tampoco se aceptan saltos de turno ni movimientos de fichas que no existen.
 
 Lo que el fichero no evita: la semilla va dentro, así que alguien con conocimientos podría calcular de antemano qué saldrá en las próximas tiradas, o mirar qué leyenda hay en cada ciudad. Entre amigos no debería importar; si importara, la solución es que un servidor tire los dados (Fase 6).
 

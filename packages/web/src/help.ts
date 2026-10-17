@@ -28,6 +28,14 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     ],
     rules: ['8', 'crt', '8c', 'tec'],
   },
+  economy: {
+    title: 'Economía',
+    body: [
+      'La atrición, los ingresos del mes y la contratación del jugador elegido. La mesa hace las cuentas y tira el dado; el jugador elige qué fichas pierde y qué contrata.',
+      'Los ingresos salen de las ciudades y pueblos que controla. Las tropas se contratan en ciudades propias; las unidades especiales las busca un líder en el terreno adecuado.',
+    ],
+    rules: ['13', '13a', '14', '17', '18'],
+  },
   'turn-track': {
     title: 'Pista de turnos',
     body: [
@@ -47,8 +55,8 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
   gold: {
     title: 'Talentos de Oro (GT)',
     body: [
-      'El tesoro de cada jugador. Se suma con los ingresos de ciudades y pueblos al acabar el mes y se gasta sobre todo en contratar tropas.',
-      'También se puede dar oro a otro jugador.',
+      'El tesoro de cada jugador. Los ingresos y las contrataciones se hacen desde el panel Economía; aquí se ajusta a mano.',
+      'También se puede dar oro a otro jugador: préstamos, pagos, rescates.',
     ],
     rules: ['6', '17', '13'],
   },

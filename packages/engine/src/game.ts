@@ -1,9 +1,26 @@
-import { LAST_TURN } from './calendar.ts';
+import { LAST_TURN, turnInfo } from './calendar.ts';
 import { MOVE_REASON_RANGE, type Command, type GameEvent } from './events.ts';
 import { dealLegends, identifyItem, maxSpots } from './deal.ts';
+import {
+  attritionLoss,
+  attritionPool,
+  dragonPrice,
+  hiringPlaceProblem,
+  incomeOf,
+  isDragon,
+  isLeader,
+  isRegularUnit,
+  MAX_HIRE_COUNT,
+  searchIsLive,
+  searchSucceeds,
+  SEARCH_GROUND_NAMES,
+  SPECIAL_FINDS,
+  specialCost,
+} from './economy.ts';
 import { hexDistance, hexEquals, hexKey, isHex } from './hex.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
-import { rollDice, seedRng } from './rng.ts';
+import { isIncomePlace, placeAt } from './places.ts';
+import { rollDice, rollDie, seedRng } from './rng.ts';
 import { ALIGNMENTS, type GameState, type Legend, type Player, type Unit } from './state.ts';
 import { isUnitKind, unitType } from './units.ts';
 
@@ -232,6 +249,131 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (legend.place.playerId === command.to) return fail('Ese jugador ya tiene el objeto.');
       return ok({ type: 'ItemTransferred', legendId: legend.id, from: legend.place.playerId, to: command.to });
     }
+
+    case 'setControl': {
+      if (command.places.length === 0) return fail('No hay lugares que apuntar.');
+      const seen = new Set<string>();
+      const changes: GameEvent[] = [];
+      for (const entry of command.places) {
+        if (!isHex(entry.hex)) return fail('Hex no válido.');
+        const place = placeAt(entry.hex);
+        if (!place || !isIncomePlace(place)) return fail('Solo se apunta el control de ciudades y pueblos.');
+        const key = hexKey(entry.hex);
+        if (seen.has(key)) return fail(`${place.name} aparece dos veces.`);
+        seen.add(key);
+        if (entry.owner !== null && !state.players[entry.owner]) return fail(`No hay ningún jugador "${entry.owner}".`);
+        if ((state.control[key] ?? null) !== entry.owner) changes.push({ type: 'PlaceControlled', hex: { q: entry.hex.q, r: entry.hex.r }, owner: entry.owner });
+      }
+      if (changes.length === 0) return fail('Ya estaba apuntado así.');
+      return ok(...changes);
+    }
+
+    case 'rollAttrition': {
+      const player = state.players[command.playerId];
+      if (!player) return fail(`No hay ningún jugador "${command.playerId}".`);
+      const info = turnInfo(state.turn);
+      if (!info.attrition) return fail(`El turno ${info.turnOfYear} no es de atrición: toca en los turnos 6, 12 y 18 de cada año.`);
+      if (state.attrition[player.id]?.turn === state.turn) return fail(`${player.name} ya ha tirado la atrición en este turno.`);
+      const [die, rng] = rollDie(state.rng);
+      return ok({ type: 'AttritionRolled', playerId: player.id, die, loss: attritionLoss(attritionPool(state, player.id).length, die), rng });
+    }
+
+    case 'applyAttrition': {
+      const player = state.players[command.playerId];
+      if (!player) return fail(`No hay ningún jugador "${command.playerId}".`);
+      const record = state.attrition[player.id];
+      if (!record || record.turn !== state.turn) return fail(`${player.name} aún no ha tirado la atrición en este turno.`);
+      if (record.removed >= record.loss) return fail(`${player.name} ya ha perdido sus fichas por la atrición.`);
+      if (new Set(command.unitIds).size !== command.unitIds.length) return fail('Una ficha aparece dos veces.');
+      if (command.unitIds.length !== record.loss) return fail(`${player.name} tiene que perder ${record.loss} ${record.loss === 1 ? 'ficha' : 'fichas'} y se han marcado ${command.unitIds.length}.`);
+      const pool = new Set(attritionPool(state, player.id).map((u) => u.id));
+      const wrong = command.unitIds.find((id) => !pool.has(id));
+      if (wrong) return fail('La atrición solo quita tropas de ese jugador: ni líderes, ni unidades especiales, ni flotas, ni lo recién contratado (regla 14a.2).');
+      return ok(...command.unitIds.map((unitId): GameEvent => ({ type: 'UnitRemoved', unitId, reason: 'attrition' })));
+    }
+
+    case 'collectIncome': {
+      const player = state.players[command.playerId];
+      if (!player) return fail(`No hay ningún jugador "${command.playerId}".`);
+      if (!turnInfo(state.turn).endsMonth) return fail('Los ingresos se cobran al acabar el mes, cada dos turnos (regla 17b).');
+      if (state.incomeTurn[player.id] === state.turn) return fail(`${player.name} ya ha cobrado los ingresos de este turno.`);
+      const income = incomeOf(state, player.id);
+      if (income.total === 0) return fail(`${player.name} no controla ninguna ciudad ni pueblo: no hay ingresos.`);
+      return ok({ type: 'IncomeCollected', playerId: player.id, amount: income.total, placeIds: income.places.map((p) => p.id) });
+    }
+
+    case 'hireUnits': {
+      const player = state.players[command.playerId];
+      if (!player) return fail(`No hay ningún jugador "${command.playerId}".`);
+      const type = unitType(command.kind);
+      if (!type) return fail(`Tipo de ficha desconocido: "${command.kind}".`);
+      if (!isRegularUnit(type)) return fail(`${type.name} no se contrata así: ${type.special ? 'es una unidad especial, hay que buscarla con un líder (regla 13a.1)' : 'no se puede contratar'}.`);
+      if (!type.alignments.includes(player.alignment)) return fail(`${player.name} no puede contratar ${type.name.toLowerCase()}: no es de su alineamiento (regla 13c).`);
+      const count = command.count ?? 1;
+      if (!Number.isInteger(count) || count < 1 || count > MAX_HIRE_COUNT) return fail(`Se contratan de 1 a ${MAX_HIRE_COUNT} fichas cada vez.`);
+      if (!isHex(command.hex)) return fail('Hex no válido.');
+      const problem = hiringPlaceProblem(state, player.id, command.hex);
+      if (problem) return fail(problem);
+      const total = (type.cost ?? 0) * count;
+      if (total > player.gold) return fail(`${player.name} tiene ${player.gold} GT y harían falta ${total}.`);
+      const hex = { q: command.hex.q, r: command.hex.r };
+      const placed = Array.from({ length: count }, (_, i): GameEvent => ({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber + i}`, owner: player.id, kind: type.id, hex, hired: true }));
+      const reason = `Contrata ${count === 1 ? '1' : `${count} ×`} ${type.name.toLowerCase()}`;
+      return ok(...placed, ...(total > 0 ? [{ type: 'GoldAdjusted', playerId: player.id, amount: -total, reason } satisfies GameEvent] : []));
+    }
+
+    case 'searchSpecial': {
+      const leader = state.units[command.leaderId];
+      if (!leader || !isLeader(leader)) return fail('Solo un Lord o un Wizard puede buscar unidades especiales (regla 13a.1).');
+      const player = state.players[leader.owner!];
+      if (!player) return fail('El líder no es de ningún jugador.');
+      const type = unitType(command.kind);
+      const find = SPECIAL_FINDS[command.kind];
+      if (!type || !type.special || !find) return fail(`No es una unidad especial: "${command.kind}".`);
+      if (!type.alignments.includes(player.alignment)) return fail(`${player.name} no puede contratar ${type.name.toLowerCase()}: no es de su alineamiento (regla 13c).`);
+      if (command.ground !== find.ground) return fail(`${type.name} se busca en ${SEARCH_GROUND_NAMES[find.ground]}.`);
+      if (state.searches[leader.id]?.turn === state.turn) return fail('Este líder ya ha buscado en este turno: solo se intenta un tipo por fase de contratación (regla 13a.2).');
+      const [die, rng] = rollDie(state.rng);
+      return ok({ type: 'SpecialSought', leaderId: leader.id, kind: type.id, ground: find.ground, die, found: searchSucceeds(type.id, die), rng });
+    }
+
+    case 'rollDragonPrice': {
+      const search = state.searches[command.leaderId];
+      if (!searchIsLive(search, state.turn)) return fail('Este líder no tiene ningún dragón encontrado en este turno.');
+      if (!isDragon(unitType(search!.kind)!)) return fail('Solo los dragones piden un precio aparte.');
+      if (search!.price !== null) return fail('El dragón ya ha dicho su precio.');
+      const [die, rng] = rollDie(state.rng);
+      return ok({ type: 'DragonPriceRolled', leaderId: command.leaderId, die, rng });
+    }
+
+    case 'hireSpecial': {
+      const search = state.searches[command.leaderId];
+      const leader = state.units[command.leaderId];
+      if (!leader || !isLeader(leader)) return fail('No hay ningún líder con ese identificador.');
+      if (!searchIsLive(search, state.turn)) return fail('Este líder no ha encontrado ninguna unidad especial en este turno.');
+      const type = unitType(search!.kind)!;
+      const player = state.players[leader.owner!]!;
+      const unitId = `u${state.nextUnitNumber}`;
+      const placed: GameEvent = { type: 'UnitPlaced', unitId, owner: player.id, kind: type.id, hex: { q: leader.hex.q, r: leader.hex.r }, hired: true };
+      if (isDragon(type) && command.item !== undefined) {
+        const legend = state.legends[command.item];
+        if (!legend || legend.counter.kind !== 'item' || legend.place.at !== 'player' || legend.place.playerId !== player.id) {
+          return fail(`${player.name} no tiene ese objeto mágico.`);
+        }
+        return ok({ type: 'SpecialHired', leaderId: leader.id, kind: type.id, unitId, paid: { item: legend.id } }, placed, { type: 'LegendRemoved', legendId: legend.id });
+      }
+      if (command.item !== undefined) return fail('Solo los dragones se pagan con un objeto mágico.');
+      let cost: number;
+      if (isDragon(type)) {
+        if (search!.price === null) return fail('Tira primero el precio del dragón, o págale con un objeto mágico.');
+        cost = search!.price;
+      } else {
+        cost = specialCost(type);
+      }
+      if (cost > player.gold) return fail(`${player.name} tiene ${player.gold} GT y ${type.name.toLowerCase()} piden ${cost}.`);
+      const pay: GameEvent[] = cost > 0 ? [{ type: 'GoldAdjusted', playerId: player.id, amount: -cost, reason: `Contrata ${type.name.toLowerCase()}` }] : [];
+      return ok({ type: 'SpecialHired', leaderId: leader.id, kind: type.id, unitId, paid: { gold: cost } }, placed, ...pay);
+    }
   }
 }
 
@@ -253,7 +395,15 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
 
     case 'UnitPlaced': {
       if (state.units[event.unitId]) throw new Error(`Ficha repetida: ${event.unitId}`);
-      const unit: Unit = { id: event.unitId, owner: event.owner, kind: event.kind, hex: event.hex, z: state.nextZ, mpSpent: 0 };
+      const unit: Unit = {
+        id: event.unitId,
+        owner: event.owner,
+        kind: event.kind,
+        hex: event.hex,
+        z: state.nextZ,
+        mpSpent: 0,
+        ...(event.hired ? { hiredTurn: state.turn } : {}),
+      };
       return {
         ...state,
         units: { ...state.units, [unit.id]: unit },
@@ -275,9 +425,13 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
     }
 
     case 'UnitRemoved': {
-      requireUnit(state, event.unitId);
+      const unit = requireUnit(state, event.unitId);
       const { [event.unitId]: _removed, ...units } = state.units;
-      return { ...state, units };
+      if (event.reason !== 'attrition') return { ...state, units };
+      // Una baja por atrición cuenta contra lo que dijo el dado: un fichero retocado no puede quitar más.
+      const record = unit.owner === null ? undefined : state.attrition[unit.owner];
+      if (!record || record.turn !== state.turn || record.removed >= record.loss) throw new Error(`Atrición que no toca: ${unit.id}`);
+      return { ...state, units, attrition: { ...state.attrition, [unit.owner!]: { ...record, removed: record.removed + 1 } } };
     }
 
     case 'GoldAdjusted':
@@ -340,6 +494,57 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         return { ...l, place: { at: 'player', playerId: event.to } };
       });
     }
+
+    case 'PlaceControlled': {
+      const key = hexKey(event.hex);
+      const place = placeAt(event.hex);
+      if (!place || !isIncomePlace(place)) throw new Error(`Eso no es una ciudad ni un pueblo: ${key}`);
+      if (event.owner === null) {
+        const { [key]: _lost, ...control } = state.control;
+        return { ...state, control };
+      }
+      if (!state.players[event.owner]) throw new Error(`Jugador desconocido: ${event.owner}`);
+      return { ...state, control: { ...state.control, [key]: event.owner } };
+    }
+
+    case 'AttritionRolled': {
+      if (!state.players[event.playerId]) throw new Error(`Jugador desconocido: ${event.playerId}`);
+      if (!turnInfo(state.turn).attrition) throw new Error(`El turno ${state.turn} no es de atrición.`);
+      if (state.attrition[event.playerId]?.turn === state.turn) throw new Error(`Atrición repetida: ${event.playerId}`);
+      return {
+        ...state,
+        rng: event.rng,
+        attrition: { ...state.attrition, [event.playerId]: { turn: state.turn, die: event.die, loss: event.loss, removed: 0 } },
+      };
+    }
+
+    case 'IncomeCollected': {
+      if (!turnInfo(state.turn).endsMonth) throw new Error(`El turno ${state.turn} no cierra el mes.`);
+      if (state.incomeTurn[event.playerId] === state.turn) throw new Error(`Ingresos cobrados dos veces: ${event.playerId}`);
+      return { ...withGold(state, event.playerId, event.amount), incomeTurn: { ...state.incomeTurn, [event.playerId]: state.turn } };
+    }
+
+    case 'SpecialSought': {
+      requireUnit(state, event.leaderId);
+      if (state.searches[event.leaderId]?.turn === state.turn) throw new Error(`Búsqueda repetida: ${event.leaderId}`);
+      return {
+        ...state,
+        rng: event.rng,
+        searches: { ...state.searches, [event.leaderId]: { turn: state.turn, kind: event.kind, die: event.die, found: event.found, price: null, hired: false } },
+      };
+    }
+
+    case 'DragonPriceRolled': {
+      const search = state.searches[event.leaderId];
+      if (!searchIsLive(search, state.turn) || search!.price !== null) throw new Error(`Precio de dragón que no toca: ${event.leaderId}`);
+      return { ...state, rng: event.rng, searches: { ...state.searches, [event.leaderId]: { ...search!, price: dragonPrice(event.die) } } };
+    }
+
+    case 'SpecialHired': {
+      const search = state.searches[event.leaderId];
+      if (!searchIsLive(search, state.turn) || search!.kind !== event.kind) throw new Error(`Contratación que no toca: ${event.leaderId}`);
+      return { ...state, searches: { ...state.searches, [event.leaderId]: { ...search!, hired: true } } };
+    }
   }
 }
 
@@ -401,6 +606,10 @@ function initialState(seed: string): GameState {
     castles: {},
     nextCastleNumber: 1,
     legends: {},
+    control: {},
+    attrition: {},
+    incomeTurn: {},
+    searches: {},
   };
 }
 

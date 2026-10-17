@@ -203,6 +203,19 @@ const RULES: readonly RuleRef[] = [
     ],
   },
   {
+    id: '13a',
+    label: 'Regla 13a',
+    title: 'Unidades especiales',
+    page: 22,
+    pdfPage: 40,
+    summary: [
+      'Ents, rocs, trolls, skorres, narques, gigantes y dragones no se compran en una ciudad: un líder los busca en el terreno adecuado con un dado y, si salen, los contrata allí mismo; aparecen en su hex.',
+      'Ents: bosque, con un 1, y no cuestan nada. Rocs, skorres, narques y gigantes: montaña, con 1 o 2. Trolls: un hex con puente fuera de ciudades y pueblos, con 1 o 2. Dragones: de oro y rojos en montaña, de plata y verdes en bosque, negros en pantano y púrpura en desierto, con 1 o 2.',
+      'Un líder intenta un solo tipo por fase de contratación. Un dragón pide 10 GT por lo que salga en un dado, o cualquier objeto mágico, aunque su dueño no pueda usarlo.',
+    ],
+    note: 'El reglamento solo dice que el dragón desaparece si no se le paga en esa fase. La mesa hace lo mismo con cualquier unidad especial encontrada: o se contrata en ese turno, o se pierde. Aparece en el hex donde esté el líder al contratar.',
+  },
+  {
     id: '14',
     label: 'Regla 14',
     title: 'Atrición',
@@ -247,6 +260,18 @@ const RULES: readonly RuleRef[] = [
       'Se cobra al acabar el mes, es decir, cada dos turnos.',
     ],
     note: 'Se cobra después de la atrición y antes de contratar, como dicen las reglas 14 y 18. La hoja de fases cobra y contrata antes de la atrición: la mesa sigue el texto.',
+  },
+  {
+    id: '18',
+    label: 'Regla 18',
+    title: 'Cuándo se cobra',
+    page: 27,
+    pdfPage: 45,
+    summary: [
+      'Después de la atrición, cada jugador cobra los GT de las ciudades y pueblos que controla, y los usa para pagar tropas o los guarda.',
+      'En el primer turno se puede contratar antes de mover, con el tesoro inicial de 120 GT del Lord y 75 del Wizard; es la única vez que se contrata antes del movimiento.',
+    ],
+    note: 'Los ingresos de un mes que no se cobra no se acumulan: la mesa los cobra una vez, al acabar el mes.',
   },
   {
     id: '19',

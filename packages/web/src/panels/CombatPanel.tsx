@@ -1,7 +1,8 @@
-import { CRT_COLUMNS, crtColumnIndex, hexEquals, possibleAttackers, strengthLabel, unitType, type GameState, type Hex, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
+import { CRT_COLUMNS, crtColumnIndex, hexEquals, possibleAttackers, type GameState, type Hex, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
 import type { BattleControls, Side } from '../battleFlow.ts';
-import { ALIGNMENT_COLORS, CounterFace, UNOWNED_COLOR, unitName } from '../Counter.tsx';
+import { ALIGNMENT_COLORS, UNOWNED_COLOR } from '../Counter.tsx';
+import { UnitChecklist } from './UnitChecklist.tsx';
 
 interface CombatPanelProps {
   readonly controls: BattleControls;
@@ -143,41 +144,6 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
         ))}
       </div>
     </section>
-  );
-}
-
-interface ChecklistProps {
-  readonly units: readonly Unit[];
-  readonly checked: readonly UnitId[];
-  readonly onToggle: (id: UnitId) => void;
-  readonly colorOf: (u: Unit) => string;
-  readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
-  readonly showPlace?: boolean;
-}
-
-function UnitChecklist({ units, checked, onToggle, colorOf, placeName, showPlace = true }: ChecklistProps) {
-  if (units.length === 0) return <p className="panel__hint">Ninguna.</p>;
-  return (
-    <ul className="stack-list combat__list">
-      {units.map((u) => {
-        const t = unitType(u.kind);
-        return (
-          <li key={u.id} className="stack-list__row">
-            <input type="checkbox" checked={checked.includes(u.id)} onChange={() => onToggle(u.id)} aria-label={`Marcar ${unitName(u.kind)}`} />
-            <svg width={32} height={32} viewBox="-22 -22 44 44" aria-hidden="true">
-              <CounterFace kind={u.kind} color={colorOf(u)} size={40} />
-            </svg>
-            <span className="stack-list__text">
-              <span className="stack-list__name">{unitName(u.kind)}</span>
-              <span className="stack-list__meta">
-                {t ? strengthLabel(t) : ''}
-                {showPlace ? ` · ${placeName(u.hex)}` : ''}
-              </span>
-            </span>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

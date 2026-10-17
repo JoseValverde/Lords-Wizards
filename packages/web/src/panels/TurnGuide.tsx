@@ -41,7 +41,7 @@ export function phasesOf(turn: number): Phase[] {
     phases.push({
       id: 'attrition',
       name: 'Atrición',
-      how: 'Antes de cobrar y contratar: cada jugador tira un dado y pierde esa parte de sus tropas, sin contar líderes ni unidades especiales.',
+      how: 'Antes de cobrar y contratar: en el panel Economía, cada jugador tira el dado y elige qué tropas pierde. No cuentan líderes, unidades especiales ni lo recién contratado.',
       rules: ['14'],
     });
   }
@@ -49,9 +49,9 @@ export function phasesOf(turn: number): Phase[] {
     id: 'hire',
     name: 'Contratación',
     how: info.endsMonth
-      ? 'Acaba el mes: suma los ingresos de tus ciudades en la pista de GT. Después paga las tropas y colócalas en tus ciudades desde el inspector.'
-      : 'Paga las tropas en la pista de GT y colócalas en tus ciudades desde el inspector.',
-    rules: info.endsMonth ? ['17', '13'] : ['13'],
+      ? 'Acaba el mes: cobra los ingresos de tus ciudades y pueblos en el panel Economía. Después contrata tropas en tus ciudades y busca unidades especiales con un líder.'
+      : 'En el panel Economía, contrata tropas en tus ciudades y busca unidades especiales con un líder. Los ingresos se cobran al acabar el mes.',
+    rules: info.endsMonth ? ['17', '13', '13a'] : ['13', '13a'],
   });
   return phases;
 }

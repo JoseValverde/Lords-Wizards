@@ -31,6 +31,9 @@ interface StackInspectorProps {
   readonly onRevealLegend: () => void;
   readonly onTakeItem: (playerId: PlayerId) => void;
   readonly onRemoveLegend: () => void;
+  /** Quién controla la ciudad o el pueblo de este hex, si lo es (regla 17). */
+  readonly controller: PlayerId | null;
+  readonly onSetControl: (owner: PlayerId | null) => void;
   /** Jugadores que pueden atacar este hex; vacío si nadie puede. */
   readonly attackers: readonly Player[];
   readonly onAttack: (attacker: PlayerId) => void;
@@ -51,6 +54,8 @@ export function StackInspector({
   onRevealLegend,
   onTakeItem,
   onRemoveLegend,
+  controller,
+  onSetControl,
   attackers,
   onAttack,
 }: StackInspectorProps) {
@@ -93,6 +98,20 @@ export function StackInspector({
         </p>
       )}
       {!placeHere && castleOwner && <p className="panel__lead place-line">Castillo de {castleOwner}</p>}
+
+      {placeHere && placeHere.kind !== 'ruins' && (
+        <label className="field field--inline control-line">
+          Lo controla
+          <select value={controller ?? ''} onChange={(e) => onSetControl(e.target.value === '' ? null : e.target.value)} aria-label="Quién controla este lugar">
+            <option value="">Nadie</option>
+            {players.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {attackers.length > 0 && (
         <div className="attack-box">
@@ -226,7 +245,7 @@ export function StackInspector({
         <button type="button" className="button" disabled={!kindValid} onClick={() => onAdd(owner === '' ? null : owner, kind)}>
           Añadir
         </button>
-        <p className="panel__hint">Es una mesa sin reglas: añadir no cobra el coste.</p>
+        <p className="panel__hint">Añadir a mano no cobra el coste. Para contratar con sus reglas, usa el panel Economía.</p>
       </div>
     </section>
   );

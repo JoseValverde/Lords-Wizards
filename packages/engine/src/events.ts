@@ -1,4 +1,5 @@
 import type { LegendDeal } from './deal.ts';
+import type { SearchGround } from './economy.ts';
 import type { Hex } from './hex.ts';
 import type { RngState } from './rng.ts';
 import type { Alignment, CastleId, LegendId, PlayerId, UnitId } from './state.ts';
@@ -22,13 +23,16 @@ export type GameEvent =
       readonly owner: PlayerId | null;
       readonly kind: string;
       readonly hex: Hex;
+      /** Contratada este turno (regla 13): no sufre la atrición de ese turno. */
+      readonly hired?: true;
     }
   /**
    * mp: puntos de movimiento que gasta la ficha en este paso (regla 7a); sin él, no gasta.
    * reason: si es una retirada o un avance tras el combate (regla 8c), que no gastan MP.
    */
   | { readonly type: 'UnitMoved'; readonly unitId: UnitId; readonly to: Hex; readonly mp?: number; readonly reason?: MoveReason }
-  | { readonly type: 'UnitRemoved'; readonly unitId: UnitId }
+  /** reason: se quita por la atrición (regla 14); sin él, por bajas en combate o a mano. */
+  | { readonly type: 'UnitRemoved'; readonly unitId: UnitId; readonly reason?: 'attrition' }
   | { readonly type: 'GoldAdjusted'; readonly playerId: PlayerId; readonly amount: number; readonly reason: string }
   | { readonly type: 'GoldTransferred'; readonly from: PlayerId; readonly to: PlayerId; readonly amount: number }
   | {
@@ -55,7 +59,33 @@ export type GameEvent =
   | { readonly type: 'LegendItemTaken'; readonly legendId: LegendId; readonly playerId: PlayerId }
   | { readonly type: 'LegendRemoved'; readonly legendId: LegendId }
   | { readonly type: 'ItemIdentified'; readonly legendId: LegendId; readonly rolls: readonly number[]; readonly item: string; readonly rng: RngState }
-  | { readonly type: 'ItemTransferred'; readonly legendId: LegendId; readonly from: PlayerId; readonly to: PlayerId };
+  | { readonly type: 'ItemTransferred'; readonly legendId: LegendId; readonly from: PlayerId; readonly to: PlayerId }
+  /** Quién controla una ciudad o un pueblo (regla 17); owner null: de nadie. */
+  | { readonly type: 'PlaceControlled'; readonly hex: Hex; readonly owner: PlayerId | null }
+  /** Dado de atrición de un jugador y fichas que le toca perder (regla 14). */
+  | { readonly type: 'AttritionRolled'; readonly playerId: PlayerId; readonly die: number; readonly loss: number; readonly rng: RngState }
+  /** Ingresos del mes: lo que suman las ciudades y pueblos que controla (reglas 17 y 18). */
+  | { readonly type: 'IncomeCollected'; readonly playerId: PlayerId; readonly amount: number; readonly placeIds: readonly string[] }
+  /** Un líder busca una unidad especial en un terreno con un dado (regla 13a.2). */
+  | {
+      readonly type: 'SpecialSought';
+      readonly leaderId: UnitId;
+      readonly kind: string;
+      readonly ground: SearchGround;
+      readonly die: number;
+      readonly found: boolean;
+      readonly rng: RngState;
+    }
+  /** El dragón encontrado pide 10 GT por lo que salga en el dado (regla 13a.2.1). */
+  | { readonly type: 'DragonPriceRolled'; readonly leaderId: UnitId; readonly die: number; readonly rng: RngState }
+  /** Se contrata la unidad especial encontrada; aparece en el hex del líder. */
+  | {
+      readonly type: 'SpecialHired';
+      readonly leaderId: UnitId;
+      readonly kind: string;
+      readonly unitId: UnitId;
+      readonly paid: { readonly gold: number } | { readonly item: LegendId };
+    };
 
 /** Lo que un jugador pide hacer. El motor lo valida y lo convierte en eventos. */
 export type Command =
@@ -87,4 +117,20 @@ export type Command =
   /** Tira en la tabla de objetos mágicos para saber qué objeto es. */
   | { readonly type: 'identifyItem'; readonly legendId: LegendId }
   /** Un objeto mágico pasa de un jugador a otro: venta, regalo, préstamo… */
-  | { readonly type: 'transferItem'; readonly legendId: LegendId; readonly to: PlayerId };
+  | { readonly type: 'transferItem'; readonly legendId: LegendId; readonly to: PlayerId }
+  /** Apunta quién controla cada ciudad y pueblo: al empezar, o cuando cambia de manos. */
+  | { readonly type: 'setControl'; readonly places: readonly { readonly hex: Hex; readonly owner: PlayerId | null }[] }
+  /** Tira el dado de atrición del jugador (turnos 6, 12 y 18 de cada año). */
+  | { readonly type: 'rollAttrition'; readonly playerId: PlayerId }
+  /** Quita las fichas que el jugador elige perder por la atrición, tantas como dijo el dado. */
+  | { readonly type: 'applyAttrition'; readonly playerId: PlayerId; readonly unitIds: readonly UnitId[] }
+  /** Cobra los ingresos del mes: lo que suman sus ciudades y pueblos. */
+  | { readonly type: 'collectIncome'; readonly playerId: PlayerId }
+  /** Contrata tropas corrientes en una ciudad que controla, pagando su coste. */
+  | { readonly type: 'hireUnits'; readonly playerId: PlayerId; readonly kind: string; readonly hex: Hex; readonly count?: number }
+  /** Un líder busca una unidad especial en el terreno donde está. */
+  | { readonly type: 'searchSpecial'; readonly leaderId: UnitId; readonly kind: string; readonly ground: SearchGround }
+  /** Tira el precio del dragón encontrado: 10 GT por el dado. */
+  | { readonly type: 'rollDragonPrice'; readonly leaderId: UnitId }
+  /** Contrata la unidad especial encontrada. Un dragón se paga con un objeto mágico (item) o con su precio en GT. */
+  | { readonly type: 'hireSpecial'; readonly leaderId: UnitId; readonly item?: LegendId };

@@ -1,9 +1,10 @@
-import { createGame, dispatch, undoableSteps, type Command, type Game } from '@lw/engine';
+import { attritionPool, createGame, dispatch, undoableSteps, type Command, type Game } from '@lw/engine';
 import { describe, expect, it } from 'vitest';
 import { buildLog, listUnits, rulesForRoll } from '../src/log.ts';
-import { fromMapCoord } from '../src/mapData.ts';
+import { fromMapCoord, nameOf as realNameOf, placeById } from '../src/mapData.ts';
 import { openWindow, raiseWindow } from '../src/RuleWindows.tsx';
 import { ALL_RULES, rule } from '../src/rules.ts';
+import { setupEstreno } from '../src/scenario.ts';
 
 function run(game: Game, ...commands: Command[]): Game {
   return commands.reduce((g, c) => {
@@ -131,5 +132,80 @@ describe('ventanas de reglas', () => {
     const raised = raiseWindow(open, '7');
     expect(raised.map((w) => w.id)).toEqual(['7', '8']);
     expect(raised[0]!.z).toBeGreaterThan(raised[1]!.z);
+  });
+});
+
+describe('registro de la economía', () => {
+  const start = setupEstreno('registro-economia');
+  const steps = undoableSteps(start);
+  const log = (game: Game) => buildLog(game.history, steps, realNameOf);
+  const advance = (game: Game, turns: number) => run(game, ...Array.from({ length: turns }, (): Command => ({ type: 'advanceTurn' })));
+  const delvor = placeById('delvor').hex;
+
+  it('la preparación cuenta quién controla qué y cuánto ingresa', () => {
+    const setupEntry = log(start).at(-1)!;
+    expect(setupEntry.details.join(' ')).toMatch(/Orden controla 7 ciudades y pueblos \(20 GT al mes\); Caos controla 6 ciudades y pueblos \(20 GT al mes\)/);
+    expect(setupEntry.rules).toContain('17');
+  });
+
+  it('los ingresos dicen cuánto y de qué ciudades', () => {
+    const entry = log(run(advance(start, 1), { type: 'collectIncome', playerId: 'orden' }))[0]!;
+    expect(entry.text).toBe('Orden cobra 20 GT de ingresos y queda con 215.');
+    expect(entry.details[0]).toMatch(/Delvor 6, Westend 5/);
+    expect(entry.rules).toEqual(['17', '18']);
+  });
+
+  it('contratar es una sola entrada con lo que se paga', () => {
+    const entry = log(run(start, { type: 'hireUnits', playerId: 'orden', kind: 'man-light-infantry', hex: delvor, count: 2 }))[0]!;
+    expect(entry.text).toBe('Orden contrata infantería ligera ×2 en Delvor (7, 30).');
+    expect(entry.details[0]).toMatch(/Paga 8 GT y le quedan 187/);
+    expect(entry.rules).toEqual(['13', '18']);
+  });
+
+  it('la atrición cuenta el dado, el porcentaje y las bajas', () => {
+    let game = run(advance(start, 5), { type: 'rollAttrition', playerId: 'orden' });
+    const roll = log(game)[0]!;
+    expect(roll.text).toMatch(/^Orden tira la atrición: [1-6], el (30|25|20|15|10|5) %\.$/);
+    expect(roll.details[0]).toMatch(/De 5 fichas que cuentan, (no pierde ninguna|pierde \d+)/);
+    expect(roll.rules).toEqual(['14']);
+
+    const loss = game.state.attrition.orden!.loss;
+    if (loss > 0) {
+      const ids = attritionPool(game.state, 'orden').slice(0, loss).map((u) => u.id);
+      game = run(game, { type: 'applyAttrition', playerId: 'orden', unitIds: ids });
+      expect(log(game)[0]!.text).toMatch(/^Orden pierde por la atrición /);
+    }
+  });
+
+  it('al pasar el turno avisa de quién no cobró ni tiró la atrición', () => {
+    const entry = log(advance(start, 6))[0]!;
+    expect(entry.details.join(' ')).toMatch(/No los cobró Orden ni Caos/);
+    expect(entry.details.join(' ')).toMatch(/No la tiraron Orden ni Caos/);
+  });
+
+  it('cambiar el control de una ciudad lo cuenta', () => {
+    const neurg = placeById('neurg').hex;
+    const entry = log(run(start, { type: 'setControl', places: [{ hex: neurg, owner: 'caos' }] }))[0]!;
+    expect(entry.text).toBe('Caos controla Neurg.');
+    expect(entry.details[0]).toMatch(/Vale 4 GT al mes/);
+  });
+
+  it('las unidades especiales cuentan la búsqueda, el precio del dragón y la contratación', () => {
+    const lord = Object.values(start.state.units).find((u) => u.owner === 'caos' && u.kind === 'lord')!;
+    // Una semilla en la que el dragón salga: se busca hasta dar con ella.
+    for (let i = 0; i < 200; i++) {
+      let game = run(setupEstreno(`dragon-${i}`), { type: 'adjustGold', playerId: 'caos', amount: 100 });
+      const searched = dispatch(game, { type: 'searchSpecial', leaderId: lord.id, kind: 'dragon-red', ground: 'mountain' });
+      if (!searched.ok || !searched.game.state.searches[lord.id]!.found) continue;
+      game = searched.game;
+      expect(log(game)[0]!.text).toMatch(/^Lord de Caos busca dragón rojo en montaña \(en Lavidian \(8, 1\)\): sale un [12] y lo encuentra\.$/);
+      game = run(game, { type: 'rollDragonPrice', leaderId: lord.id });
+      expect(log(game)[0]!.text).toMatch(/^El dragón pide \d0 GT: un \d por 10\.$/);
+      game = run(game, { type: 'hireSpecial', leaderId: lord.id });
+      expect(log(game)[0]!.text).toMatch(/^Caos contrata dragón rojo por \d0 GT en Lavidian \(8, 1\)\.$/);
+      expect(log(game)[0]!.rules).toEqual(['13a', '14']);
+      return;
+    }
+    throw new Error('Ninguna semilla dio un dragón');
   });
 });

@@ -1,4 +1,4 @@
-import { dispatch, hexEquals, hexKey, undoableSteps, type Command, type Game } from '@lw/engine';
+import { controlSuggestions, dispatch, hexEquals, hexKey, hiringCities, incomeOf, undoableSteps, type Command, type Game } from '@lw/engine';
 import { describe, expect, it } from 'vitest';
 import { buildLog } from '../src/log.ts';
 import { isMapHex, nameOf, PLACES, placeById } from '../src/mapData.ts';
@@ -61,6 +61,17 @@ describe('preparación del estreno', () => {
     }
     const dealt = legends.filter((l) => l.place.at === 'player' || l.place.at === 'removed');
     expect(dealt).toHaveLength(8);
+  });
+
+  it('cada bando controla las ciudades y pueblos de su imperio y cobra 20 GT al mes', () => {
+    expect(incomeOf(state, 'orden').total).toBe(20);
+    expect(incomeOf(state, 'caos').total).toBe(20);
+    expect(hiringCities(state, 'orden').map((p) => p.name).sort()).toEqual(['Delvor', 'Neurg', 'Rosenburg', 'Westend']);
+    expect(hiringCities(state, 'caos').map((p) => p.name).sort()).toEqual(['Gelken', 'Hell', 'Lavidian', 'Tenmor']);
+    // Las ciudades libres y las ruinas no son de nadie.
+    expect(state.control[hexKey(placeById('staberstar').hex)]).toBeUndefined();
+    expect(Object.keys(state.control)).toHaveLength(13);
+    expect(controlSuggestions(state)).toEqual([]);
   });
 
   it('cada partida nueva reparte distinto', () => {

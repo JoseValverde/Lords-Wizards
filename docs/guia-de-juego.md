@@ -4,13 +4,13 @@ Cómo se juega a *Lords & Wizards* en esta mesa digital. No sustituye al reglame
 
 ## Qué hace la mesa y qué no
 
-La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y los objetos mágicos. Del reglamento, hace cumplir el **movimiento**: cuenta los puntos de movimiento (MP) de cada ficha y no deja ir más allá de donde llega. Y te guía en el **combate**: calcula la columna, tira y te dice las bajas, y lleva la retirada y el avance.
+La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y los objetos mágicos. Del reglamento, hace cumplir el **movimiento**: cuenta los puntos de movimiento (MP) de cada ficha y no deja ir más allá de donde llega. Te guía en el **combate**: calcula la columna, tira y te dice las bajas, y lleva la retirada y el avance. Y lleva la **economía**: tira la atrición, cobra los ingresos y contrata tropas y unidades especiales, todo desde el panel *Economía*.
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Ingresos y contratación:** se apuntan a mano en la pista de oro.
 - **Duelos de líderes, objetos mágicos en combate y defensas de ciudad:** todavía a mano.
-- **Bajas y atrición:** se quitan las fichas desde el inspector.
+- **Quién controla cada ciudad:** la mesa lo propone cuando hay fichas encima, pero lo apuntáis vosotros (ver [Economía](#economía)).
+- **Castillos:** todavía no distingue qué fichas están dentro y cuáles fuera; el límite de cinco al contratar lo vigiláis vosotros.
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
@@ -59,8 +59,8 @@ El panel **Qué puedes hacer** lista las fases en orden. Toca una para marcar po
    - Si es un objeto, elige quién se lo queda y pulsa *Coger*.
    - Si es un monstruo o nada, *Retirar del mapa* cuando corresponda.
 3. **Combate.** Mira cómo se resuelve en [Combate](#combate).
-4. **Atrición**, solo en los turnos 6, 12 y 18 de cada año, y antes de cobrar y contratar: las tropas que contrates ese turno no la sufren. La pista de turnos marca esas casillas y el panel lo avisa.
-5. **Contratación.** Si el turno cierra el mes, suma los ingresos de tus ciudades en la pista de oro. Después paga las tropas que contrates y colócalas en tus ciudades desde el inspector (*Añadir ficha aquí*). La mesa no cobra el coste sola: réstalo tú.
+4. **Atrición**, solo en los turnos 6, 12 y 18 de cada año, y antes de cobrar y contratar: las tropas que contrates ese turno no la sufren. La pista de turnos marca esas casillas y el panel lo avisa. Se hace en el panel *Economía* (ver [Economía](#economía)).
+5. **Contratación.** Si el turno cierra el mes, cobra primero los ingresos de tus ciudades y pueblos. Después contrata tropas en tus ciudades y busca unidades especiales con un líder. Todo en el panel *Economía*.
 
 Debajo de las fases, el panel avisa de lo que trae el turno siguiente: si se cobran ingresos, si hay atrición o si empieza año.
 
@@ -159,9 +159,62 @@ Lo que el panel aún no hace: los duelos de Lords y Wizards, los objetos mágico
 
 Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar, sale lo mismo. Así nadie puede repetir una tirada que no le gusta.
 
+## Economía
+
+El panel **Economía** es el de la atrición, los ingresos y la contratación. Arriba eliges el jugador; debajo ves su oro y lo que ingresa al mes. Cada paso es una acción normal: queda en el registro, se deshace y viaja en el fichero de partida. La mesa hace las cuentas y tira el dado; tú eliges qué fichas pierdes y qué contratas. Nada de esto es obligatorio: si te saltas un paso, la mesa solo te lo recuerda.
+
+El panel *Qué puedes hacer* avisa de lo que falta: quién no ha tirado la atrición o cobrado sus ingresos.
+
+### Ciudades y pueblos que controlas
+
+Los ingresos salen de ellos. En la partida de estreno cada bando empieza con los de su imperio (20 GT al mes). Cuando entras con fichas en una ciudad o un pueblo que figura como de otro, el panel te propone *Pasa a ti*; también lo cambias a mano desde el inspector, con *Lo controla*. Quien tiene fichas en el lugar lo controla, aunque haya fichas enemigas dentro del castillo (regla 17).
+
+Si abres una partida guardada antes de que existieran los ingresos, el panel ofrece *Apuntar los imperios del estreno*.
+
+### Atrición
+
+Solo en los turnos 6, 12 y 18 de cada año, después del combate y antes de cobrar y contratar:
+
+1. *Tirar la atrición*: el dado da el porcentaje (1 = 30 %, 2 = 25 %, 3 = 20 %, 4 = 15 %, 5 = 10 %, 6 = 5 %) y la mesa calcula cuántas fichas pierdes, redondeando como el reglamento.
+2. Marca las fichas que pierdes y pulsa *Quitar*. Eliges tú cuáles, y no recuperas su coste.
+
+No cuentan para la atrición ni la sufren los líderes, las unidades especiales, las flotas ni lo que contrataste ese turno.
+
+### Ingresos
+
+Al acabar el mes (turnos 2, 4, 6…) pulsa *Cobrar*: la mesa suma el valor de tus ciudades y pueblos. Se cobra una vez por mes y jugador, después de la atrición; el mes que no cobras no se acumula.
+
+### Contratar tropas
+
+Elige la ciudad (una que controles), la tropa y cuántas. El panel muestra el coste y lo que te quedaría. Solo puedes contratar tropas de tu alineamiento: Orden, elfos y hombres; Caos, orcos y hombres. Si el coste supera tu oro, la mesa no te deja. Las tropas aparecen en la ciudad; si hay castillo, recuerda que dentro caben cinco.
+
+### Unidades especiales
+
+Ents, rocs, trolls, skorres, gigantes, narques y dragones no se compran en una ciudad. Un líder tiene que estar en el terreno adecuado y buscarlos con un dado:
+
+| Unidad | Dónde | Dado |
+| --- | --- | --- |
+| Ent (Orden) | Bosque | 1 |
+| Roc (Orden) | Montaña | 1 o 2 |
+| Dragón de oro (Orden) | Montaña | 1 o 2 |
+| Dragón de plata (Orden) | Bosque | 1 o 2 |
+| Troll (Caos) | Un hex con puente que no sea de una ciudad o pueblo | 1 o 2 |
+| Skorre (Caos) | Montaña | 1 o 2 |
+| Dragón rojo (Caos) | Montaña | 1 o 2 |
+| Dragón verde (Caos) | Bosque | 1 o 2 |
+| Dragón negro (Caos) | Pantano | 1 o 2 |
+| Dragón púrpura (Caos) | Desierto | 1 o 2 |
+
+(Los gigantes y los narques, de la Neutralidad, también están en la mesa, en montaña.)
+
+- En *Unidades especiales* aparece cada Lord y Wizard con el terreno donde está y lo que puede buscar allí. **Un líder intenta un solo tipo por turno**, salga o no.
+- Si sale, lo contratas en ese mismo turno pagando su coste (10 GT, 9 los skorres y narques; los ents son gratis). Si no lo pagas, se pierde.
+- **Un dragón** pide 10 GT por lo que salga en un dado, o cualquier objeto mágico, aunque tú no puedas usarlo (*Dar el objeto*). Pulsa *Tirar el precio* para saberlo; si no puedes pagarlo, se va.
+- La unidad aparece en el hex del líder, y ni sufre la atrición ni cuenta para ella.
+
 ## Oro, objetos mágicos y castillos
 
-- **Talentos de Oro:** elige una cantidad y súmala (+) o réstala (−) a cada jugador. *Dar* pasa oro de un jugador a otro: préstamos, pagos, rescates.
+- **Talentos de Oro:** elige una cantidad y súmala (+) o réstala (−) a cada jugador. *Dar* pasa oro de un jugador a otro: préstamos, pagos, rescates. Los ingresos y las contrataciones no se hacen aquí, sino en el panel *Economía*.
 - **Objetos mágicos:** el panel muestra los de cada jugador. Boca abajo solo se sabe la categoría. *Identificar* tira en la tabla de objetos y dice cuál es, qué hace y si tus líderes pueden usarlo. *Dar* lo pasa a otro jugador.
 - **Castillos:** la insignia en la esquina del hex, con el color del dueño. Todavía no se distingue qué fichas están dentro del castillo y cuáles fuera.
 
@@ -198,6 +251,8 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **La atrición va después del combate y antes de cobrar y contratar,** como dicen las reglas 14 y 18. La hoja de fases la pone al final del turno.
 - **Si los dos bandos se retiran, primero lo hace el defensor,** como dice la regla 8c2.1. La hoja de la tabla de combate dice que el atacante.
 - **En las ruinas con leyenda se puede entrar.** Solo las ciudades con leyenda bloquean el paso (regla 7b.61).
+- **Las tropas se contratan solo en ciudades que controlas,** no en pueblos, y nunca antes de mover salvo el primer turno (regla 18). La mesa no vigila el orden de las fases: lo hacéis vosotros.
+- **Una unidad especial encontrada se contrata en ese turno o se pierde.** El reglamento solo lo dice de los dragones; la mesa lo aplica a todas.
 - **El río en combate desplaza una columna, y solo si todos los atacantes lo cruzan,** como dice la regla 8e.2. La tabla de terreno dice "+3".
 
 Si en vuestra mesa preferís otra cosa, acordadlo antes de empezar.

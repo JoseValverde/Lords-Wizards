@@ -1,10 +1,11 @@
 import { LAST_TURN } from './calendar.ts';
 import { dealLegends, identifyItem } from './deal.ts';
+import { attritionLoss, attritionPool, incomeOf, SEARCH_GROUND_NAMES, searchSucceeds, SPECIAL_FINDS } from './economy.ts';
 import { MOVE_REASON_RANGE, type GameEvent } from './events.ts';
 import { applyEvent, isMp, MAX_DICE_PER_ROLL, replay, type Game } from './game.ts';
 import { isHex } from './hex.ts';
 import { legendDefinition, magicItem } from './legends.ts';
-import { rollDice, type RngState } from './rng.ts';
+import { rollDice, rollDie, type RngState } from './rng.ts';
 import { ALIGNMENTS, type GameState } from './state.ts';
 import { isUnitKind } from './units.ts';
 
@@ -125,7 +126,9 @@ export function continuation(current: Game, next: Game): number | null {
 
 /**
  * Los eventos con azar (tiradas, reparto de leyendas, identificación de
- * objetos) se rehacen con el dado de la partida y tienen que dar lo mismo.
+ * objetos, atrición, búsqueda de unidades especiales) se rehacen con el dado
+ * de la partida, y los ingresos con lo que controla cada jugador: tienen que
+ * dar lo mismo.
  */
 function randomnessMatches(state: GameState, event: GameEvent): boolean {
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -143,6 +146,22 @@ function randomnessMatches(state: GameState, event: GameEvent): boolean {
       if (!legend) return false;
       const result = identifyItem(state, legend.counter);
       return same(result.rolls, event.rolls) && result.item === event.item && same(result.rng, event.rng);
+    }
+    case 'AttritionRolled': {
+      const [die, rng] = rollDie(state.rng);
+      return die === event.die && same(rng, event.rng) && attritionLoss(attritionPool(state, event.playerId).length, die) === event.loss;
+    }
+    case 'IncomeCollected': {
+      const income = incomeOf(state, event.playerId);
+      return income.total === event.amount && same(income.places.map((p) => p.id), event.placeIds);
+    }
+    case 'SpecialSought': {
+      const [die, rng] = rollDie(state.rng);
+      return die === event.die && same(rng, event.rng) && searchSucceeds(event.kind, die) === event.found;
+    }
+    case 'DragonPriceRolled': {
+      const [die, rng] = rollDie(state.rng);
+      return die === event.die && same(rng, event.rng);
     }
     default:
       return true;
@@ -171,13 +190,13 @@ function eventProblem(e: unknown): string | null {
     case 'PlayerJoined':
       return isId(e.playerId) && isId(e.name) && ALIGNMENTS.includes(e.alignment as never) ? null : 'jugador mal formado';
     case 'UnitPlaced':
-      if (!isId(e.unitId) || !(e.owner === null || isId(e.owner)) || !isHex(e.hex)) return 'ficha mal formada';
+      if (!isId(e.unitId) || !(e.owner === null || isId(e.owner)) || !isHex(e.hex) || !(e.hired === undefined || e.hired === true)) return 'ficha mal formada';
       return isText(e.kind) && isUnitKind(e.kind) ? null : `tipo de ficha desconocido: ${String(e.kind)}`;
     case 'UnitMoved':
       if (e.reason !== undefined && !(typeof e.reason === 'string' && e.reason in MOVE_REASON_RANGE)) return 'movimiento mal formado';
       return isId(e.unitId) && isHex(e.to) && (e.mp === undefined || isMp(e.mp)) ? null : 'movimiento mal formado';
     case 'UnitRemoved':
-      return isId(e.unitId) ? null : 'retirada mal formada';
+      return isId(e.unitId) && (e.reason === undefined || e.reason === 'attrition') ? null : 'retirada mal formada';
     case 'GoldAdjusted':
       return isId(e.playerId) && isInt(e.amount) && e.amount !== 0 && isText(e.reason) ? null : 'cambio de oro mal formado';
     case 'GoldTransferred':
@@ -213,6 +232,23 @@ function eventProblem(e: unknown): string | null {
         : 'identificación mal formada';
     case 'ItemTransferred':
       return isLegendId(e.legendId) && isId(e.from) && isId(e.to) && e.from !== e.to ? null : 'paso de objeto mal formado';
+    case 'PlaceControlled':
+      return isHex(e.hex) && (e.owner === null || isId(e.owner)) ? null : 'control de un lugar mal formado';
+    case 'AttritionRolled':
+      return isId(e.playerId) && isInt(e.die) && e.die >= 1 && e.die <= 6 && isInt(e.loss) && e.loss >= 0 && isRngState(e.rng) ? null : 'atrición mal formada';
+    case 'IncomeCollected':
+      return isId(e.playerId) && isInt(e.amount) && e.amount > 0 && Array.isArray(e.placeIds) && e.placeIds.every(isId) ? null : 'ingresos mal formados';
+    case 'SpecialSought':
+      return isId(e.leaderId) && isText(e.kind) && e.kind in SPECIAL_FINDS && isText(e.ground) && e.ground in SEARCH_GROUND_NAMES && isInt(e.die) && e.die >= 1 && e.die <= 6 && typeof e.found === 'boolean' && isRngState(e.rng)
+        ? null
+        : 'búsqueda mal formada';
+    case 'DragonPriceRolled':
+      return isId(e.leaderId) && isInt(e.die) && e.die >= 1 && e.die <= 6 && isRngState(e.rng) ? null : 'precio de dragón mal formado';
+    case 'SpecialHired': {
+      const paid = e.paid;
+      const okPaid = isObject(paid) && (('gold' in paid && isInt(paid.gold) && paid.gold >= 0) || ('item' in paid && isLegendId(paid.item)));
+      return isId(e.leaderId) && isText(e.kind) && e.kind in SPECIAL_FINDS && isId(e.unitId) && okPaid ? null : 'contratación especial mal formada';
+    }
     default:
       return `tipo de evento desconocido: ${e.type}`;
   }
