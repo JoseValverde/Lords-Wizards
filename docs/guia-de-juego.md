@@ -13,6 +13,8 @@ Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
+La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en el panel *Qué puedes hacer* (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
+
 ## La partida de estreno
 
 Al abrir la mesa por primera vez empieza la partida de estreno, para dos jugadores:
@@ -49,9 +51,20 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 
 ## Un turno, paso a paso
 
-Juega primero un jugador su turno entero y después el otro. Cuando habéis jugado los dos, se pasa el turno con el botón del panel *Turno*.
+En un turno, cada jugador pasa por **todas sus fases** y después empieza el siguiente, en el orden de la mesa. Cuando han jugado todos, se pasa el turno con el botón del panel *Turno*.
 
-El panel **Qué puedes hacer** lista las fases en orden. Toca una para marcar por dónde vas; la marca se borra al pasar el turno.
+El panel **Qué puedes hacer** dice a quién le toca y en qué fase está, y lista las fases en orden. *Siguiente fase* pasa a la que sigue; *Acabo mi turno* da por acabado el tuyo y empieza el siguiente jugador. Al pasar de turno empieza otra vez el primer jugador, en su movimiento.
+
+### Dos modos: consejo y árbitro
+
+Arriba del panel eliges cómo trabaja la mesa. Se puede cambiar en cualquier momento y queda en el registro.
+
+- **Consejo** (el de siempre): la mesa calcula, sugiere y **avisa**, pero deja hacer cualquier cosa en cualquier momento. Si haces algo que no toca ahora (mover en la fase de combate, contratar antes de tiempo, jugar fuera de tu turno), lo hace igual y añade un aviso. Las fases se marcan a mano tocándolas.
+- **Árbitro**: la mesa **hace cumplir** el orden.
+  - Cada orden se hace en su fase y la hace el jugador al que le toca: mover y embarcar, en el movimiento; atacar, los duelos, los objetos, la retirada y el avance, en el combate; la atrición, en su fase; cobrar y contratar, en la contratación. El **primer turno** se contrata antes de mover (regla 18).
+  - Las leyendas se investigan en su fase o en el combate. Lo que no depende de la fase (oro, dados, niveles a mano, pasar objetos, quitar las bajas) se hace siempre.
+  - No se sale de la fase de atrición sin haber tirado y quitado las fichas, ni se acaba el turno de un jugador sin haber cobrado los ingresos del mes: se perderían.
+  - No se pasa de turno hasta que han acabado todos, y el turno no vuelve atrás. Con la partida acabada, no se toca nada más.
 
 1. **Movimiento.** Mueve tus pilas (ver abajo).
 2. **Leyendas.** Una ciudad con leyenda se descubre atacándola (ver [Ciudades y castillos](#ciudades-y-castillos)). Si quieres mirar la leyenda sin atacar, por un objeto mágico o por acuerdo entre los jugadores, tócala y, en el inspector, pulsa *Darle la vuelta*.
@@ -284,6 +297,14 @@ Los objetos son **del jugador**, no de una ficha: los usa cualquiera de sus líd
   - *Bastón de Golpear:* con un 1, el líder enemigo de más nivel baja a nivel 1.
   - *Laúd de las Tormentas:* detiene la batalla.
 - **Lo que sigue a mano:** invocar, controlar unidades con pergaminos, volar, mover más, construir castillos, el Sombrero Antimagia, el Cuerno del Pánico y la opción del Anillo de Poder de contar como líder del otro tipo.
+
+## Cómo se gana
+
+El panel **Victoria** dice quién sigue en la partida y cómo va cada uno: **niveles** de todos sus líderes sumados, **ingresos** al mes, **objetos mágicos de su alineamiento** y **oro**, por ese orden. La fila destacada es quien ganaría si la partida acabara ahora.
+
+- Un jugador sin líderes **queda fuera**. Un líder que defiende solo, sin ninguna ficha con él, cae si le atacan (regla 5a.3): el panel de combate lo ofrece.
+- La partida **acaba** si solo queda un líder en el mapa, si los líderes que quedan son de un solo jugador, al acabar el turno 54, o por **voto unánime** de los jugadores. Se acaba con el botón del panel; no pasa sola.
+- Si empatan en niveles, gana quien tiene más ingresos; después más objetos de su alineamiento, y por último más oro. Si empatan en todo, la victoria es compartida.
 
 ## Oro y objetos mágicos
 

@@ -1,0 +1,241 @@
+/**
+ * Flujo de la partida (reglas 15, 15a, 15b y 16): de quién es el turno, en qué
+ * fase está, y cómo se gana.
+ *
+ * La mesa funciona en dos modos. En **consejo** calcula, sugiere y avisa, pero
+ * deja hacer cualquier cosa en cualquier momento. En **árbitro** hace cumplir el
+ * orden: cada jugador pasa por sus fases (movimiento, leyendas, combate,
+ * atrición si toca y contratación) y después empieza el siguiente; hasta que
+ * han acabado todos no se pasa de turno.
+ *
+ * Son cálculos puros sobre el estado. Cambiar de modo, de fase o de jugador y
+ * acabar la partida van como órdenes del motor, para que queden en el registro
+ * y viajen en el fichero.
+ */
+
+import { LAST_TURN, turnInfo } from './calendar.ts';
+import { incomeOf } from './economy.ts';
+import type { Command } from './events.ts';
+import { levelOf } from './leaders.ts';
+import type { GameState, PlayerId } from './state.ts';
+
+export type GameMode = 'council' | 'referee';
+
+export const MODE_NAMES: Readonly<Record<GameMode, string>> = { council: 'Consejo', referee: 'Árbitro' };
+
+export const MODE_SUMMARIES: Readonly<Record<GameMode, string>> = {
+  council: 'La mesa calcula, sugiere y avisa; deja hacer cualquier cosa en cualquier momento.',
+  referee: 'La mesa hace cumplir el orden de las fases y de los jugadores, y no deja pasar de turno hasta que todos han acabado.',
+};
+
+export type PhaseId = 'move' | 'legends' | 'combat' | 'attrition' | 'hire' | 'done';
+
+export const PHASE_NAMES: Readonly<Record<PhaseId, string>> = {
+  move: 'Movimiento',
+  legends: 'Leyendas',
+  combat: 'Combate',
+  attrition: 'Atrición',
+  hire: 'Contratación',
+  done: 'Turno acabado',
+};
+
+/**
+ * Las fases del turno de un jugador, en orden. La atrición va después del combate y antes de cobrar y
+ * contratar (reglas 14 y 18), no al final como en la hoja de fases, y solo en los turnos 6, 12 y 18 de cada año.
+ */
+export function phasesFor(turn: number): readonly Exclude<PhaseId, 'done'>[] {
+  return turnInfo(turn).attrition ? ['move', 'legends', 'combat', 'attrition', 'hire'] : ['move', 'legends', 'combat', 'hire'];
+}
+
+/** El jugador al que le toca ahora, o null si todavía no hay jugadores. */
+export const activePlayer = (state: GameState): PlayerId | null => state.playerOrder[state.turnPlayer] ?? null;
+
+const playerName = (state: GameState, id: PlayerId | null): string => (id ? (state.players[id]?.name ?? id) : 'nadie');
+
+// --- Cambiar de fase y de jugador -----------------------------------------------
+
+export interface Position {
+  readonly turnPlayer: number;
+  readonly phase: PhaseId;
+}
+
+/** Si el jugador aún tiene la atrición de este turno por hacer (regla 14): tirar el dado y quitar las fichas. */
+export function attritionPending(state: GameState, player: PlayerId): string | null {
+  if (!turnInfo(state.turn).attrition) return null;
+  const record = state.attrition[player];
+  if (record && record.turn === state.turn && record.removed >= record.loss) return null;
+  return `${playerName(state, player)} todavía tiene pendiente la atrición de este turno (regla 14): tira el dado y quita las fichas.`;
+}
+
+/** Si el jugador aún no ha cobrado los ingresos del mes, que se pierden si no se cobran ahora (reglas 17 y 18). */
+export function incomePending(state: GameState, player: PlayerId): string | null {
+  if (!turnInfo(state.turn).endsMonth || incomeOf(state, player).total === 0 || state.incomeTurn[player] === state.turn) return null;
+  return `${playerName(state, player)} todavía no ha cobrado los ingresos de este mes (regla 17): se pierden si no se cobran ahora.`;
+}
+
+/**
+ * Por qué un jugador no puede dejar la fase o el turno en modo árbitro, o null si puede: la atrición tiene
+ * que estar hecha al salir de su fase, y los ingresos cobrados al acabar el turno. `scope` es lo que se deja:
+ * la fase en curso, o todo lo que queda del turno.
+ */
+export function leaveProblem(state: GameState, player: PlayerId | null, scope: 'phase' | 'turn'): string | null {
+  if (state.mode !== 'referee' || !player || state.phase === 'done') return null;
+  const order = phasesFor(state.turn);
+  const index = order.indexOf(state.phase);
+  const attritionIndex = order.indexOf('attrition');
+  const passesAttrition = attritionIndex >= 0 && (scope === 'turn' ? index <= attritionIndex : index === attritionIndex);
+  const endsTurn = scope === 'turn' || index === order.length - 1;
+  return (passesAttrition ? attritionPending(state, player) : null) ?? (endsTurn ? incomePending(state, player) : null);
+}
+
+/** La posición que sigue a una fase del jugador al que le toca: la fase siguiente, o su turno acabado y el del siguiente jugador. */
+export function followingPosition(state: GameState): Position {
+  const order = phasesFor(state.turn);
+  const index = order.indexOf(state.phase as Exclude<PhaseId, 'done'>);
+  if (index >= 0 && index < order.length - 1) return { turnPlayer: state.turnPlayer, phase: order[index + 1]! };
+  return afterTurn(state);
+}
+
+/** Acaba el turno del jugador: empieza el siguiente en su movimiento, o, si era el último, todos han acabado. */
+export function afterTurn(state: GameState): Position {
+  const last = state.playerOrder.length - 1;
+  return state.turnPlayer < last ? { turnPlayer: state.turnPlayer + 1, phase: 'move' } : { turnPlayer: Math.max(0, last), phase: 'done' };
+}
+
+// --- Qué se puede hacer en cada fase (modo árbitro) --------------------------------
+
+const ACTIVE_ONLY = 'solo lo hace el jugador al que le toca';
+
+/**
+ * Por qué una orden no toca ahora, o null si toca. En modo árbitro la mesa la rechaza; en modo consejo avisa
+ * de lo mismo y la deja hacer. Solo mira las órdenes que dependen de la fase o del jugador; el resto (oro,
+ * dados, objetos, niveles a mano…) vale siempre.
+ */
+export function phaseProblem(state: GameState, command: Command): string | null {
+  const active = activePlayer(state);
+  if (active === null) return null;
+  if (state.phase === 'done') return isPhased(command) ? `Todos han acabado su turno: pasad al turno ${Math.min(LAST_TURN, state.turn + 1)}.` : null;
+  const who = playerName(state, active);
+  const now = `Ahora es la fase de ${PHASE_NAMES[state.phase].toLowerCase()} de ${who}`;
+  const ownerOf = (unitId: string): PlayerId | null => state.units[unitId]?.owner ?? null;
+  const inPhase = (...phases: PhaseId[]) => phases.includes(state.phase);
+  const turnOne = state.turn === 1 && state.phase === 'move';
+  const wrongPlayer = (player: PlayerId | null, what: string): string | null =>
+    player !== null && player !== active ? `Es el turno de ${who}: ${what} ${ACTIVE_ONLY}.` : null;
+
+  switch (command.type) {
+    case 'moveUnits': {
+      if (command.reason !== undefined) return inPhase('combat') ? null : `${now}: la retirada y el avance son del combate.`;
+      if (!inPhase('move')) return `${now}: mover es de la fase de movimiento.`;
+      return wrongPlayer(ownerOf(command.unitIds[0] ?? ''), 'mover fichas');
+    }
+    case 'moveUnit':
+      return phaseProblem(state, { type: 'moveUnits', unitIds: [command.unitId], to: command.to });
+    case 'embark':
+      return inPhase('move') ? wrongPlayer(ownerOf(command.fleetId), 'embarcar') : `${now}: embarcar es de la fase de movimiento.`;
+    case 'debark':
+      return inPhase('move') ? wrongPlayer(ownerOf(command.unitIds[0] ?? ''), 'desembarcar') : `${now}: desembarcar es de la fase de movimiento.`;
+    case 'revealLegend':
+      return inPhase('legends', 'combat') ? null : `${now}: las leyendas se investigan en su fase.`;
+    case 'attackCity':
+      return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: atacar es de la fase de combate.`;
+    case 'fightLeaders':
+      return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los duelos de líderes son de la fase de combate.`;
+    case 'useItem':
+      return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los objetos mágicos se usan en la batalla, en la fase de combate.`;
+    case 'rollAttrition':
+    case 'applyAttrition':
+      return inPhase('attrition') ? wrongPlayer(command.playerId, 'la atrición') : `${now}: la atrición tiene su fase, después del combate y antes de contratar.`;
+    case 'collectIncome':
+      return inPhase('hire') ? wrongPlayer(command.playerId, 'cobrar') : `${now}: los ingresos se cobran en la contratación, después de la atrición.`;
+    case 'hireUnits':
+      return inPhase('hire') || turnOne ? wrongPlayer(command.playerId, 'contratar') : `${now}: contratar es de la fase de contratación (solo el primer turno se contrata antes de mover).`;
+    case 'searchSpecial':
+      return inPhase('hire') || turnOne ? wrongPlayer(ownerOf(command.leaderId), 'contratar') : `${now}: buscar unidades especiales es de la fase de contratación.`;
+    case 'rollDragonPrice':
+    case 'hireSpecial':
+      return inPhase('hire') || turnOne ? wrongPlayer(ownerOf(command.leaderId), 'contratar') : `${now}: contratar es de la fase de contratación.`;
+    default:
+      return null;
+  }
+}
+
+/** Órdenes que dependen de la fase: cuando todos han acabado su turno ya no se hacen. */
+function isPhased(command: Command): boolean {
+  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'useItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
+}
+
+// --- Cómo se gana (regla 16) -------------------------------------------------------
+
+export interface Standing {
+  readonly playerId: PlayerId;
+  /** Lords y Wizards que le quedan. */
+  readonly leaders: number;
+  /** Niveles de todos sus líderes sumados (regla 16a). */
+  readonly levels: number;
+  /** GT al mes que le dan sus ciudades y pueblos. */
+  readonly income: number;
+  /** Objetos mágicos de su mismo alineamiento. */
+  readonly items: number;
+  readonly gold: number;
+}
+
+/** Los líderes que están en el mapa, de los jugadores. */
+const leadersOnMap = (state: GameState) => Object.values(state.units).filter((u) => (u.kind === 'lord' || u.kind === 'wizard') && u.owner !== null);
+
+/** Un jugador sigue en la partida mientras le quede algún líder (reglas 5a.3 y 5b.3). */
+export const survivors = (state: GameState): PlayerId[] => {
+  const owners = new Set(leadersOnMap(state).map((u) => u.owner!));
+  return state.playerOrder.filter((id) => owners.has(id));
+};
+
+/** Los jugadores que siguen en la partida con lo que cuenta para ganar, del mejor al peor (regla 16). */
+export function standings(state: GameState): Standing[] {
+  const leaders = leadersOnMap(state);
+  const rows = survivors(state).map((id): Standing => {
+    const mine = leaders.filter((u) => u.owner === id);
+    const alignment = state.players[id]!.alignment;
+    return {
+      playerId: id,
+      leaders: mine.length,
+      levels: mine.reduce((sum, u) => sum + levelOf(u), 0),
+      income: incomeOf(state, id).total,
+      items: Object.values(state.legends).filter((l) => l.place.at === 'player' && l.place.playerId === id && l.counter.kind === 'item' && l.counter.alignment === alignment).length,
+      gold: state.players[id]!.gold,
+    };
+  });
+  // Primero quien tiene más niveles; si empatan, más ingresos; después más objetos de su alineamiento y por último más oro.
+  return rows.sort((a, b) => b.levels - a.levels || b.income - a.income || b.items - a.items || b.gold - a.gold);
+}
+
+const sameScore = (a: Standing, b: Standing): boolean => a.levels === b.levels && a.income === b.income && a.items === b.items && a.gold === b.gold;
+
+/** Quién gana según los cuatro criterios; si empatan en todos, la victoria es compartida. */
+export function winnersOf(state: GameState): PlayerId[] {
+  const table = standings(state);
+  return table.length === 0 ? [] : table.filter((s) => sameScore(s, table[0]!)).map((s) => s.playerId);
+}
+
+export type EndReason = 'last-leader' | 'one-player' | 'time' | 'vote';
+
+export const END_REASON_NAMES: Readonly<Record<EndReason, string>> = {
+  'last-leader': 'solo queda un líder en el mapa',
+  'one-player': 'todos los líderes que quedan son de un solo jugador',
+  time: 'se acabó el turno 54',
+  vote: 'todos los jugadores votaron acabar',
+};
+
+/**
+ * Qué condición de fin se cumple ahora, o null (regla 16): queda un solo líder, o todos los líderes son de
+ * un jugador, o se llegó al final del turno 54. El voto unánime se pide aparte.
+ */
+export function endCondition(state: GameState): { readonly reason: EndReason; readonly winners: readonly PlayerId[] } | null {
+  const leaders = leadersOnMap(state);
+  if (state.playerOrder.length >= 2 && leaders.length >= 1) {
+    const owners = [...new Set(leaders.map((u) => u.owner!))];
+    if (leaders.length === 1) return { reason: 'last-leader', winners: owners };
+    if (owners.length === 1) return { reason: 'one-player', winners: owners };
+  }
+  const finished = state.turn >= LAST_TURN && (state.mode === 'council' || state.phase === 'done');
+  return finished && survivors(state).length > 0 ? { reason: 'time', winners: winnersOf(state) } : null;
+}

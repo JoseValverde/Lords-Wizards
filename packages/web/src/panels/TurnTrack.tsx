@@ -3,13 +3,15 @@ import { LAST_TURN, MONTH_NAMES, TURNS_PER_MONTH, turnInfo, YEARS } from '@lw/en
 interface TurnTrackProps {
   readonly turn: number;
   readonly onAdvance: () => void;
+  /** Por qué no se puede pasar de turno todavía (modo árbitro), o null. */
+  readonly locked: string | null;
 }
 
 /**
  * Pista de turnos como la del tablero: año 1-3 y turno 1-18. Aquí los 18
  * turnos van en columnas por mes (dos turnos cada uno) para ver el calendario.
  */
-export function TurnTrack({ turn, onAdvance }: TurnTrackProps) {
+export function TurnTrack({ turn, onAdvance, locked }: TurnTrackProps) {
   const info = turnInfo(turn);
   return (
     <section className="panel" data-help="turn-track" aria-labelledby="turn-title">
@@ -57,7 +59,8 @@ export function TurnTrack({ turn, onAdvance }: TurnTrackProps) {
         {!info.endsMonth && !info.attrition && <li>Primer turno de {info.monthName}.</li>}
       </ul>
 
-      <button type="button" className="button button--primary" onClick={onAdvance} disabled={turn >= LAST_TURN}>
+      {locked && <p className="panel__hint">{locked}</p>}
+      <button type="button" className="button button--primary" onClick={onAdvance} disabled={turn >= LAST_TURN || locked !== null}>
         {turn >= LAST_TURN ? 'Fin de la partida' : `Pasar al turno ${turnInfo(turn + 1).turnOfYear}${turnInfo(turn + 1).year !== info.year ? ` del año ${turnInfo(turn + 1).year}` : ''}`}
       </button>
     </section>

@@ -153,6 +153,22 @@ describe('registro', () => {
     expect(lift!.rules).toEqual(['7d']);
   });
 
+  it('cuenta el cambio de modo, de fase y de jugador, y el fin de la partida', () => {
+    const start = run(setup(), { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' });
+    let game = run(start, { type: 'setMode', mode: 'referee' });
+    expect(buildLog(game.history, undoableSteps(start), nameOf)[0]).toMatchObject({ text: 'La mesa pasa a modo árbitro.', rules: ['15'] });
+    game = run(game, { type: 'nextPhase' });
+    expect(buildLog(game.history, undoableSteps(start), nameOf)[0]!.text).toBe('Caos pasa a la fase de leyendas.');
+    game = run(game, { type: 'endTurn' });
+    expect(buildLog(game.history, undoableSteps(start), nameOf)[0]!.text).toBe('Caos acaba su turno y empieza Orden.');
+    game = run(game, { type: 'endTurn' });
+    expect(buildLog(game.history, undoableSteps(start), nameOf)[0]!.text).toBe('Orden acaba su turno: han acabado todos.');
+    game = run(game, { type: 'endGame', reason: 'vote' });
+    const [end] = buildLog(game.history, undoableSteps(start), nameOf);
+    expect(end!.text).toMatch(/^Fin de la partida: todos los jugadores votaron acabar\. (Gana|Victoria compartida:) /);
+    expect(end!.rules).toEqual(['16']);
+  });
+
   it('cuenta que un Wizard empieza a estudiar y que ya no estudia', () => {
     const start = run(setup(), { type: 'placeUnit', owner: 'caos', kind: 'wizard', hex: LAVIDIAN });
     const wizard = Object.values(start.state.units).find((u) => u.kind === 'wizard')!;

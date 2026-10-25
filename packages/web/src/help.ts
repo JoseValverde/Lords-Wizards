@@ -43,7 +43,7 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     title: 'Pista de turnos',
     body: [
       'Tres años de nueve meses, con dos turnos por mes. Al acabar cada mes se cobran los ingresos; al acabar los turnos 6, 12 y 18 de cada año hay atrición (casillas marcadas).',
-      'El botón pasa al turno siguiente cuando han jugado todos.',
+      'El botón pasa al turno siguiente cuando han jugado todos; en modo árbitro no se activa hasta que han acabado todos.',
     ],
     rules: ['15', '17', '14'],
   },
@@ -92,6 +92,14 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
       'En un puerto con una flota, embarca y desembarca las fichas marcadas.',
     ],
     rules: ['7a.2', '3', '11', '5a', '5b', '7c'],
+  },
+  victory: {
+    title: 'Victoria',
+    body: [
+      'Quién sigue en la partida y cómo va cada jugador para ganar: niveles de todos sus líderes, ingresos, objetos mágicos de su alineamiento y oro, por ese orden. La fila destacada es quien ganaría ahora.',
+      'La partida acaba si solo queda un líder, si los líderes que quedan son de un jugador, al final del turno 54 o por voto unánime.',
+    ],
+    rules: ['16'],
   },
   zoom: {
     title: 'Zoom',

@@ -1,3 +1,4 @@
+import type { EndReason, GameMode, PhaseId } from './flow.ts';
 import type { Hex } from './hex.ts';
 import type { LegendCounter } from './legends.ts';
 import type { RngState } from './rng.ts';
@@ -130,4 +131,12 @@ export interface GameState {
   readonly incomeTurn: Readonly<Record<PlayerId, number>>;
   /** Última búsqueda de unidades especiales de cada líder. */
   readonly searches: Readonly<Record<UnitId, SpecialSearch>>;
+  /** Cómo funciona la mesa: en consejo calcula y avisa; en árbitro hace cumplir el orden (flow.ts). */
+  readonly mode: GameMode;
+  /** A quién le toca en este turno: posición en playerOrder (regla 15a). */
+  readonly turnPlayer: number;
+  /** En qué fase de su turno está el jugador al que le toca (regla 15b). */
+  readonly phase: PhaseId;
+  /** Cómo y cuándo acabó la partida, si ha acabado (regla 16). */
+  readonly ended?: { readonly reason: EndReason; readonly winners: readonly PlayerId[] };
 }

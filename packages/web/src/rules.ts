@@ -55,7 +55,7 @@ const RULES: readonly RuleRef[] = [
       'Cada jugador es un Lord, un Wizard o ambos; con 2 a 6 jugadores, cada uno lleva los dos.',
       'Un líder sin tropas es una ficha 0-0-10. En el Básico, si le atacan estando solo, queda eliminado, y quien pierde su último líder sale de la partida.',
     ],
-    note: 'La captura de líderes es una regla Opcional y todavía hay que decidir cómo encaja con esta eliminación.',
+    note: 'La captura de líderes es una regla Opcional y todavía hay que decidir cómo encaja con esta eliminación. La mesa ofrece hacer caer a un líder solo que es atacado; si el jugador pierde todos sus líderes, queda fuera de la partida.',
   },
   {
     id: '5a',
@@ -277,7 +277,9 @@ const RULES: readonly RuleRef[] = [
     summary: [
       'Dos turnos por mes y nueve meses por año. La partida termina como mucho al acabar el tercer año: 54 turnos.',
       'Antes de empezar se decide el orden de los jugadores, que se mantiene en cada turno.',
+      'En un turno cada jugador pasa por todas sus fases —movimiento, leyendas, combate, contratación y atrición— y después empieza el siguiente. Cuando han acabado todos, se pasa de turno (reglas 15a y 15b).',
     ],
+    note: 'La mesa tiene dos modos. En consejo marca la fase y el jugador, y avisa si algo no toca ahora, pero deja hacerlo. En árbitro lo hace cumplir: cada orden va en su fase y la hace el jugador al que le toca, la atrición y los ingresos del mes tienen que estar hechos para acabar el turno, y no se pasa de turno hasta que han acabado todos. La retirada, el avance y los duelos son del combate; el primer turno se contrata antes de mover (regla 18). Lo que no depende de la fase (oro, dados, niveles a mano, objetos, mover las fichas de quien defiende al retirarse) se hace siempre.',
   },
   {
     id: '16',
@@ -286,9 +288,10 @@ const RULES: readonly RuleRef[] = [
     page: 25,
     pdfPage: 43,
     summary: [
-      'La partida acaba antes si solo quedan líderes de un jugador o si todos lo acuerdan.',
+      'La partida acaba antes si solo queda un líder en el mapa, si los líderes que quedan son de un solo jugador o si todos lo acuerdan. Un jugador sin líderes está fuera de la partida.',
       'Si se llega al final, gana quien tenga más niveles; si empatan, más ingresos, después más objetos mágicos de su alineamiento y por último más oro.',
     ],
+    note: 'Con varios líderes por jugador, los niveles se suman todos (regla 16a). Un líder que defiende solo cae si le atacan (regla 5a.3). La mesa lleva la tabla de quién ganaría ahora; acabar la partida es una acción, no pasa sola. Al final del turno 54, en consejo se puede acabar cuando se quiera; en árbitro, cuando han acabado todos.',
   },
   {
     id: '17',

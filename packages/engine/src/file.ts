@@ -312,6 +312,12 @@ function eventProblem(e: unknown): string | null {
       return isLegendId(e.legendId) && isId(e.leaderId) && (e.side === 'attacker' || e.side === 'defender') && isHex(e.hex) && isInt(e.die) && e.die >= 1 && e.die <= 6 && Array.isArray(e.rolls) && e.rolls.every((r) => isObject(r) && isId(r.unitId) && isInt(r.die) && r.die >= 1 && r.die <= 6) && isRngState(e.rng)
         ? null
         : 'uso de un objeto mal formado';
+    case 'ModeSet':
+      return e.mode === 'council' || e.mode === 'referee' ? null : 'modo mal formado';
+    case 'PhaseSet':
+      return isInt(e.turnPlayer) && e.turnPlayer >= 0 && ['move', 'legends', 'combat', 'attrition', 'hire', 'done'].includes(e.phase as string) ? null : 'fase mal formada';
+    case 'GameEnded':
+      return ['last-leader', 'one-player', 'time', 'vote'].includes(e.reason as string) && Array.isArray(e.winners) && e.winners.every(isId) ? null : 'fin de partida mal formado';
     case 'UnitEmbarked':
       return isId(e.unitId) && isId(e.fleetId) && e.unitId !== e.fleetId ? null : 'embarque mal formado';
     case 'UnitDebarked':

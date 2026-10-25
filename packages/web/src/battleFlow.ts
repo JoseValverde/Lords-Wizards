@@ -346,6 +346,12 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     }
   };
 
+  /** Líderes que defienden solos, sin ninguna ficha con ellos: en el Básico caen si les atacan (regla 5a.3). */
+  const loneLeaders: readonly Unit[] =
+    battle && odds && !odds.needsDeclaration && battle.round === 0 && battle.step === 'setup' && defenders.length > 0 && defenders.every((u) => u.owner !== null && (u.kind === 'lord' || u.kind === 'wizard'))
+      ? defenders
+      : [];
+
   /** Quita las bajas elegidas y decide cómo sigue la batalla. */
   const takeLosses = (attackerLosses: readonly UnitId[], defenderLosses: readonly UnitId[], from: 'round' | 'duel' | 'item' = 'round') => {
     if (!battle) return;
@@ -524,6 +530,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     fightDuel,
     itemChoices,
     useItem,
+    loneLeaders,
+    eliminateLoneLeaders: () => takeLosses([], loneLeaders.map((u) => u.id)),
     setTarget: (target: CastleTarget) => update({ target }),
     toggleAttacker,
     rollRound,

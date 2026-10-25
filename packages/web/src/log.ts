@@ -3,6 +3,7 @@ import {
   attritionPercent,
   attritionPool,
   counterLabel,
+  END_REASON_NAMES,
   incomeOf,
   itemEffect,
   itemEliminated,
@@ -12,7 +13,10 @@ import {
   magicItem,
   MONSTERS,
   movePoints,
+  MODE_NAMES,
+  MODE_SUMMARIES,
   OUTCOME_NAMES,
+  PHASE_NAMES,
   PLACES,
   placeAt,
   replay,
@@ -380,6 +384,40 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         rules: ['7d'],
       };
     }
+
+    case 'ModeSet':
+      return {
+        text: `La mesa pasa a modo ${MODE_NAMES[first.mode].toLowerCase()}.`,
+        details: [MODE_SUMMARIES[first.mode]],
+        rules: ['15'],
+      };
+
+    case 'PhaseSet': {
+      const was = before.playerOrder[before.turnPlayer];
+      const now = after.playerOrder[first.turnPlayer];
+      if (first.turnPlayer !== before.turnPlayer || first.phase === 'done') {
+        return {
+          text:
+            first.phase === 'done'
+              ? `${playerName(before, was ?? null)} acaba su turno: han acabado todos.`
+              : `${playerName(before, was ?? null)} acaba su turno y empieza ${playerName(after, now ?? null)}.`,
+          details: [first.phase === 'done' ? 'Ya se puede pasar al turno siguiente (regla 15a).' : 'Cada jugador pasa por todas sus fases antes de que empiece el siguiente (regla 15a).'],
+          rules: ['15'],
+        };
+      }
+      return {
+        text: `${playerName(after, now ?? null)} pasa a la fase de ${PHASE_NAMES[first.phase].toLowerCase()}.`,
+        details: ['Movimiento, leyendas, combate, atrición si toca y contratación, en ese orden (regla 15b).'],
+        rules: ['15', 'fases'],
+      };
+    }
+
+    case 'GameEnded':
+      return {
+        text: `Fin de la partida: ${END_REASON_NAMES[first.reason]}. ${first.winners.length === 1 ? 'Gana' : 'Victoria compartida:'} ${first.winners.map((id) => playerName(after, id)).join(' y ')}.`,
+        details: ['Gana quien tiene más niveles; con empate, más ingresos, después más objetos de su alineamiento y por último más oro (regla 16).'],
+        rules: ['16'],
+      };
 
     case 'StudyStarted': {
       const unit = before.units[first.unitId];

@@ -110,6 +110,16 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
           )}
           {controls.duels.length > 0 && <Duels controls={controls} nameOfPlayer={nameOfPlayer} />}
           <Items controls={controls} />
+          {controls.loneLeaders.length > 0 && (
+            <div className="duel">
+              <p>
+                {controls.loneLeaders.length === 1 ? 'El líder defiende solo' : 'Los líderes defienden solos'}: en el Básico, un líder sin tropas que es atacado queda eliminado (regla 5a.3).
+              </p>
+              <button type="button" className="button button--primary" onClick={controls.eliminateLoneLeaders}>
+                {controls.loneLeaders.length === 1 ? 'Cae el líder' : 'Caen los líderes'}
+              </button>
+            </div>
+          )}
           {odds.needsDeclaration ? (
             <button type="button" className="button button--primary" disabled={candidates.length === 0} onClick={controls.declareAttack}>
               Declarar el ataque y ver las defensas

@@ -1,6 +1,7 @@
 import {
   continuation,
   counterLabel,
+  END_REASON_NAMES,
   dispatch,
   hexEquals,
   hexKey,
@@ -10,7 +11,9 @@ import {
   movePoints,
   neighbors,
   parseHexKey,
+  PHASE_NAMES,
   possibleAttackerPlayers,
+  activePlayer,
   airLiftPair,
   AIR_LIFT_RANGE,
   castleController,
@@ -19,6 +22,7 @@ import {
   isFleet,
   isPort,
   parseGameFile,
+  phaseProblem,
   readGameFile,
   stackReach,
   strengthLabel,
@@ -55,6 +59,7 @@ import { GoldTrack } from './panels/GoldTrack.tsx';
 import { LogPanel } from './panels/LogPanel.tsx';
 import { StackInspector } from './panels/StackInspector.tsx';
 import { TurnGuide } from './panels/TurnGuide.tsx';
+import { VictoryPanel } from './panels/VictoryPanel.tsx';
 import { TurnTrack } from './panels/TurnTrack.tsx';
 import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
 import { ESTRENO_CONTROL, ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
@@ -116,7 +121,6 @@ export function App() {
   const [openRules, setOpenRules] = useState<OpenRule[]>([]);
   const [message, setMessage] = useState('Toca una pila para verla en el inspector; arrástrala para moverla.');
   const [showHelp, setShowHelp] = useState(readHelpSetting);
-  const [phase, setPhase] = useState<{ turn: number; id: string } | null>(null);
 
   const { state } = game;
   const players = state.playerOrder.map((id) => state.players[id]!).filter(Boolean);
@@ -159,6 +163,7 @@ export function App() {
     [game.state, combat.battle],
   );
   const selectionReach = useMemo(() => (selectionHere.length > 0 ? reachOf(selectionHere) : null), [reachOf, selectionHere.join(',')]);
+  const activeId = activePlayer(state);
   const ownerName = (owner: PlayerId | null) => (owner ? (state.players[owner]?.name ?? owner) : 'nadie');
 
   /** Pistas del panel "Qué puedes hacer" sobre lo que hay seleccionado. */
@@ -299,6 +304,8 @@ export function App() {
    * órdenes seguidas en un mismo clic (bajas y avance de un combate) se suman.
    */
   const run = (command: Command, success: (events: readonly GameEvent[]) => string): readonly GameEvent[] | null => {
+    // En consejo la mesa deja hacerlo, pero avisa si no toca ahora (reglas 15a y 15b).
+    const warning = latestGame.current.state.mode === 'council' ? phaseProblem(latestGame.current.state, command) : null;
     const result = dispatch(latestGame.current, command);
     if (!result.ok) {
       setMessage(result.error);
@@ -306,7 +313,7 @@ export function App() {
     }
     latestGame.current = result.game;
     setGame(result.game);
-    setMessage(success(result.events));
+    setMessage(`${success(result.events)}${warning ? ` Aviso: ${warning}` : ''}`.trim());
     return result.events;
   };
 
@@ -515,8 +522,12 @@ export function App() {
           )}
           <TurnGuide
             turn={state.turn}
-            phase={phase?.turn === state.turn ? phase.id : null}
-            onPhase={(id) => setPhase(id ? { turn: state.turn, id } : null)}
+            mode={state.mode}
+            onMode={(mode) => run({ type: 'setMode', mode }, () => (mode === 'referee' ? 'Modo árbitro: la mesa hace cumplir el orden de las fases y de los jugadores.' : 'Modo consejo: la mesa calcula y avisa, y deja hacer.'))}
+            flow={activeId ? { player: ownerName(activeId), phase: state.phase } : null}
+            onPhase={(id) => run({ type: 'setPhase', phase: id }, () => `Fase marcada: ${PHASE_NAMES[id].toLowerCase()}.`)}
+            onNextPhase={() => run({ type: 'nextPhase' }, () => 'Siguiente fase.')}
+            onEndTurn={() => run({ type: 'endTurn' }, () => `${ownerName(activeId)} acaba su turno.`)}
             hints={hints}
             onOpenRule={openRule}
           />
@@ -562,7 +573,12 @@ export function App() {
               onSetLevel={(id, level) => run({ type: 'setLevel', unitId: id, level }, () => `Nivel puesto a ${level}.`)}
             />
           )}
+          <VictoryPanel state={state} players={players} onEnd={(reason) => run({ type: 'endGame', reason }, (ev) => {
+            const e = ev[0];
+            return e?.type === 'GameEnded' ? `Fin de la partida: ${END_REASON_NAMES[e.reason]}.` : '';
+          })} onOpenRule={openRule} />
           <TurnTrack
+            locked={state.mode === 'referee' && activeId !== null && state.phase !== 'done' ? `Aún no han acabado todos: ahora es la fase de ${PHASE_NAMES[state.phase].toLowerCase()} de ${ownerName(activeId)}.` : null}
             turn={state.turn}
             onAdvance={() =>
               run({ type: 'advanceTurn' }, () => {

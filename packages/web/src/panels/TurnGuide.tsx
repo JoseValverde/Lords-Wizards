@@ -1,4 +1,4 @@
-import { LAST_TURN, turnInfo } from '@lw/engine';
+import { LAST_TURN, MODE_NAMES, MODE_SUMMARIES, PHASE_NAMES, turnInfo, type GameMode, type PhaseId } from '@lw/engine';
 
 /** La guía para jugadores, en el repositorio. */
 const GUIDE_URL = 'https://github.com/JoseValverde/App-Wargame-Lords---Wizards--1977-/blob/main/docs/guia-de-juego.md';
@@ -67,26 +67,58 @@ export function nextTurnNote(turn: number): string {
 
 interface TurnGuideProps {
   readonly turn: number;
-  readonly phase: string | null;
-  readonly onPhase: (id: string | null) => void;
+  readonly mode: GameMode;
+  readonly onMode: (mode: GameMode) => void;
+  /** A quién le toca y en qué fase está; null si todavía no hay jugadores. */
+  readonly flow: { readonly player: string; readonly phase: PhaseId } | null;
+  /** Marca la fase a mano (solo en consejo). */
+  readonly onPhase: (id: PhaseId) => void;
+  readonly onNextPhase: () => void;
+  readonly onEndTurn: () => void;
   /** Pistas sobre lo seleccionado: alcance, enemigos o ciudades al lado. */
   readonly hints: readonly string[];
   readonly onOpenRule: (id: string) => void;
 }
 
-export function TurnGuide({ turn, phase, onPhase, hints, onOpenRule }: TurnGuideProps) {
+export function TurnGuide({ turn, mode, onMode, flow, onPhase, onNextPhase, onEndTurn, hints, onOpenRule }: TurnGuideProps) {
   const phases = phasesOf(turn);
+  const phase = flow?.phase ?? null;
+  const order = phases.map((p) => p.id);
   return (
     <section className="panel guide" aria-labelledby="guide-title" data-help="guide">
       <h2 id="guide-title" className="panel__title">
         Qué puedes hacer
       </h2>
+      <div className="mode" role="radiogroup" aria-label="Modo de la mesa">
+        {(['council', 'referee'] as const).map((m) => (
+          <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'mode__option mode__option--on' : 'mode__option'} onClick={() => mode !== m && onMode(m)} title={MODE_SUMMARIES[m]}>
+            {MODE_NAMES[m]}
+          </button>
+        ))}
+      </div>
+      <p className="panel__hint guide__mode">{MODE_SUMMARIES[mode]}</p>
+      {flow && (
+        <div className="guide__turn">
+          <p className="guide__now">
+            Turno de <strong>{flow.player}</strong> · {flow.phase === 'done' ? 'todos han acabado' : <>fase de <strong>{PHASE_NAMES[flow.phase].toLowerCase()}</strong></>}
+          </p>
+          <div className="combat__choice">
+            <button type="button" className="button button--small" disabled={flow.phase === 'done'} onClick={onNextPhase}>
+              Siguiente fase
+            </button>
+            <button type="button" className="button button--small" disabled={flow.phase === 'done'} onClick={onEndTurn}>
+              Acabo mi turno
+            </button>
+          </div>
+        </div>
+      )}
       <ol className="guide__phases">
         {phases.map((p) => {
           const current = p.id === phase;
+          const past = phase !== null && (phase === 'done' || order.indexOf(p.id as never) < order.indexOf(phase as never));
           return (
-            <li key={p.id} className={current ? 'guide__phase guide__phase--current' : 'guide__phase'}>
-              <button type="button" className="guide__name" aria-pressed={current} onClick={() => onPhase(current ? null : p.id)}>
+            <li key={p.id} className={current ? 'guide__phase guide__phase--current' : past && mode === 'referee' ? 'guide__phase guide__phase--past' : 'guide__phase'}>
+              <button type="button" className="guide__name" aria-pressed={current} disabled={mode === 'referee'} title={mode === 'referee' ? 'En modo árbitro se pasa con "Siguiente fase"' : 'Marcar esta fase'} onClick={() => !current && onPhase(p.id as PhaseId)}>
                 {p.name}
               </button>
               <p className="guide__how">{p.how}</p>

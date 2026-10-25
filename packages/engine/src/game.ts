@@ -21,6 +21,7 @@ import {
 import { hexDistance, hexEquals, hexKey, isHex } from './hex.ts';
 import { airLiftPair, AIR_LIFT_RANGE, debarkProblem, EMBARK_COST, embarkProblem, isFleet, passengersOf } from './transport.ts';
 import { WORLD } from './world.ts';
+import { activePlayer, afterTurn, endCondition, followingPosition, leaveProblem, MODE_NAMES, PHASE_NAMES, phaseProblem, phasesFor, winnersOf, type PhaseId } from './flow.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
 import {
   bestLeader,
@@ -88,6 +89,13 @@ export function createGame(seed: string): Game {
 export function decide(state: GameState, command: Command): DecideResult {
   const fail = (error: string): DecideResult => ({ ok: false, error });
   const ok = (...events: GameEvent[]): DecideResult => ({ ok: true, events });
+
+  // En modo árbitro la mesa hace cumplir el orden de las fases y de los jugadores (reglas 15a y 15b).
+  if (state.mode === 'referee') {
+    if (state.ended && command.type !== 'setMode') return fail('La partida ha terminado. Puedes deshacer, o cambiar el modo para seguir tocando la mesa.');
+    const problem = phaseProblem(state, command);
+    if (problem) return fail(problem);
+  }
 
   switch (command.type) {
     case 'joinPlayer': {
@@ -234,6 +242,9 @@ export function decide(state: GameState, command: Command): DecideResult {
 
     case 'advanceTurn': {
       if (state.turn >= LAST_TURN) return fail(`La partida termina en el turno ${LAST_TURN}.`);
+      if (state.mode === 'referee' && state.playerOrder.length > 0 && state.phase !== 'done') {
+        return fail(`Aún no han acabado todos: ahora es la fase de ${PHASE_NAMES[state.phase].toLowerCase()} de ${state.players[activePlayer(state) ?? '']?.name ?? 'un jugador'}. Cada jugador acaba su turno antes de pasar al siguiente.`);
+      }
       const advanced: GameEvent = { type: 'TurnAdvanced', turn: state.turn + 1 };
       const next = applyEvent(state, advanced);
       // Al acabar la atrición cada Lord sube un nivel por experiencia (reglas 5a.1 y 23h)...
@@ -555,6 +566,48 @@ export function decide(state: GameState, command: Command): DecideResult {
       });
     }
 
+    case 'setMode': {
+      if (command.mode !== 'council' && command.mode !== 'referee') return fail('El modo es consejo o árbitro.');
+      if (state.mode === command.mode) return fail(`La mesa ya está en modo ${MODE_NAMES[command.mode].toLowerCase()}.`);
+      return ok({ type: 'ModeSet', mode: command.mode });
+    }
+
+    case 'nextPhase': {
+      if (state.playerOrder.length === 0) return fail('Todavía no hay jugadores.');
+      if (state.phase === 'done') return fail('Todos han acabado su turno: toca pasar al turno siguiente.');
+      const problem = leaveProblem(state, activePlayer(state), 'phase');
+      if (problem) return fail(problem);
+      const next = followingPosition(state);
+      return ok({ type: 'PhaseSet', turnPlayer: next.turnPlayer, phase: next.phase });
+    }
+
+    case 'endTurn': {
+      if (state.playerOrder.length === 0) return fail('Todavía no hay jugadores.');
+      if (state.phase === 'done') return fail('Todos han acabado su turno: toca pasar al turno siguiente.');
+      const problem = leaveProblem(state, activePlayer(state), 'turn');
+      if (problem) return fail(problem);
+      const next = afterTurn(state);
+      return ok({ type: 'PhaseSet', turnPlayer: next.turnPlayer, phase: next.phase });
+    }
+
+    case 'setPhase': {
+      if (state.mode === 'referee') return fail('En modo árbitro las fases se pasan con "Siguiente fase": no se marcan a mano.');
+      if (state.playerOrder.length === 0) return fail('Todavía no hay jugadores.');
+      if (command.phase !== 'done' && !phasesFor(state.turn).includes(command.phase)) return fail(`En este turno no hay fase de ${PHASE_NAMES[command.phase]?.toLowerCase() ?? command.phase}.`);
+      if (command.phase === state.phase) return fail('Ya está en esa fase.');
+      return ok({ type: 'PhaseSet', turnPlayer: command.phase === 'done' ? state.playerOrder.length - 1 : state.turnPlayer, phase: command.phase });
+    }
+
+    case 'endGame': {
+      if (state.ended) return fail('La partida ya ha terminado.');
+      if (command.reason === 'vote') return ok({ type: 'GameEnded', reason: 'vote', winners: winnersOf(state) });
+      const condition = endCondition(state);
+      if (!condition || condition.reason !== command.reason) {
+        return fail(command.reason === 'time' ? `La partida solo acaba por tiempo al final del turno ${LAST_TURN}.` : 'Todavía no se cumple esa condición: quedan líderes de varios jugadores.');
+      }
+      return ok({ type: 'GameEnded', reason: condition.reason, winners: condition.winners });
+    }
+
     case 'embark': {
       const fleet = state.units[command.fleetId];
       if (new Set(command.unitIds).size !== command.unitIds.length) return fail('Una ficha aparece dos veces.');
@@ -700,6 +753,9 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       return {
         ...state,
         turn: event.turn,
+        // Empieza un turno nuevo: otra vez el primer jugador, en su movimiento.
+        turnPlayer: 0,
+        phase: 'move',
         units: Object.fromEntries(Object.entries(state.units).map(([id, u]) => [id, u.mpSpent ? { ...u, mpSpent: 0 } : u])),
       };
 
@@ -830,6 +886,24 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         units = { ...units, [id]: rest };
       }
       return { ...state, rng: event.rng, units };
+    }
+
+    case 'ModeSet':
+      return { ...state, mode: event.mode };
+
+    case 'PhaseSet': {
+      if (!Number.isInteger(event.turnPlayer) || event.turnPlayer < 0 || event.turnPlayer >= Math.max(1, state.playerOrder.length)) throw new Error(`Jugador de turno fuera de la partida: ${event.turnPlayer}`);
+      if (event.phase !== 'done' && !phasesFor(state.turn).includes(event.phase)) throw new Error(`Fase que no hay en este turno: ${event.phase}`);
+      // En modo árbitro el turno solo avanza: nunca vuelve a una fase ni a un jugador anteriores.
+      const forward = event.turnPlayer > state.turnPlayer || (event.turnPlayer === state.turnPlayer && phaseRank(state.turn, event.phase) > phaseRank(state.turn, state.phase));
+      if (state.mode === 'referee' && !forward) throw new Error('En modo árbitro el turno no vuelve atrás.');
+      return { ...state, turnPlayer: event.turnPlayer, phase: event.phase };
+    }
+
+    case 'GameEnded': {
+      if (state.ended) throw new Error('La partida ya había terminado.');
+      if (event.winners.some((id) => !state.players[id])) throw new Error('Ganador desconocido.');
+      return { ...state, ended: { reason: event.reason, winners: event.winners } };
     }
 
     case 'UnitEmbarked': {
@@ -1011,7 +1085,15 @@ function initialState(seed: string): GameState {
     attrition: {},
     incomeTurn: {},
     searches: {},
+    mode: 'council',
+    turnPlayer: 0,
+    phase: 'move',
   };
+}
+
+/** Orden de las posiciones dentro del turno de un jugador, para saber si algo va hacia delante. */
+function phaseRank(turn: number, phase: PhaseId): number {
+  return phase === 'done' ? Number.MAX_SAFE_INTEGER : phasesFor(turn).indexOf(phase);
 }
 
 function requireUnit(state: GameState, unitId: string): Unit {

@@ -1,5 +1,6 @@
 import type { LegendDeal } from './deal.ts';
 import type { SearchGround } from './economy.ts';
+import type { EndReason, GameMode, PhaseId } from './flow.ts';
 import type { Hex } from './hex.ts';
 import type { LeaderKind } from './leaders.ts';
 import type { RngState } from './rng.ts';
@@ -137,6 +138,12 @@ export type GameEvent =
   | { readonly type: 'UnitEmbarked'; readonly unitId: UnitId; readonly fleetId: UnitId }
   /** Una ficha desembarca de su flota en un puerto (regla 7c.2:2): gasta todo el movimiento de las dos. */
   | { readonly type: 'UnitDebarked'; readonly unitId: UnitId }
+  /** Se cambia el modo de la mesa: consejo o árbitro. */
+  | { readonly type: 'ModeSet'; readonly mode: GameMode }
+  /** Cambia de jugador o de fase dentro del turno (reglas 15a y 15b): la posición nueva. */
+  | { readonly type: 'PhaseSet'; readonly turnPlayer: number; readonly phase: PhaseId }
+  /** La partida acaba (regla 16) y quién gana. */
+  | { readonly type: 'GameEnded'; readonly reason: EndReason; readonly winners: readonly PlayerId[] }
   /** Un roc, un narque o un skorre lleva una ficha hasta siete hexes (regla 7d.21): los dos gastan todo su movimiento. */
   | { readonly type: 'AirTransported'; readonly carrierId: UnitId; readonly unitId: UnitId; readonly to: Hex }
   /**
@@ -229,6 +236,16 @@ export type Command =
       readonly attackerIds: readonly UnitId[];
       readonly defenderIds: readonly UnitId[];
     }
+  /** Elige cómo funciona la mesa: consejo (avisa) o árbitro (hace cumplir). */
+  | { readonly type: 'setMode'; readonly mode: GameMode }
+  /** Pasa a la fase siguiente del jugador al que le toca (reglas 15a y 15b). */
+  | { readonly type: 'nextPhase' }
+  /** El jugador al que le toca da por acabado su turno: sigue el siguiente jugador, o todos han acabado. */
+  | { readonly type: 'endTurn' }
+  /** Marca a mano en qué fase está el turno: solo en modo consejo. */
+  | { readonly type: 'setPhase'; readonly phase: PhaseId }
+  /** Acaba la partida: porque solo queda un líder o uno de los jugadores, porque se acabó el tiempo o por voto unánime (regla 16). */
+  | { readonly type: 'endGame'; readonly reason: EndReason }
   /** Embarca fichas en la flota de su hex: cuesta 1 GT por ficha y solo se hace en un puerto (regla 7c.2). */
   | { readonly type: 'embark'; readonly fleetId: UnitId; readonly unitIds: readonly UnitId[] }
   /** Desembarca fichas de su flota en el puerto donde está (regla 7c.2). */
