@@ -1,7 +1,8 @@
-import { CRT_COLUMNS, crtColumnIndex, hexEquals, isUnconqueredCity, possibleAttackers, type GameState, type Hex, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
+import { CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals, isLeaderUnit, isUnconqueredCity, leaderName, levelOf, possibleAttackers, type Duel, type DuelSide, type GameState, type Hex, type LeaderKind, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
-import type { BattleControls, Side } from '../battleFlow.ts';
+import type { BattleControls, DuelOutcome, Side } from '../battleFlow.ts';
 import { ALIGNMENT_COLORS, UNOWNED_COLOR } from '../Counter.tsx';
+import { duelCellText } from '../Tables.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
 
 interface CombatPanelProps {
@@ -107,16 +108,22 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
               </label>
             </fieldset>
           )}
+          {controls.duels.length > 0 && <Duels controls={controls} nameOfPlayer={nameOfPlayer} />}
           {odds.needsDeclaration ? (
             <button type="button" className="button button--primary" disabled={candidates.length === 0} onClick={controls.declareAttack}>
               Declarar el ataque y ver las defensas
             </button>
           ) : (
-            <button type="button" className="button button--primary" disabled={odds.problems.length > 0} onClick={controls.rollRound}>
+            <button type="button" className="button button--primary" disabled={odds.problems.length > 0 || controls.nextDuel !== null} onClick={controls.rollRound}>
               Tirar la ronda 1
             </button>
           )}
+          {controls.nextDuel !== null && <p className="panel__hint">Antes de la primera ronda hay que resolver el duelo de líderes.</p>}
         </>
+      )}
+
+      {battle.step === 'duel' && battle.duelLosses && (
+        <DuelLosses key={battle.duelLosses.kind} controls={controls} attackers={odds.attackers.filter((u) => !isLeaderUnit(u))} defenders={defenders.filter((u) => !isLeaderUnit(u))} colorOf={colorOf} placeName={placeName} />
       )}
 
       {battle.step === 'losses' && battle.roll && (
@@ -155,13 +162,123 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
       )}
 
       <div className="log__rules combat__rules">
-        {['8', 'crt', '8c', '8e', ...(mustAttackWithAll ? ['10'] : []), ...(odds.mixed || odds.position === 'castle' ? ['9'] : [])].map((id) => (
+        {['8', 'crt', '8c', '8e', ...(controls.duels.length > 0 || battle.duels.lord || battle.duels.wizard ? ['8f', ...controls.duels.map((d) => (d.kind === 'lord' ? 'lvl' : 'wvw'))] : []), ...(mustAttackWithAll ? ['10'] : []), ...(odds.mixed || odds.position === 'castle' ? ['9'] : [])].map((id) => (
           <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id === '8e' ? 'tec' : id)}>
-            {id === 'crt' ? 'Tabla de combate' : id === '8e' ? 'Tabla de terreno' : `Regla ${id}`}
+            {id === 'crt' ? 'Tabla de combate' : id === '8e' ? 'Tabla de terreno' : id === 'lvl' ? 'Lord contra Lord' : id === 'wvw' ? 'Wizard contra Wizard' : id === '8f' ? 'Reglas 8f a 8h' : `Regla ${id}`}
           </button>
         ))}
       </div>
     </section>
+  );
+}
+
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+interface DuelsProps {
+  readonly controls: BattleControls;
+  readonly nameOfPlayer: (id: string | null) => string;
+}
+
+/** Duelos de líderes antes de la primera ronda: Lord contra Lord y luego Wizard contra Wizard (reglas 8f y 8g). */
+function Duels({ controls, nameOfPlayer }: DuelsProps) {
+  return (
+    <div className="duels" aria-label="Duelos de líderes">
+      <h3 className="add-unit__title">Duelos de líderes</h3>
+      {controls.duels.map(({ kind, duel, done }) => (
+        <DuelBox key={kind} kind={kind} duel={duel} done={done} turn={controls.nextDuel === kind} onFight={() => controls.fightDuel(kind)} nameOfPlayer={nameOfPlayer} />
+      ))}
+      <p className="panel__hint">Cada bando cuenta su líder de más nivel; sin líder de ese tipo, cuenta 0. El asterisco sube un nivel solo si enfrente hay algún líder.</p>
+    </div>
+  );
+}
+
+interface DuelBoxProps {
+  readonly kind: LeaderKind;
+  readonly duel: Duel;
+  readonly done: DuelOutcome | null;
+  /** Le toca a este duelo: Lord contra Lord va antes que Wizard contra Wizard. */
+  readonly turn: boolean;
+  readonly onFight: () => void;
+  readonly nameOfPlayer: (id: string | null) => string;
+}
+
+function DuelBox({ kind, duel, done, turn, onFight, nameOfPlayer }: DuelBoxProps) {
+  const name = kind === 'lord' ? 'Lord' : 'Wizard';
+  const who = (side: DuelSide) => (side.leader ? `${leaderName(side.leader)}${side.leader.owner ? ` de ${nameOfPlayer(side.leader.owner)}` : ''}, nivel ${levelOf(side.leader)}` : `sin ${name} (cuenta 0)`);
+  const gains = (side: DuelSide, can: boolean) => (side.leader && !can ? ' (sin líder enfrente, no sube)' : '');
+  return (
+    <div className="duel">
+      <p>
+        <strong>
+          {name} contra {name}
+        </strong>
+        : atacante {who(duel.attacker)}
+        {gains(duel.attacker, duel.attackerCanGain)}; defensor {who(duel.defender)}
+        {gains(duel.defender, duel.defenderCanGain)}. Diferencia <strong>{signed(duel.difference)}</strong>.
+      </p>
+      <ol className="combat__results" aria-label={`Resultados de ${name} contra ${name} según el dado`}>
+        {duelRow(kind, duel.difference).map((r, i) => (
+          <li key={i} className={done?.die === i + 1 ? 'combat__result combat__result--rolled' : 'combat__result'}>
+            <span className="combat__die">{i + 1}</span>
+            <span>{duelCellText(kind, r)}</span>
+          </li>
+        ))}
+      </ol>
+      {done ? (
+        <p className="panel__hint">
+          Dado {done.die}: el atacante {done.attackerLoss === 0 ? 'no pierde nada' : `pierde ${done.attackerLoss}`} y el defensor {done.defenderLoss === 0 ? 'no pierde nada' : `pierde ${done.defenderLoss}`}
+          {done.shift !== 0 && `; la tabla de combate se desplaza ${Math.abs(done.shift)} ${Math.abs(done.shift) === 1 ? 'columna' : 'columnas'} a la ${done.shift > 0 ? 'derecha' : 'izquierda'}`}
+          {done.gains.length > 0 && '; un líder sube de nivel'}.
+        </p>
+      ) : (
+        <button type="button" className="button button--primary" disabled={!turn} onClick={onFight}>
+          Tirar {name} contra {name}
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface DuelLossesProps {
+  readonly controls: BattleControls;
+  readonly attackers: readonly Unit[];
+  readonly defenders: readonly Unit[];
+  readonly colorOf: (u: Unit) => string;
+  readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
+}
+
+/** Bajas de un duelo de líderes: cada bando elige fichas que no sean líderes. */
+function DuelLosses({ controls, attackers, defenders, colorOf, placeName }: DuelLossesProps) {
+  const need = controls.battle!.duelLosses!;
+  const [att, setAtt] = useState<UnitId[]>(need.attackerLoss >= attackers.length ? attackers.map((u) => u.id) : []);
+  const [def, setDef] = useState<UnitId[]>(need.defenderLoss >= defenders.length ? defenders.map((u) => u.id) : []);
+  const toggle = (list: UnitId[], set: (ids: UnitId[]) => void) => (id: UnitId) => set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const ready = att.length === Math.min(need.attackerLoss, attackers.length) && def.length === Math.min(need.defenderLoss, defenders.length);
+  return (
+    <div className="combat__step">
+      <p>
+        El duelo cuesta fichas: el atacante <strong>{loses(need.attackerLoss)}</strong> y el defensor <strong>{loses(need.defenderLoss)}</strong>. Cada bando elige cuáles; los líderes no cuentan.
+      </p>
+      {need.attackerLoss > 0 && (
+        <>
+          <h3 className="add-unit__title">
+            Bajas del atacante ({att.length} de {need.attackerLoss})
+          </h3>
+          <UnitChecklist units={attackers} checked={att} onToggle={toggle(att, setAtt)} colorOf={colorOf} placeName={placeName} />
+        </>
+      )}
+      {need.defenderLoss > 0 && (
+        <>
+          <h3 className="add-unit__title">
+            Bajas del defensor ({def.length} de {need.defenderLoss})
+          </h3>
+          <UnitChecklist units={defenders} checked={def} onToggle={toggle(def, setDef)} colorOf={colorOf} placeName={placeName} showPlace={false} />
+        </>
+      )}
+      <button type="button" className="button button--primary" disabled={!ready} onClick={() => controls.takeLosses(att, def, 'duel')}>
+        Quitar las bajas del duelo
+      </button>
+    </div>
   );
 }
 

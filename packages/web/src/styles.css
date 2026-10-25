@@ -800,6 +800,17 @@ body {
   color: var(--muted);
 }
 
+.stack-list__level {
+  color: var(--accent);
+}
+
+.stack-list__leader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
 .add-unit {
   margin-top: 14px;
   padding-top: 12px;
@@ -1264,6 +1275,24 @@ body {
 
 .combat__rules {
   margin-top: 10px;
+}
+
+.duels {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.duel {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.duel p {
+  margin: 0;
 }
 
 /* Economía */

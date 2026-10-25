@@ -3,8 +3,10 @@ import {
   canTryWithdraw,
   counterLabel,
   crtResult,
+  duelBetween,
   hexEquals,
   hexKey,
+  isLeaderUnit,
   isUnconqueredCity,
   legendAt,
   lossesFor,
@@ -18,7 +20,9 @@ import {
   type Command,
   type GameEvent,
   type GameState,
+  type Duel,
   type Hex,
+  type LeaderKind,
   type MapTerrain,
   type PlayerId,
   type StackReach,
@@ -34,7 +38,21 @@ import { useState } from 'react';
 
 export type Side = 'attacker' | 'defender';
 
-export type BattleStep = 'setup' | 'losses' | 'between' | 'retreat' | 'advance' | 'over';
+export type BattleStep = 'setup' | 'duel' | 'losses' | 'between' | 'retreat' | 'advance' | 'over';
+
+/** Lo que sacó un duelo de líderes (reglas 8f y 8g), para la columna y las bajas de la batalla. */
+export interface DuelOutcome {
+  readonly die: number;
+  /** Fichas que piden los dos bandos, ya contando con las que hay. */
+  readonly attackerLoss: number;
+  readonly defenderLoss: number;
+  /** Wizard contra Wizard: columnas que desplaza la tabla de combate; positivo a favor del atacante. */
+  readonly shift: number;
+  readonly gains: readonly UnitId[];
+}
+
+/** Los duelos de líderes que se libran al empezar, por tipo: Lord contra Lord y luego Wizard contra Wizard. */
+export const DUEL_ORDER: readonly LeaderKind[] = ['lord', 'wizard'];
 
 /** Lo que ha dicho cada bando sobre retirarse tras la ronda (regla 8c2.1). */
 export type Declaration = 'stay' | 'failed' | null;
@@ -57,6 +75,10 @@ export interface Battle {
   readonly retreat: { readonly queue: readonly Side[]; readonly origins: Readonly<Record<UnitId, Hex>>; readonly mutual: boolean } | null;
   /** Quién puede avanzar un hex, y adónde. */
   readonly advance: { readonly side: Side; readonly into: readonly Hex[] } | null;
+  /** Duelos de líderes ya hechos en esta batalla (una sola vez, antes de la primera ronda). */
+  readonly duels: Readonly<Record<LeaderKind, DuelOutcome | null>>;
+  /** Las bajas de un duelo, mientras se eligen. */
+  readonly duelLosses: { readonly kind: LeaderKind; readonly attackerLoss: number; readonly defenderLoss: number } | null;
   readonly note: string;
 }
 
@@ -80,9 +102,19 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
   const attackerIds = battle && battle.step === 'setup' && isUnconqueredCity(state, battle.defenderHex)
     ? possibleAttackers(state, map, battle.defenderHex, battle.attacker).map((u) => u.id)
     : (battle?.attackerIds ?? []);
-  const odds: BattleOdds | null = battle ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target }) : null;
+  // El duelo de Wizards desplaza la columna de toda la batalla (regla 8g).
+  const odds: BattleOdds | null = battle
+    ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target, leaderShift: battle.duels.wizard?.shift ?? 0 })
+    : null;
   /** A quienes se ataca: las fichas del hex, o solo las de la ciudad si el atacante lo elige así. */
   const defenders = odds?.defenders ?? [];
+  /** Duelos que tocan en esta batalla: hay líder de ese tipo y aún no se ha hecho; solo antes de la primera ronda (reglas 8f y 8g). */
+  const duels: { kind: LeaderKind; duel: Duel; done: DuelOutcome | null }[] =
+    battle && odds && !odds.needsDeclaration && battle.round === 0
+      ? DUEL_ORDER.map((kind) => ({ kind, duel: duelBetween(kind, odds.attackers, defenders), done: battle.duels[kind] })).filter((d) => d.duel.problem === null)
+      : [];
+  /** El siguiente duelo por hacer: Lord contra Lord va antes que Wizard contra Wizard. */
+  const nextDuel = duels.find((d) => d.done === null)?.kind ?? null;
 
   const update = (change: Partial<Battle>) => setBattle((b) => (b ? { ...b, ...change } : b));
 
@@ -101,6 +133,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       declared: { attacker: null, defender: null },
       retreat: null,
       advance: null,
+      duels: { lord: null, wizard: null },
+      duelLosses: null,
       note: '',
     });
     setMessage(
@@ -134,7 +168,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
 
   /** Tira una ronda con la columna de ahora (la fuerza cambia tras cada ronda de bajas). */
   const rollRound = () => {
-    if (!battle || !odds || odds.problems.length > 0) return;
+    if (!battle || !odds || odds.problems.length > 0 || nextDuel !== null) return;
     const round = battle.round + 1;
     const events = run({ type: 'rollDice', count: 1, purpose: `combate ${placeName(battle.defenderHex)}, ronda ${round}` }, (ev) => {
       const e = ev[0];
@@ -173,12 +207,50 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     return ' La leyenda sale del mapa y la ciudad queda libre.';
   };
 
+  /**
+   * Tira el duelo de Lord contra Lord o de Wizard contra Wizard con los líderes de los dos bandos
+   * (reglas 8f y 8g), antes de la primera ronda. Si pide fichas, se eligen y se quitan a continuación.
+   */
+  const fightDuel = (kind: LeaderKind) => {
+    if (!battle || !odds || nextDuel !== kind) return;
+    const name = kind === 'lord' ? 'Lord' : 'Wizard';
+    const events = run(
+      { type: 'fightLeaders', kind, attacker: battle.attacker, attackerIds: odds.attackers.map((u) => u.id), defenderIds: defenders.map((u) => u.id) },
+      (ev) => {
+        const e = ev[0];
+        if (e?.type !== 'LeadersEngaged') return '';
+        const loses = (n: number) => (n === 0 ? 'no pierde nada' : `pierde ${n}`);
+        return `${name} contra ${name}, dado ${e.die}: el atacante ${loses(e.attackerLoss)} y el defensor ${loses(e.defenderLoss)}${e.shift === 0 ? '' : `; la tabla se desplaza ${Math.abs(e.shift)} a la ${e.shift > 0 ? 'derecha' : 'izquierda'}`}${e.gains.length > 0 ? '; sube un nivel' : ''}.`;
+      },
+    );
+    const e = events?.[0];
+    if (e?.type !== 'LeadersEngaged') return;
+    // Los líderes no cuentan como fichas de baja; si no hay tantas como pide la tabla, caen todas (regla 8c.3).
+    const fighters = (units: readonly { id: UnitId }[]) => units.filter((u) => !isLeaderUnit(state.units[u.id]!)).length;
+    const outcome: DuelOutcome = {
+      die: e.die,
+      attackerLoss: Math.min(e.attackerLoss, fighters(odds.attackers)),
+      defenderLoss: Math.min(e.defenderLoss, fighters(defenders)),
+      shift: e.shift,
+      gains: e.gains,
+    };
+    const duelsDone = { ...battle.duels, [kind]: outcome };
+    if (outcome.attackerLoss + outcome.defenderLoss === 0) {
+      update({ duels: duelsDone, note: '' });
+    } else {
+      update({ duels: duelsDone, step: 'duel', duelLosses: { kind, attackerLoss: outcome.attackerLoss, defenderLoss: outcome.defenderLoss }, note: '' });
+    }
+  };
+
   /** Quita las bajas elegidas y decide cómo sigue la batalla. */
-  const takeLosses = (attackerLosses: readonly UnitId[], defenderLosses: readonly UnitId[]) => {
+  const takeLosses = (attackerLosses: readonly UnitId[], defenderLosses: readonly UnitId[], from: 'round' | 'duel' = 'round') => {
     if (!battle) return;
     const ids = [...attackerLosses, ...defenderLosses];
     if (ids.length > 0) {
-      const done = run({ type: 'removeUnits', unitIds: ids }, () => `Bajas de la ronda ${battle.round}: ${attackerLosses.length} del atacante y ${defenderLosses.length} del defensor.`);
+      const done = run(
+        { type: 'removeUnits', unitIds: ids },
+        () => `Bajas ${from === 'duel' ? 'del duelo de líderes' : `de la ronda ${battle.round}`}: ${attackerLosses.length} del atacante y ${defenderLosses.length} del defensor.`,
+      );
       if (!done) return;
     }
     const attackersLeft = battle.attackerIds.filter((id) => state.units[id] && !attackerLosses.includes(id));
@@ -203,7 +275,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
         note: 'El atacante ha caído. El defensor puede avanzar a uno de los hexes desde los que le atacaban.',
       });
     } else {
-      update({ attackerIds: attackersLeft, step: 'between', note: '' });
+      // Tras un duelo se vuelve a la preparación, para el otro duelo o la primera ronda.
+      update({ attackerIds: attackersLeft, step: from === 'duel' ? 'setup' : 'between', duelLosses: null, note: '' });
     }
   };
 
@@ -341,6 +414,9 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       side === 'attacker' ? canTryWithdraw(odds?.attackers ?? []) : canTryWithdraw(defenders),
     start,
     declareAttack,
+    duels,
+    nextDuel,
+    fightDuel,
     setTarget: (target: CastleTarget) => update({ target }),
     toggleAttacker,
     rollRound,

@@ -57,6 +57,23 @@ const SOUTH = C(3, 4);
 const times = <T>(n: number, x: T): T[] => Array(n).fill(x);
 
 describe('fuerzas y columna', () => {
+  it('8g: el duelo de Wizards desplaza la columna a favor de quien lo gana', () => {
+    // 12 contra 8: columna "1 a 7".
+    const game = table([
+      ...times(3, { owner: 'orden' as const, kind: 'man-light-infantry', at: SOUTH }),
+      ...times(2, { owner: 'caos' as const, kind: 'man-medium-horse', at: DEFENDER }),
+    ]);
+    const odds = (leaderShift = 0) => battleOdds(game.state, makeMap(), ids(game, 'orden'), DEFENDER, { leaderShift });
+    expect(odds().columnLabel).toBe('1 a 7');
+    expect(odds(1).columnLabel).toBe('8 a 15');
+    expect(odds(-1).columnLabel).toBe('0');
+    expect(odds(-2).columnLabel).toBe('−7 a −1');
+    expect(odds(4).columnLabel).toBe('34 a 42');
+    expect(odds(-1).reasons.some((r) => /Duelo de Wizards.*izquierda/.test(r))).toBe(true);
+    expect(odds(2).reasons.some((r) => /derecha, a favor del atacante/.test(r))).toBe(true);
+    expect(odds(0).reasons.some((r) => /Duelo de Wizards/.test(r))).toBe(false);
+  });
+
   it('8c: suma todo el ataque contra toda la defensa', () => {
     // 18 contra 13: columna "1 a 7".
     const game = table([

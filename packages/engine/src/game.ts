@@ -20,6 +20,20 @@ import {
 } from './economy.ts';
 import { hexDistance, hexEquals, hexKey, isHex } from './hex.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
+import {
+  duelBetween,
+  duelGains,
+  duelResult,
+  isLeaderMonsterKind,
+  isLeaderUnit,
+  levelOf,
+  lordsGainExperience,
+  MAX_LEVEL,
+  START_LEVEL,
+  studyProblem,
+  STUDY_TURNS,
+  wizardsFinishingStudy,
+} from './leaders.ts';
 import { isIncomePlace, placeAt } from './places.ts';
 import { rollDice, rollDie, seedRng } from './rng.ts';
 import { ALIGNMENTS, type GameState, type Legend, type Player, type Unit } from './state.ts';
@@ -191,7 +205,17 @@ export function decide(state: GameState, command: Command): DecideResult {
 
     case 'advanceTurn': {
       if (state.turn >= LAST_TURN) return fail(`La partida termina en el turno ${LAST_TURN}.`);
-      return ok({ type: 'TurnAdvanced', turn: state.turn + 1 });
+      const advanced: GameEvent = { type: 'TurnAdvanced', turn: state.turn + 1 };
+      const next = applyEvent(state, advanced);
+      // Al acabar la atrición cada Lord sube un nivel por experiencia (reglas 5a.1 y 23h)...
+      const experience = turnInfo(state.turn).attrition ? lordsGainExperience(next) : [];
+      // ...y el Wizard que cumple cuatro turnos seguidos estudiando también sube uno (reglas 5b.1 y 23i).
+      const studied = wizardsFinishingStudy(state);
+      return ok(
+        advanced,
+        ...experience.map((u): GameEvent => ({ type: 'LevelChanged', unitId: u.id, level: levelOf(u) + 1, reason: 'experience' })),
+        ...studied.map((u): GameEvent => ({ type: 'LevelChanged', unitId: u.id, level: levelOf(u) + 1, reason: 'study' })),
+      );
     }
 
     case 'placeCastle': {
@@ -445,6 +469,68 @@ export function decide(state: GameState, command: Command): DecideResult {
       const pay: GameEvent[] = cost > 0 ? [{ type: 'GoldAdjusted', playerId: player.id, amount: -cost, reason: `Contrata ${type.name.toLowerCase()}` }] : [];
       return ok({ type: 'SpecialHired', leaderId: leader.id, kind: type.id, unitId, paid: { gold: cost } }, placed, ...pay);
     }
+
+    case 'fightLeaders': {
+      if (command.kind !== 'lord' && command.kind !== 'wizard') return fail('El duelo es de Lord contra Lord o de Wizard contra Wizard.');
+      if (!state.players[command.attacker]) return fail(`No hay ningún jugador "${command.attacker}".`);
+      if (new Set(command.attackerIds).size !== command.attackerIds.length || new Set(command.defenderIds).size !== command.defenderIds.length) return fail('Una ficha aparece dos veces.');
+      const attackers: Unit[] = [];
+      const defenders: Unit[] = [];
+      for (const [ids, into] of [[command.attackerIds, attackers], [command.defenderIds, defenders]] as const) {
+        for (const id of ids) {
+          const unit = state.units[id];
+          if (!unit) return fail(`No hay ninguna ficha "${id}".`);
+          into.push(unit);
+        }
+      }
+      if (attackers.length === 0 || defenders.length === 0) return fail('Hacen falta fichas en los dos bandos.');
+      if (attackers.some((u) => u.owner !== command.attacker)) return fail('Las fichas que atacan tienen que ser del atacante.');
+      if (defenders.some((u) => u.owner === command.attacker)) return fail('No se ataca a fichas propias.');
+      if (defenders.some((u) => !hexEquals(u.hex, defenders[0]!.hex))) return fail('Las fichas del defensor no están en el mismo hex.');
+      const duel = duelBetween(command.kind, attackers, defenders);
+      if (duel.problem) return fail(duel.problem);
+      const [die, rng] = rollDie(state.rng);
+      const result = duelResult(command.kind, duel.difference, die);
+      return ok({
+        type: 'LeadersEngaged',
+        kind: command.kind,
+        attacker: command.attacker,
+        hex: { q: defenders[0]!.hex.q, r: defenders[0]!.hex.r },
+        attackerLeader: duel.attacker.leader?.id ?? null,
+        defenderLeader: duel.defender.leader?.id ?? null,
+        attackerLevel: duel.attacker.level,
+        defenderLevel: duel.defender.level,
+        die,
+        attackerLoss: result.attackerLoss,
+        defenderLoss: result.defenderLoss,
+        shift: result.shift,
+        gains: duelGains(duel, result),
+        involved: [...duel.attacker.leaders, ...duel.defender.leaders].map((u) => u.id),
+        rng,
+      });
+    }
+
+    case 'startStudy': {
+      const wizard = state.units[command.leaderId];
+      if (!wizard) return fail('No hay ningún Wizard con ese identificador.');
+      const problem = studyProblem(state, wizard);
+      if (problem) return fail(problem);
+      return ok({ type: 'StudyStarted', unitId: wizard.id });
+    }
+
+    case 'stopStudy': {
+      const wizard = state.units[command.leaderId];
+      if (!wizard || wizard.studySince === undefined) return fail('Ese Wizard no está estudiando.');
+      return ok({ type: 'StudyStopped', unitId: wizard.id });
+    }
+
+    case 'setLevel': {
+      const unit = state.units[command.unitId];
+      if (!unit || !isLeaderUnit(unit)) return fail('Solo un líder tiene nivel.');
+      if (!Number.isInteger(command.level) || command.level < START_LEVEL || command.level > MAX_LEVEL) return fail(`El nivel va de ${START_LEVEL} a ${MAX_LEVEL}.`);
+      if (levelOf(unit) === command.level) return fail(`Ya es de nivel ${command.level}.`);
+      return ok({ type: 'LevelChanged', unitId: unit.id, level: command.level, reason: 'manual' });
+    }
   }
 }
 
@@ -466,6 +552,8 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
 
     case 'UnitPlaced': {
       if (state.units[event.unitId]) throw new Error(`Ficha repetida: ${event.unitId}`);
+      // El líder local de una ciudad (regla 22) aparece con el tipo y el nivel que salieron en sus dados.
+      const local = isLeaderMonsterKind(event.kind) ? legendAt(state, event.hex)?.leader : undefined;
       const unit: Unit = {
         id: event.unitId,
         owner: event.owner,
@@ -475,6 +563,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         mpSpent: 0,
         ...(event.hired ? { hiredTurn: state.turn } : {}),
         ...(event.inCastle ? { inCastle: true as const } : {}),
+        ...(local ? { level: local.level, leaderKind: local.kind } : {}),
       };
       if (event.inCastle) {
         const problem = castleEntryProblem(state, event.hex, event.owner, event.kind);
@@ -494,7 +583,8 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       const move = unitType(unit.kind)?.move ?? 0;
       if (event.mp !== undefined && unit.mpSpent + event.mp > move) throw new Error(`Movimiento de más: ${unit.id} gasta ${unit.mpSpent + event.mp} de ${move} MP`);
       // Quien se mueve sale del castillo: dentro de él solo se está en el hex donde está.
-      const { inCastle: _left, ...outside } = unit;
+      // Y un Wizard que se mueve deja de estudiar: hacen falta cuatro turnos seguidos (regla 5b.1).
+      const { inCastle: _left, studySince: _studying, ...outside } = unit;
       return {
         ...state,
         units: { ...state.units, [unit.id]: { ...outside, hex: event.to, z: state.nextZ, mpSpent: unit.mpSpent + (event.mp ?? 0) } },
@@ -640,6 +730,56 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       const search = state.searches[event.leaderId];
       if (!searchIsLive(search, state.turn) || search!.kind !== event.kind) throw new Error(`Contratación que no toca: ${event.leaderId}`);
       return { ...state, searches: { ...state.searches, [event.leaderId]: { ...search!, hired: true } } };
+    }
+
+    case 'LeadersEngaged': {
+      const involved = new Set(event.involved);
+      for (const id of event.involved) if (!isLeaderUnit(requireUnit(state, id))) throw new Error(`Eso no es un líder: ${id}`);
+      let units = state.units;
+      for (const id of event.gains) {
+        if (!involved.has(id)) throw new Error(`Sube de nivel quien no combate: ${id}`);
+        const unit = units[id]!;
+        units = { ...units, [id]: { ...unit, level: levelOf(unit) + 1 } };
+      }
+      // Quien combate deja de estudiar (regla 5b.1).
+      for (const id of event.involved) {
+        const { studySince: _stopped, ...rest } = units[id]!;
+        units = { ...units, [id]: rest };
+      }
+      return { ...state, rng: event.rng, units };
+    }
+
+    case 'LevelChanged': {
+      const unit = requireUnit(state, event.unitId);
+      if (!isLeaderUnit(unit)) throw new Error(`Eso no es un líder: ${unit.id}`);
+      if (event.level < START_LEVEL || event.level > MAX_LEVEL) throw new Error(`Nivel fuera de rango: ${event.level}`);
+      if (event.reason === 'manual') return { ...state, units: { ...state.units, [unit.id]: { ...unit, level: event.level } } };
+      if (event.level !== levelOf(unit) + 1) throw new Error(`Un nivel por vez: ${unit.id} de ${levelOf(unit)} a ${event.level}`);
+      if (event.reason === 'experience') {
+        // Solo un Lord y solo al acabar un turno de atrición, una vez (reglas 5a.1 y 23h).
+        if (unit.kind !== 'lord' || unit.owner === null || state.turn < 2 || !turnInfo(state.turn - 1).attrition || unit.expTurn === state.turn) {
+          throw new Error(`Experiencia que no toca: ${unit.id}`);
+        }
+        return { ...state, units: { ...state.units, [unit.id]: { ...unit, level: event.level, expTurn: state.turn } } };
+      }
+      // Estudio: un Wizard con cuatro turnos seguidos sin moverse ni combatir (reglas 5b.1 y 23i).
+      if (unit.kind !== 'wizard' || unit.studySince === undefined || state.turn - unit.studySince < STUDY_TURNS) throw new Error(`Estudio que no toca: ${unit.id}`);
+      const { studySince: _done, ...rest } = unit;
+      return { ...state, units: { ...state.units, [unit.id]: { ...rest, level: event.level } } };
+    }
+
+    case 'StudyStarted': {
+      const unit = requireUnit(state, event.unitId);
+      const problem = studyProblem(state, unit);
+      if (problem) throw new Error(`Estudio que no toca: ${problem}`);
+      return { ...state, units: { ...state.units, [unit.id]: { ...unit, studySince: state.turn } } };
+    }
+
+    case 'StudyStopped': {
+      const unit = requireUnit(state, event.unitId);
+      if (unit.studySince === undefined) throw new Error(`${unit.id} no estaba estudiando.`);
+      const { studySince: _stopped, ...rest } = unit;
+      return { ...state, units: { ...state.units, [unit.id]: rest } };
     }
   }
 }

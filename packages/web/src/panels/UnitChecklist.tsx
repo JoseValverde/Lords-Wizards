@@ -1,5 +1,5 @@
 import { strengthLabel, unitType, type Hex, type Unit, type UnitId } from '@lw/engine';
-import { CounterFace, unitName } from '../Counter.tsx';
+import { CounterFace, levelBadge, unitName } from '../Counter.tsx';
 
 export interface ChecklistProps {
   readonly units: readonly Unit[];
@@ -22,7 +22,7 @@ export function UnitChecklist({ units, checked, onToggle, colorOf, placeName, sh
           <li key={u.id} className="stack-list__row">
             <input type="checkbox" checked={checked.includes(u.id)} onChange={() => onToggle(u.id)} disabled={locked} aria-label={`Marcar ${unitName(u.kind)}`} />
             <svg width={32} height={32} viewBox="-22 -22 44 44" aria-hidden="true">
-              <CounterFace kind={u.kind} color={colorOf(u)} size={40} />
+              <CounterFace kind={u.kind} color={colorOf(u)} size={40} level={levelBadge(u)} />
             </svg>
             <span className="stack-list__text">
               <span className="stack-list__name">{unitName(u.kind)}</span>

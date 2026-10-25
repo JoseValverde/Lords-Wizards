@@ -32,6 +32,14 @@ export interface Unit {
   readonly hiredTurn?: number;
   /** Dentro del castillo del hex (regla 9): +1 de defensa, y no se retira del combate. */
   readonly inCastle?: true;
+  /** Nivel de un líder (reglas 5a.1 y 5b.1). Sin él, nivel 1: así las partidas anteriores a los niveles siguen valiendo. */
+  readonly level?: number;
+  /** El líder local de una ciudad (regla 22) es una ficha de monstruo: esto dice si es Lord o Wizard. */
+  readonly leaderKind?: 'lord' | 'wizard';
+  /** Último turno en que un Lord subió de nivel por experiencia (regla 23h): una sola vez por turno. */
+  readonly expTurn?: number;
+  /** Turno en que un Wizard empezó a estudiar magia en su hex (regla 23i); moverse o combatir lo interrumpe. */
+  readonly studySince?: number;
 }
 
 /** La tirada de atrición de un jugador en un turno (regla 14). */

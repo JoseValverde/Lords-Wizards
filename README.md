@@ -28,6 +28,7 @@ packages/engine/     motor de reglas: puro, sin interfaz
   src/places.ts      ciudades, pueblos y ruinas con su hex, valor e imperio
   src/economy.ts     atrición, ingresos, contratación y unidades especiales (reglas 13, 14, 17 y 18)
   src/cities.ts      castillos (dentro y fuera), defensas de ciudad y monstruos de leyenda (reglas 9, 10 y 22)
+  src/leaders.ts     niveles, duelos de Lord contra Lord y de Wizard contra Wizard, experiencia y estudio (reglas 5, 8f a 8h y 23g a 23i)
   test/              pruebas con Vitest
 packages/web/        mesa digital (Vite + React)
   src/viewport.ts    zoom, desplazamiento y teselas visibles (cálculo puro)
@@ -62,11 +63,13 @@ Cada orden (`joinPlayer`, `placeUnit`, `rollDice`…) se valida contra el estado
 
 El estado del dado va dentro del estado de partida. Por eso una tirada deshecha sale igual al repetirla, y cada evento `DiceRolled` lleva apuntados los valores que salieron.
 
-El motor es una mesa con las reglas que han ido llegando por bloques en la Fase 3: movimiento, combate y economía. Cada ficha que llega a un hex se pone encima de la pila, y `moveUnits` mueve varias fichas de un hex como una sola orden.
+El motor es una mesa con las reglas que han ido llegando por bloques en la Fase 3: movimiento, combate, economía, ciudades y líderes. Cada ficha que llega a un hex se pone encima de la pila, y `moveUnits` mueve varias fichas de un hex como una sola orden.
 
 **Ciudades** (`cities.ts`, `battle.ts`): cada ficha está dentro o fuera del castillo de su hex (`setCastle`; caben cinco de combate, los líderes aparte). Atacar una ciudad con leyenda (`attackCity`) tira dentro del motor el dado de las defensas, descubre la leyenda y pone las fichas de defensa de 4, 2 y 1, y el monstruo como una ficha con su fuerza impresa; si es un líder local, tira también su tipo y su nivel. Quien acaba un movimiento en una ciudad o pueblo sin leyenda ni enemigos pasa a controlarlo, sin orden aparte. `battleOdds` calcula el combate con las fichas de dentro y de fuera, el +1 que no recibe el monstruo y la elección entre atacar la ciudad o todo el hex (regla 9h).
 
 **Economía** (`economy.ts`, órdenes en `game.ts`): quién controla cada ciudad y pueblo vive en el estado (`control`, orden `setControl`). Los ingresos (`collectIncome`) suman el valor de lo que controla un jugador y solo se cobran al acabar el mes, una vez. La atrición (`rollAttrition` y `applyAttrition`) tira el dado dentro del motor y exige quitar exactamente las fichas que dice, solo de tropas que cuentan. Contratar (`hireUnits`) cobra el coste en una ciudad propia; las unidades especiales (`searchSpecial`, `rollDragonPrice` y `hireSpecial`) las busca un líder, una vez por turno. Al importar un fichero se rehacen el dado y los ingresos, así que un fichero con lo uno o lo otro retocado se rechaza.
+
+**Líderes** (`leaders.ts`, órdenes en `game.ts`): cada Lord y cada Wizard lleva su nivel en la ficha (sin él, es de nivel 1, así que las partidas anteriores siguen valiendo). `fightLeaders` tira el duelo de Lord contra Lord o de Wizard contra Wizard con los líderes de cada bando: resta los niveles, tira dentro del motor el dado de la tabla (transcrita de la imagen del reglamento, no del OCR), apunta lo que pierde cada bando, los niveles que suben por el asterisco y, en Wizard contra Wizard, las columnas que desplaza la tabla de combate (`battleOdds` las acepta como `leaderShift`). Al acabar cada atrición, `advanceTurn` sube un nivel a cada Lord (23h) y a cada Wizard que cumple cuatro turnos seguidos estudiando (`startStudy`, `stopStudy`; moverse o combatir interrumpe el estudio). `setLevel` corrige un nivel a mano. El líder local de una ciudad lleva su tipo y su nivel en la ficha. Al importar un fichero se rehace el dado de cada duelo y se comprueba quién sube de nivel; una subida de más o a destiempo se rechaza.
 
 El catálogo de unidades sale de la tabla de costes del reglamento. Sus pruebas comprueban los ejemplos de coste, mantenimiento y misiles del propio reglamento.
 
@@ -117,6 +120,7 @@ Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
 - **Talentos de Oro:** la pista del tablero, con un marcador por jugador en centenas, decenas y unidades. Sumar, restar y dar oro entre jugadores a mano; los ingresos y las compras van por el panel de economía.
 - **Deshacer:** quita la última acción, sea un movimiento, una tirada, un cambio de oro o un cambio de turno.
 - **Registro:** columna a la izquierda que cuenta cada acción en español, de la más reciente a la más antigua. Explica lo que toca según el reglamento (por ejemplo, que al cerrar un mes se cobran ingresos) y enlaza a las reglas de cada acción. Se oculta con la casilla "Registro".
+- **Líderes:** cada ficha de Lord o de Wizard lleva su nivel (esquina de arriba a la izquierda, y en el inspector). El panel de combate tira antes de la primera ronda los duelos de Lord contra Lord y de Wizard contra Wizard, con sus bajas y el desplazamiento de la tabla de combate. Los Lords suben solos al acabar cada atrición; un Wizard sube estudiando cuatro turnos seguidos en una ciudad o unas ruinas (botón *Estudiar* del inspector). Los botones − y + corrigen un nivel a mano.
 - **Ventanas de reglas:** cada enlace abre una ventana flotante que se arrastra por la cabecera. Trae un resumen propio de la regla, una nota cuando el reglamento se contradice y un enlace a la página del reglamento escaneado.
 
 - **Leyendas:** fichas moradas con "?" en las ciudades. Al tocar la ciudad, el inspector permite darle la vuelta; si es un objeto, un jugador se lo queda, y si es un monstruo o nada, se retira del mapa.

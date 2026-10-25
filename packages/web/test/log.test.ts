@@ -70,7 +70,44 @@ describe('registro', () => {
     for (let i = 0; i < 6; i++) game = run(game, { type: 'advanceTurn' });
     const [last] = buildLog(game.history, undoableSteps(start), nameOf);
     expect(last!.text).toBe('Empieza el turno 7 del año 1, en Albatross.');
-    expect(last!.rules).toEqual(['15', '17', '14']);
+    // El Lord de Caos sube de nivel al acabar la atrición (regla 23h).
+    expect(last!.rules).toEqual(['15', '17', '14', '5a']);
+    expect(last!.details.at(-1)).toBe('Por la experiencia, suben de nivel: Lord de Caos (a 2).');
+  });
+
+  it('cuenta un duelo de líderes con los niveles, el dado y lo que sube', () => {
+    const start = run(
+      setup(),
+      { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' },
+      { type: 'placeUnit', owner: 'orden', kind: 'lord', hex: fromMapCoord(9, 1) },
+    );
+    const lordOrden = Object.values(start.state.units).find((u) => u.owner === 'orden' && u.kind === 'lord')!;
+    const lordCaos = Object.values(start.state.units).find((u) => u.owner === 'caos' && u.kind === 'lord')!;
+    const game = run(start, { type: 'fightLeaders', kind: 'lord', attacker: 'orden', attackerIds: [lordOrden.id], defenderIds: [lordCaos.id, 'u2'] });
+    const [duel] = buildLog(game.history, undoableSteps(start), nameOf);
+    expect(duel!.text).toBe('Lord contra Lord en Lavidian (8, 1): Lord de Orden (nivel 1) contra Lord de Caos (nivel 1).');
+    expect(duel!.details[0]).toMatch(/^Diferencia de niveles 0; el atacante tira y sale un [1-6]\.$/);
+    expect(duel!.rules).toEqual(['8f', 'lvl']);
+  });
+
+  it('cuenta que un Wizard empieza a estudiar y que ya no estudia', () => {
+    const start = run(setup(), { type: 'placeUnit', owner: 'caos', kind: 'wizard', hex: LAVIDIAN });
+    const wizard = Object.values(start.state.units).find((u) => u.kind === 'wizard')!;
+    const studying = run(start, { type: 'startStudy', leaderId: wizard.id });
+    expect(buildLog(studying.history, undoableSteps(start), nameOf)[0]).toMatchObject({ text: 'Wizard de Caos empieza a estudiar magia en Lavidian (8, 1).', rules: ['5b'] });
+    const stopped = run(studying, { type: 'stopStudy', leaderId: wizard.id });
+    expect(buildLog(stopped.history, undoableSteps(start), nameOf)[0]!.text).toBe('Wizard de Caos deja de estudiar.');
+    // Cuatro turnos seguidos después, sube de nivel y lo dice el cambio de turno.
+    let game = studying;
+    for (let i = 0; i < 4; i++) game = run(game, { type: 'advanceTurn' });
+    const [turn] = buildLog(game.history, undoableSteps(start), nameOf);
+    expect(turn!.details.some((d) => /cuatro turnos seguidos de estudio.*Wizard de Caos \(a 2\)/.test(d))).toBe(true);
+  });
+
+  it('las ventanas de reglas conocen los duelos y sus dos tablas', () => {
+    expect(rule('8f').title).toBe('Duelos de líderes');
+    expect(rule('lvl').table).toBe('lvl');
+    expect(rule('wvw').table).toBe('wvw');
   });
 
   it('lista unidades agrupadas', () => {

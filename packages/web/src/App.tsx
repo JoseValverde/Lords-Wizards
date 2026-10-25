@@ -16,6 +16,7 @@ import {
   readGameFile,
   stackReach,
   strengthLabel,
+  studyProblem,
   toGameFile,
   turnInfo,
   undo,
@@ -529,6 +530,11 @@ export function App() {
               }
               attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
               onAttack={(attacker) => combat.start(selectedHex, attacker)}
+              turn={state.turn}
+              studyProblem={(unit) => studyProblem(state, unit)}
+              onStartStudy={(id) => run({ type: 'startStudy', leaderId: id }, () => 'El Wizard empieza a estudiar magia: cuatro turnos seguidos aquí, sin moverse ni combatir.')}
+              onStopStudy={(id) => run({ type: 'stopStudy', leaderId: id }, () => 'El Wizard deja de estudiar.')}
+              onSetLevel={(id, level) => run({ type: 'setLevel', unitId: id, level }, () => `Nivel puesto a ${level}.`)}
             />
           )}
           <TurnTrack

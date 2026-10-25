@@ -4,11 +4,11 @@ Cómo se juega a *Lords & Wizards* en esta mesa digital. No sustituye al reglame
 
 ## Qué hace la mesa y qué no
 
-La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y los objetos mágicos. Del reglamento, hace cumplir el **movimiento**: cuenta los puntos de movimiento (MP) de cada ficha y no deja ir más allá de donde llega. Te guía en el **combate**: calcula la columna, tira y te dice las bajas, y lleva la retirada y el avance. Lleva las **ciudades**: las defensas y el monstruo de una ciudad con leyenda, quién está dentro del castillo y quién controla cada ciudad. Y lleva la **economía**: tira la atrición, cobra los ingresos y contrata tropas y unidades especiales, todo desde el panel *Economía*.
+La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y los objetos mágicos. Del reglamento, hace cumplir el **movimiento**: cuenta los puntos de movimiento (MP) de cada ficha y no deja ir más allá de donde llega. Te guía en el **combate**: calcula la columna, tira y te dice las bajas, y lleva la retirada y el avance. Lleva los **líderes**: sus niveles, los duelos de Lord contra Lord y de Wizard contra Wizard, la experiencia de los Lords y el estudio de los Wizards. Lleva las **ciudades**: las defensas y el monstruo de una ciudad con leyenda, quién está dentro del castillo y quién controla cada ciudad. Y lleva la **economía**: tira la atrición, cobra los ingresos y contrata tropas y unidades especiales, todo desde el panel *Economía*.
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Duelos de líderes, objetos mágicos en combate y defensas de ciudad:** todavía a mano.
+- **Objetos mágicos en combate:** todavía a mano. El nivel que suman algunos (túnicas, anillos) también: ponlo con los botones − y + del inspector.
 - **Dos jugadores en una misma ciudad** (uno en el castillo y otro en la ciudad), el ataque «en rosquilla» y retirarse hacia el castillo: todavía no. Mientras haya fichas enemigas en un hex, no se entra.
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
@@ -146,15 +146,16 @@ Se ataca después de mover, a hexes vecinos con fichas de otro jugador.
    - Un río entre el defensor y **todos** los atacantes: una columna más, aunque haya puente. Si alguno ataca sin río de por medio, no cuenta.
 
    Debajo verás los seis resultados posibles, uno por cara del dado.
-4. **Tirar.** *Tirar la ronda 1* tira el dado; el resultado queda marcado y en el registro.
-5. **Bajas.** El panel dice cuántas fichas pierde cada bando. Cada uno marca las suyas (el atacante primero) y pulsa *Quitar las bajas*. Si toca perder más de las que hay, caen todas. Tras las bajas, la fuerza se recalcula.
-6. **Seguir o retirarse.** Si quedan los dos bandos, el atacante dice primero si sigue o intenta retirarse (lo consigue con 1 o 2); después, el defensor. Las fichas dentro de un castillo, las defensas de ciudad y su monstruo no pueden retirarse. Si los dos quieren irse, *Los dos se retiran* acaba la batalla sin tirar.
-7. **Retirada.** Quien se retira arrastra sus pilas a un hex de la zona verde, de uno a tres hexes, sin gastar MP. Con los dos, va primero el defensor, y el atacante no puede entrar en el hex que deja. Las fichas que no tienen adónde ir caen. Pulsa *Retirada hecha* al terminar.
-8. **Avance.** Si un bando cae o se retira solo, el otro puede avanzar **un hex** al que ha quedado libre: marca las fichas y pulsa *Avanzar*. El avance no gasta MP.
+4. **Duelos de líderes.** Si en la batalla hay líderes, antes de la primera ronda hay que resolver los duelos (ver [Líderes](#líderes-y-niveles)). Primero Lord contra Lord y luego Wizard contra Wizard; hasta que están hechos, *Tirar la ronda 1* no se activa.
+5. **Tirar.** *Tirar la ronda 1* tira el dado; el resultado queda marcado y en el registro.
+6. **Bajas.** El panel dice cuántas fichas pierde cada bando. Cada uno marca las suyas (el atacante primero) y pulsa *Quitar las bajas*. Si toca perder más de las que hay, caen todas. Tras las bajas, la fuerza se recalcula.
+7. **Seguir o retirarse.** Si quedan los dos bandos, el atacante dice primero si sigue o intenta retirarse (lo consigue con 1 o 2); después, el defensor. Las fichas dentro de un castillo, las defensas de ciudad y su monstruo no pueden retirarse. Si los dos quieren irse, *Los dos se retiran* acaba la batalla sin tirar.
+8. **Retirada.** Quien se retira arrastra sus pilas a un hex de la zona verde, de uno a tres hexes, sin gastar MP. Con los dos, va primero el defensor, y el atacante no puede entrar en el hex que deja. Las fichas que no tienen adónde ir caen. Pulsa *Retirada hecha* al terminar.
+9. **Avance.** Si un bando cae o se retira solo, el otro puede avanzar **un hex** al que ha quedado libre: marca las fichas y pulsa *Avanzar*. El avance no gasta MP.
 
 Cada paso es una acción normal: queda en el registro y se puede deshacer. La ✕ del panel lo cierra cuando queráis.
 
-Lo que el panel aún no hace: los duelos de Lords y Wizards, los objetos mágicos en combate, y el ataque "en rosquilla" desde el castillo y desde fuera a la vez.
+Lo que el panel aún no hace: los objetos mágicos en combate, y el ataque "en rosquilla" desde el castillo y desde fuera a la vez.
 
 Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar, sale lo mismo. Así nadie puede repetir una tirada que no le gusta.
 
@@ -241,6 +242,19 @@ Cada ficha de un hex con castillo está dentro o fuera. En el inspector verás *
 
 Quien llega con fichas a una ciudad o pueblo sin leyenda y sin enemigos lo controla, y la mesa lo apunta sola. Lo mismo vale para un pueblo, que no tiene leyenda: basta con entrar. Si dejas una ciudad vacía, sigue siendo tuya hasta que otro entre. El panel Economía propone el cambio cuando hay fichas sobre una ciudad que figura de otro, por si las pusisteis a mano.
 
+## Líderes y niveles
+
+Cada Lord y cada Wizard tiene un **nivel**, que empieza en 1 y se ve en la esquina de arriba a la izquierda de su ficha y en el inspector. Los niveles no se pierden.
+
+- **Los Lords suben solos** un nivel al acabar cada atrición (turnos 6, 12 y 18 de cada año). Lo verás en el registro al pasar el turno.
+- **Un Wizard sube estudiando.** Con el Wizard en una ciudad o en unas ruinas, y sin haberlo movido en el turno, pulsa *Estudiar* en el inspector. Si aguanta **cuatro turnos seguidos** sin moverse ni combatir ni contratar, sube un nivel. Moverlo o meterlo en un duelo interrumpe el estudio; lo de no contratar, lo vigiláis vosotros. *Dejar de estudiar* lo cancela.
+- **Los duelos** se tiran en el panel de combate, una vez por batalla y antes de la primera ronda. Cada bando cuenta su líder de ese tipo con más nivel; si no tiene, cuenta 0. La mesa resta el nivel del defensor al del atacante, enseña los seis resultados de esa fila y tira el dado del atacante:
+  - **Lord contra Lord:** cada bando pierde las fichas que diga la tabla, a su elección (los líderes no cuentan como fichas).
+  - **Wizard contra Wizard:** igual, y además los resultados **R** y **L** desplazan la tabla de combate de la batalla entera a la derecha (a favor del atacante) o a la izquierda (a favor del defensor). El panel lo explica entre las razones de la columna.
+  - Un asterisco sube un nivel al líder de ese lado, pero solo si enfrente hay algún líder. Un Lord contra unidades sin líder, o contra un Wizard, usa su nivel como diferencia.
+- **El líder local de una ciudad con leyenda** entra en los duelos con el tipo y el nivel que salieron en sus dados.
+- **Corregir a mano:** los botones − y + del inspector cambian el nivel de un líder, para arreglar un error o preparar una partida empezada. Queda en el registro.
+
 ## Oro y objetos mágicos
 
 - **Talentos de Oro:** elige una cantidad y súmala (+) o réstala (−) a cada jugador. *Dar* pasa oro de un jugador a otro: préstamos, pagos, rescates. Los ingresos y las contrataciones no se hacen aquí, sino en el panel *Economía*.
@@ -284,6 +298,9 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **Una unidad especial encontrada se contrata en ese turno o se pierde.** El reglamento solo lo dice de los dragones; la mesa lo aplica a todas.
 - **Las defensas de ciudad no se retiran ni sufren la atrición,** y el monstruo defiende con su fuerza impresa sin el +1 de la ciudad (reglas 10e y 22). Las defensas más débiles deberían caer primero (regla 10d); la mesa no lo exige.
 - **Nadie entra en una ciudad mientras haya fichas enemigas en ella,** aunque estén solo en el castillo. El reglamento sí lo permite (reglas 9d y 9e), pero eso llega más adelante.
+- **El duelo de líderes se hace una sola vez por batalla,** antes de la primera ronda. El reglamento lo sitúa "tras anunciar el combate" y no lo repite en cada ronda.
+- **Los líderes no cuentan como fichas de baja** en los duelos; si no hay tantas fichas como pide la tabla, caen todas (regla 8c.3).
+- **Los asteriscos de Wizard contra Wizard sí suben nivel.** La hoja de Lord contra Lord dice al final que un Wizard que usa magia no sube de nivel, aunque la tabla lo marque, lo que choca con la regla 5b.1 b. La mesa da el nivel que marca la tabla.
 - **El río en combate desplaza una columna, y solo si todos los atacantes lo cruzan,** como dice la regla 8e.2. La tabla de terreno dice "+3".
 
 Si en vuestra mesa preferís otra cosa, acordadlo antes de empezar.

@@ -12,7 +12,7 @@ import {
   type UnitId,
 } from '@lw/engine';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { ALIGNMENT_COLORS, Stack, UNOWNED_COLOR } from './Counter.tsx';
+import { ALIGNMENT_COLORS, levelBadge, Stack, UNOWNED_COLOR } from './Counter.tsx';
 import { CastleBadge, LegendToken } from './Markers.tsx';
 import { gridPath, hexPath, hexPoints, hexRadius, isMapHex, layout, worldSize } from './mapData.ts';
 import {
@@ -308,7 +308,7 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
   const stackElement = (hex: Hex, units: readonly Unit[], at: Point, isDragged: boolean, key: string) => (
     <Stack
       key={key}
-      units={units.map((u) => ({ id: u.id, kind: u.kind, color: unitColor(state, u) }))}
+      units={units.map((u) => ({ id: u.id, kind: u.kind, color: unitColor(state, u), level: levelBadge(u) }))}
       x={at.x}
       y={at.y}
       size={COUNTER_SIZE}

@@ -4,6 +4,8 @@ import {
   attritionPool,
   counterLabel,
   incomeOf,
+  leaderName,
+  levelOf,
   magicItem,
   MONSTERS,
   movePoints,
@@ -58,6 +60,15 @@ export function listUnits(kinds: readonly string[]): string {
   if (parts.length <= 1) return parts.join('');
   return `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
 }
+
+/** "Lord de Orden", "Wizard de Caos" o, si es el líder local de una ciudad, "el Wizard local de la ciudad". */
+const leaderLabel = (state: GameState, id: string | null): string => {
+  const u = id ? state.units[id] : undefined;
+  if (!u) return 'ningún líder';
+  return u.owner === null ? `el ${leaderName(u)} de la ciudad` : `${leaderName(u)} de ${playerName(state, u.owner)}`;
+};
+
+const losesText = (n: number, who: string): string => (n === 0 ? `${who} no pierde nada` : `${who} pierde ${n === 1 ? '1 ficha' : `${n} fichas`}`);
 
 /** Pasa a minúscula solo la primera letra: "Monstruo F" → "monstruo F". */
 const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
@@ -256,9 +267,67 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         );
         rules.push('14');
       }
+      const levelled = events.filter((e) => e.type === 'LevelChanged');
+      const byExperience = levelled.filter((e) => e.reason === 'experience');
+      const byStudy = levelled.filter((e) => e.reason === 'study');
+      if (byExperience.length > 0) {
+        details.push(`Por la experiencia, suben de nivel: ${byExperience.map((e) => `${leaderLabel(before, e.unitId)} (a ${e.level})`).join(', ')}.`);
+        rules.push('5a');
+      }
+      if (byStudy.length > 0) {
+        details.push(`Cumplen cuatro turnos seguidos de estudio y suben de nivel: ${byStudy.map((e) => `${leaderLabel(before, e.unitId)} (a ${e.level})`).join(', ')}.`);
+        rules.push('5b');
+      }
       if (next.year !== ended.year) details.push(`Empieza el año ${next.year}.`);
       return { text: `Empieza el turno ${next.turnOfYear} del año ${next.year}, en ${next.monthName}.`, details, rules };
     }
+
+    case 'LeadersEngaged': {
+      const kindName = first.kind === 'lord' ? 'Lord' : 'Wizard';
+      const side = (id: string | null, level: number) => (id ? `${leaderLabel(before, id)} (nivel ${level})` : `sin ${kindName} (cuenta como 0)`);
+      const difference = Math.max(-7, Math.min(7, first.attackerLevel - first.defenderLevel));
+      const details: string[] = [
+        `Diferencia de niveles ${difference > 0 ? `+${difference}` : difference < 0 ? `−${-difference}` : '0'}; el atacante tira y sale un ${first.die}.`,
+        `${capitalize(losesText(first.attackerLoss, 'el atacante'))} y ${losesText(first.defenderLoss, 'el defensor')}, a su elección. El atacante dice primero cuáles.`,
+      ];
+      if (first.shift !== 0) {
+        const n = Math.abs(first.shift);
+        details.push(`La tabla de combate normal se desplaza ${n === 1 ? '1 columna' : `${n} columnas`} a la ${first.shift > 0 ? 'derecha, a favor del atacante' : 'izquierda, a favor del defensor'}.`);
+      }
+      if (first.gains.length > 0) details.push(`Sube de nivel: ${first.gains.map((id) => `${leaderLabel(before, id)} (a ${levelOf(before.units[id]!) + 1})`).join(' y ')}.`);
+      else details.push('Ningún líder sube de nivel.');
+      const studying = first.involved.filter((id) => before.units[id]?.studySince !== undefined);
+      if (studying.length > 0) details.push(`${studying.map((id) => leaderLabel(before, id)).join(' y ')} deja de estudiar.`);
+      return {
+        text: `${kindName} contra ${kindName} ${place(first.hex, nameOf, 'en')}: ${side(first.attackerLeader, first.attackerLevel)} contra ${side(first.defenderLeader, first.defenderLevel)}.`,
+        details,
+        rules: ['8f', first.kind === 'lord' ? 'lvl' : 'wvw'],
+      };
+    }
+
+    case 'LevelChanged': {
+      const unit = before.units[first.unitId];
+      return {
+        text: `Se pone a mano el nivel de ${leaderLabel(before, first.unitId)}: de ${unit ? levelOf(unit) : '?'} a ${first.level}.`,
+        details: ['Es una corrección: los niveles no bajan en el juego, salvo por un Bastón de Golpear.'],
+        rules: [unit?.kind === 'wizard' ? '5b' : '5a'],
+      };
+    }
+
+    case 'StudyStarted': {
+      const unit = before.units[first.unitId];
+      return {
+        text: `${leaderLabel(before, first.unitId)} empieza a estudiar magia${unit ? ` ${place(unit.hex, nameOf, 'en')}` : ''}.`,
+        details: [
+          'A los cuatro turnos seguidos, sin moverse ni combatir ni contratar, sube un nivel.',
+          'Si se mueve o entra en un duelo, el estudio se interrumpe; lo de no contratar lo vigila el jugador.',
+        ],
+        rules: ['5b'],
+      };
+    }
+
+    case 'StudyStopped':
+      return { text: `${leaderLabel(before, first.unitId)} deja de estudiar.`, details: ['Para subir de nivel estudiando hay que volver a empezar los cuatro turnos.'], rules: ['5b'] };
 
     case 'CastlePlaced':
       return {

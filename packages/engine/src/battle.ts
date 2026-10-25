@@ -34,6 +34,11 @@ export type CastleTarget = 'city' | 'hex';
 
 export interface BattleOptions {
   readonly target?: CastleTarget;
+  /**
+   * Columnas que ha desplazado el duelo de Wizard contra Wizard (regla 8g): positivo a la derecha,
+   * a favor del atacante; negativo a la izquierda, a favor del defensor.
+   */
+  readonly leaderShift?: number;
 }
 
 export interface BattleOdds {
@@ -154,8 +159,10 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   if (river === 'all') reasons.push('Río entre el defensor y todos los atacantes: 1 columna más a la izquierda (regla 8e.2).');
   if (river === 'some') reasons.push('Río solo frente a parte de los atacantes: no da ventaja (regla 8e.2).');
 
+  const leaderShift = options.leaderShift ?? 0;
+  if (leaderShift !== 0) reasons.push(`Duelo de Wizards: ${columnsText(Math.abs(leaderShift))} a la ${leaderShift > 0 ? 'derecha, a favor del atacante' : 'izquierda, a favor del defensor'} (regla 8g).`);
   const difference = attack - defense;
-  const column = shiftColumn(crtColumnIndex(difference), -shift);
+  const column = shiftColumn(crtColumnIndex(difference), leaderShift - shift);
   return {
     attackers,
     defenders,

@@ -26,8 +26,9 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
       'Suma el ataque de las fichas marcadas y la defensa del hex atacado, aplica terreno, ciudad, castillo y río, y da la columna de la tabla de combate con sus seis resultados.',
       'Tira cada ronda, propone las bajas, y lleva la retirada (arrastrando en la zona verde) y el avance de un hex. Cada paso se puede deshacer.',
       'En una ciudad con leyenda, declara el ataque para ver sus defensas; con fichas dentro y fuera del castillo, elige a quién atacas.',
+      'Si hay líderes, antes de la primera ronda se tiran los duelos de Lord contra Lord y de Wizard contra Wizard con sus niveles: quitan fichas, suben niveles y el de Wizards desplaza la columna.',
     ],
-    rules: ['8', 'crt', '8c', 'tec', '9', '10'],
+    rules: ['8', 'crt', '8c', 'tec', '9', '10', '8f'],
   },
   economy: {
     title: 'Economía',
@@ -86,9 +87,9 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     title: 'Inspector del hex',
     body: [
       'Las fichas del hex tocado. Marca cuáles mover: al arrastrar la pila se mueven solo las marcadas.',
-      'También sirve para añadir o retirar fichas y para descubrir la leyenda de la ciudad.',
+      'También sirve para añadir o retirar fichas, para descubrir la leyenda de la ciudad y, en los líderes, para ver su nivel, poner a estudiar a un Wizard o corregir el nivel a mano.',
     ],
-    rules: ['7a.2', '3', '11'],
+    rules: ['7a.2', '3', '11', '5a', '5b'],
   },
   zoom: {
     title: 'Zoom',

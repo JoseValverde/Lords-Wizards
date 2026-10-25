@@ -1,6 +1,6 @@
-import { counterLabel, MONSTERS, movePoints, strengthLabel, UNIT_TYPES, unitType, type Castle, type Hex, type Legend, type Player, type PlayerId, type Race, type Unit, type UnitId } from '@lw/engine';
+import { counterLabel, isLeaderUnit, leaderName, levelOf, MAX_LEVEL, MONSTERS, movePoints, START_LEVEL, STUDY_TURNS, strengthLabel, UNIT_TYPES, unitType, type Castle, type Hex, type Legend, type Player, type PlayerId, type Race, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
-import { ALIGNMENT_COLORS, CounterFace, UNOWNED_COLOR, unitName } from '../Counter.tsx';
+import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { describeHex, placeAt } from '../mapData.ts';
 
 const RACE_NAMES: Record<Race, string> = {
@@ -40,6 +40,14 @@ interface StackInspectorProps {
   /** Jugadores que pueden atacar este hex; vacío si nadie puede. */
   readonly attackers: readonly Player[];
   readonly onAttack: (attacker: PlayerId) => void;
+  /** Turno en curso, para contar los turnos de estudio de un Wizard (regla 5b.1). */
+  readonly turn: number;
+  /** Por qué un Wizard no puede ponerse a estudiar ahora, o null si puede. */
+  readonly studyProblem: (unit: Unit) => string | null;
+  readonly onStartStudy: (unitId: UnitId) => void;
+  readonly onStopStudy: (unitId: UnitId) => void;
+  /** Corrige el nivel de un líder a mano. */
+  readonly onSetLevel: (unitId: UnitId, level: number) => void;
 }
 
 export function StackInspector({
@@ -62,6 +70,11 @@ export function StackInspector({
   onSetControl,
   attackers,
   onAttack,
+  turn,
+  studyProblem,
+  onStartStudy,
+  onStopStudy,
+  onSetLevel,
 }: StackInspectorProps) {
   const [taker, setTaker] = useState<PlayerId>(players[0]?.id ?? '');
   const placeHere = placeAt(hex);
@@ -207,12 +220,14 @@ export function StackInspector({
                 <li key={u.id} className="stack-list__row">
                   <input type="checkbox" checked={selected.includes(u.id)} onChange={() => onToggle(u.id)} aria-label={`Marcar ${unitName(u.kind)}`} />
                   <svg width={40} height={40} viewBox="-22 -22 44 44" aria-hidden="true">
-                    <CounterFace kind={u.kind} color={colorOf(u)} size={40} />
+                    <CounterFace kind={u.kind} color={colorOf(u)} size={40} level={levelBadge(u)} />
                   </svg>
                   <span className="stack-list__text">
-                    <span className="stack-list__name">{unitName(u.kind)}</span>
+                    <span className="stack-list__name">{isLeaderUnit(u) && u.owner === null ? leaderName(u) : unitName(u.kind)}</span>
                     <span className="stack-list__meta">
                       {t ? strengthLabel(t) : ''} · {ownerName}
+                      {isLeaderUnit(u) && <span className="stack-list__level"> · nivel {levelOf(u)}</span>}
+                      {u.studySince !== undefined && <span className="stack-list__level"> · estudiando, turno {Math.min(STUDY_TURNS, turn - u.studySince + 1)} de {STUDY_TURNS}</span>}
                       {u.inCastle && <span className="stack-list__castle"> · en el castillo</span>}
                       {mp.move > 0 && (
                         <span className={mp.left === 0 ? 'stack-list__mp stack-list__mp--out' : 'stack-list__mp'}>
@@ -221,6 +236,26 @@ export function StackInspector({
                         </span>
                       )}
                     </span>
+                    {isLeaderUnit(u) && (
+                      <span className="stack-list__leader">
+                        {u.kind === 'wizard' &&
+                          (u.studySince !== undefined ? (
+                            <button type="button" className="button button--small" onClick={() => onStopStudy(u.id)}>
+                              Dejar de estudiar
+                            </button>
+                          ) : (
+                            <button type="button" className="button button--small" disabled={studyProblem(u) !== null} title={studyProblem(u) ?? `Cuatro turnos seguidos aquí, sin moverse ni combatir, suben un nivel`} onClick={() => onStartStudy(u.id)}>
+                              Estudiar
+                            </button>
+                          ))}
+                        <button type="button" className="button button--small" disabled={levelOf(u) <= START_LEVEL} onClick={() => onSetLevel(u.id, levelOf(u) - 1)} aria-label={`Bajar a mano el nivel de ${unitName(u.kind)}`} title="Corregir el nivel a mano">
+                          −
+                        </button>
+                        <button type="button" className="button button--small" disabled={levelOf(u) >= MAX_LEVEL} onClick={() => onSetLevel(u.id, levelOf(u) + 1)} aria-label={`Subir a mano el nivel de ${unitName(u.kind)}`} title="Corregir el nivel a mano">
+                          +
+                        </button>
+                      </span>
+                    )}
                   </span>
                   <button type="button" className="button button--ghost" onClick={() => onRemove(u.id)} aria-label={`Retirar ${unitName(u.kind)}`} title="Retirar del mapa">
                     ✕

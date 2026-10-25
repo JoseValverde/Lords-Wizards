@@ -1,6 +1,7 @@
 import type { LegendDeal } from './deal.ts';
 import type { SearchGround } from './economy.ts';
 import type { Hex } from './hex.ts';
+import type { LeaderKind } from './leaders.ts';
 import type { RngState } from './rng.ts';
 import type { Alignment, CastleId, LegendId, PlayerId, UnitId } from './state.ts';
 
@@ -103,7 +104,38 @@ export type GameEvent =
       readonly kind: string;
       readonly unitId: UnitId;
       readonly paid: { readonly gold: number } | { readonly item: LegendId };
-    };
+    }
+  /**
+   * Duelo de líderes al empezar una batalla (reglas 8f y 8g): los niveles de cada bando,
+   * el dado de la tabla y lo que sale. Los líderes de `gains` suben un nivel; `involved`
+   * son todos los líderes de la batalla, y quien estudiaba deja de estudiar.
+   */
+  | {
+      readonly type: 'LeadersEngaged';
+      readonly kind: LeaderKind;
+      readonly attacker: PlayerId;
+      readonly hex: Hex;
+      readonly attackerLeader: UnitId | null;
+      readonly defenderLeader: UnitId | null;
+      readonly attackerLevel: number;
+      readonly defenderLevel: number;
+      readonly die: number;
+      readonly attackerLoss: number;
+      readonly defenderLoss: number;
+      /** Wizard contra Wizard: columnas que desplaza la tabla de combate; positivo a favor del atacante. */
+      readonly shift: number;
+      readonly gains: readonly UnitId[];
+      readonly involved: readonly UnitId[];
+      readonly rng: RngState;
+    }
+  /** Un líder cambia de nivel por la experiencia (regla 23h), el estudio (23i) o a mano; el duelo lo hace en LeadersEngaged. */
+  | { readonly type: 'LevelChanged'; readonly unitId: UnitId; readonly level: number; readonly reason: LevelReason }
+  /** Un Wizard empieza a estudiar magia (regla 23i) o lo deja. */
+  | { readonly type: 'StudyStarted'; readonly unitId: UnitId }
+  | { readonly type: 'StudyStopped'; readonly unitId: UnitId };
+
+/** Por qué cambia el nivel de un líder: la experiencia de un Lord, el estudio de un Wizard, o una corrección a mano. */
+export type LevelReason = 'experience' | 'study' | 'manual';
 
 /** Lo que un jugador pide hacer. El motor lo valida y lo convierte en eventos. */
 export type Command =
@@ -155,4 +187,14 @@ export type Command =
   /** Tira el precio del dragón encontrado: 10 GT por el dado. */
   | { readonly type: 'rollDragonPrice'; readonly leaderId: UnitId }
   /** Contrata la unidad especial encontrada. Un dragón se paga con un objeto mágico (item) o con su precio en GT. */
-  | { readonly type: 'hireSpecial'; readonly leaderId: UnitId; readonly item?: LegendId };
+  | { readonly type: 'hireSpecial'; readonly leaderId: UnitId; readonly item?: LegendId }
+  /**
+   * Duelo de líderes de una batalla (reglas 8f y 8g), antes de la primera ronda: tira el dado de la
+   * tabla de Lord contra Lord o de Wizard contra Wizard con los líderes de cada bando.
+   */
+  | { readonly type: 'fightLeaders'; readonly kind: LeaderKind; readonly attacker: PlayerId; readonly attackerIds: readonly UnitId[]; readonly defenderIds: readonly UnitId[] }
+  /** Un Wizard empieza a estudiar magia en una ciudad o unas ruinas; a los cuatro turnos seguidos, sube un nivel (regla 23i). */
+  | { readonly type: 'startStudy'; readonly leaderId: UnitId }
+  | { readonly type: 'stopStudy'; readonly leaderId: UnitId }
+  /** Pone a mano el nivel de un líder: para corregir un error o preparar una partida empezada. */
+  | { readonly type: 'setLevel'; readonly unitId: UnitId; readonly level: number };

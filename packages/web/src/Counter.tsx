@@ -1,4 +1,4 @@
-import { unitType, type Alignment, type UnitSymbol } from '@lw/engine';
+import { isLeaderUnit, levelOf, unitType, type Alignment, type Unit, type UnitSymbol } from '@lw/engine';
 import type { PointerEvent, ReactNode } from 'react';
 
 /** Colores de las fichas del juego: Orden verde, Neutralidad azul, Caos rojo. */
@@ -15,11 +15,16 @@ const INK = '#1c1a17';
 
 export const unitName = (kind: string): string => unitType(kind)?.name ?? kind;
 
+/** Nivel que lleva la ficha de un líder; undefined en lo que no es un líder. */
+export const levelBadge = (u: Pick<Unit, 'kind' | 'leaderKind' | 'level'>): number | undefined => (isLeaderUnit(u) ? levelOf(u) : undefined);
+
 interface CounterFaceProps {
   readonly kind: string;
   readonly color: string;
   /** Lado de la ficha, en las unidades del SVG que la contiene. */
   readonly size: number;
+  /** Nivel de un líder: se dibuja en la esquina de arriba a la izquierda. */
+  readonly level?: number | undefined;
 }
 
 /**
@@ -27,7 +32,7 @@ interface CounterFaceProps {
  * arriba, letra de raza o color al lado, y ataque-defensa-movimiento abajo.
  * Se dibuja centrada en (0, 0).
  */
-export function CounterFace({ kind, color, size: s }: CounterFaceProps) {
+export function CounterFace({ kind, color, size: s, level }: CounterFaceProps) {
   const type = unitType(kind);
   return (
     <g>
@@ -36,6 +41,14 @@ export function CounterFace({ kind, color, size: s }: CounterFaceProps) {
         <>
           <rect x={-s * 0.2} y={-s * 0.42} width={s * 0.4} height={s * 0.4} fill="none" stroke={INK} strokeWidth={s * 0.02} />
           <g transform={`translate(0 ${-s * 0.22}) scale(${s})`}>{symbolGlyph(type.symbol)}</g>
+          {level !== undefined && (
+            <g>
+              <circle cx={-s * 0.34} cy={-s * 0.22} r={s * 0.13} fill={INK} />
+              <text x={-s * 0.34} y={-s * 0.22 + s * 0.085} fontSize={s * 0.22} fontWeight={700} textAnchor="middle" fill="#ece8df" fontFamily="Helvetica, Arial, sans-serif">
+                {level}
+              </text>
+            </g>
+          )}
           {type.mark && (
             <text x={s * 0.33} y={-s * 0.12} fontSize={s * 0.26} fontWeight={700} textAnchor="middle" fill={INK} fontFamily="Georgia, serif">
               {type.mark}
@@ -115,7 +128,7 @@ function symbolGlyph(symbol: UnitSymbol): ReactNode {
 }
 
 interface StackProps {
-  readonly units: readonly { readonly id: string; readonly kind: string; readonly color: string }[];
+  readonly units: readonly { readonly id: string; readonly kind: string; readonly color: string; readonly level?: number | undefined }[];
   readonly x: number;
   readonly y: number;
   readonly size: number;
@@ -148,7 +161,7 @@ export function Stack({ units, x, y, size, dragging, onPointerDown }: StackProps
         const depth = shown.length - 1 - i;
         return (
           <g key={u.id} transform={`translate(${depth * step} ${depth * step})`}>
-            <CounterFace kind={u.kind} color={u.color} size={size} />
+            <CounterFace kind={u.kind} color={u.color} size={size} level={u.level} />
           </g>
         );
       })}

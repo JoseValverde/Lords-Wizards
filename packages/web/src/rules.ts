@@ -19,7 +19,7 @@ export interface RuleRef {
   /** Contradicciones o huecos del reglamento que afectan a la regla, y qué hace la mesa. */
   readonly note?: string;
   /** Tabla que la ventana dibuja debajo del resumen. */
-  readonly table?: 'crt' | 'tec';
+  readonly table?: 'crt' | 'tec' | 'lvl' | 'wvw';
 }
 
 const RULES: readonly RuleRef[] = [
@@ -65,8 +65,9 @@ const RULES: readonly RuleRef[] = [
     pdfPage: 23,
     summary: [
       'Empiezan con 120 GT y 3 de infantería ligera de su alineamiento, en una ciudad con castillo.',
-      'Suben de nivel con la experiencia, cada tres meses, y al ganar un duelo contra otro Lord.',
+      'Suben de nivel con la experiencia, al acabar cada atrición (cada seis turnos, tres meses), y al ganar un duelo contra otro Lord. Los niveles no se pierden.',
     ],
+    note: 'La mesa sube a los Lords solos al pasar el turno 6, 12 y 18 de cada año. El Lord que sustituye a otro eliminado (regla Opcional de captura) tiene que esperar seis turnos: eso llega con la captura.',
   },
   {
     id: '5b',
@@ -78,6 +79,7 @@ const RULES: readonly RuleRef[] = [
       'Empiezan con 75 GT y 2 de ballesteros de su alineamiento, en una ciudad con castillo.',
       'Suben de nivel estudiando cuatro turnos seguidos en una ciudad o en unas ruinas, sin combatir ni contratar, o al ganar un duelo mágico.',
     ],
+    note: 'La mesa cuenta los cuatro turnos desde que el jugador pulsa "Estudiar", con el Wizard quieto. Moverlo o meterlo en un duelo interrumpe el estudio; que no contrate mientras estudia lo vigila el jugador, porque el reglamento no dice qué líder paga cada contratación.',
   },
   {
     id: '5c',
@@ -145,6 +147,19 @@ const RULES: readonly RuleRef[] = [
       'Tras la primera ronda, un bando puede intentar retirarse sacando 1 o 2 en un dado, y se aleja de uno a tres hexes.',
     ],
     note: 'Esta regla dice que, si se retiran los dos, primero lo hace el defensor; la hoja de la tabla de combate dice que el atacante. La mesa sigue la regla: el atacante declara primero, si los dos quieren irse la batalla acaba sin tirar, se retira antes el defensor y el atacante no puede entrar en el hex que deja.',
+  },
+  {
+    id: '8f',
+    label: 'Reglas 8f a 8h',
+    title: 'Duelos de líderes',
+    page: 15,
+    pdfPage: 33,
+    summary: [
+      'Al empezar una batalla, si hay líderes, cada bando anuncia el nivel del suyo. Primero Lord contra Lord y luego Wizard contra Wizard: el nivel del defensor se resta al del atacante, y el atacante tira un dado en la tabla.',
+      'Con varios Lords o Wizards cuenta el de más nivel. Contra unidades sin líder, o contra el otro tipo de líder, solo cuenta su nivel: el otro vale 0. Cada bando pierde las fichas que diga la tabla, a su elección.',
+      'Un asterisco sube un nivel al líder de ese bando, solo si enfrente hay algún líder. Los niveles no se pierden. En Wizard contra Wizard, R y L desplazan la tabla de combate de esa batalla a la derecha o a la izquierda.',
+    ],
+    note: 'El reglamento dice que el duelo va "tras anunciar el combate" y no lo repite en cada ronda: la mesa lo hace una vez, antes de la primera. Los líderes no cuentan como fichas de baja; si no hay tantas fichas como pide la tabla, caen todas (8c.3). La hoja de Lord contra Lord termina diciendo que un Wizard que usa magia no sube de nivel, aunque la tabla lo marque, lo que choca con la regla 5b.1 b: la mesa da el nivel que marca la tabla de Wizard contra Wizard.',
   },
   {
     id: '9',
@@ -306,7 +321,7 @@ const RULES: readonly RuleRef[] = [
       'Un monstruo descubierto defiende su ciudad junto a las defensas de la ciudad. Su letra dice qué es en la tabla de monstruos.',
       'Los líderes locales (C, D, H, M y N) tiran un dado para saber si son Lord o Wizard y otro para su nivel, y no salen de la ciudad.',
     ],
-    note: 'La mesa pone al monstruo como una ficha con su fuerza impresa (los "dos dragones" o "dos trolls" son una sola ficha) y apunta el tipo y el nivel del líder local. Los niveles y los duelos llegan con el bloque de líderes: de momento un líder local solo defiende con la fuerza de su ficha.',
+    note: 'La mesa pone al monstruo como una ficha con su fuerza impresa (los "dos dragones" o "dos trolls" son una sola ficha) y apunta el tipo y el nivel del líder local. El líder local entra en los duelos con su tipo y su nivel como cualquier otro líder, y sube de nivel si el asterisco se lo da; la ficha sigue sin salir de su ciudad.',
   },
   {
     id: 'mit',
@@ -342,6 +357,29 @@ const RULES: readonly RuleRef[] = [
     ],
     note: 'La hoja dice que, si los dos bandos se retiran, primero lo hace el atacante; la regla 8c2.1 dice que el defensor. La mesa sigue la regla.',
     table: 'crt',
+  },
+  {
+    id: 'lvl',
+    label: 'Hoja LvL',
+    title: 'Lord contra Lord',
+    page: null,
+    pdfPage: 79,
+    summary: [
+      'Filas: nivel del atacante menos el del defensor. Columnas: el dado. A la izquierda de la barra, las fichas que pierde el atacante; a la derecha, las del defensor. El asterisco sube un nivel al Lord de ese lado.',
+    ],
+    note: 'El OCR del reglamento descuadra esta tabla: la de la mesa está transcrita de la imagen.',
+    table: 'lvl',
+  },
+  {
+    id: 'wvw',
+    label: 'Hoja WvW',
+    title: 'Wizard contra Wizard',
+    page: null,
+    pdfPage: 78,
+    summary: [
+      'Como la de Lord contra Lord, pero con resultados R y L: desplazan la tabla de combate normal a la derecha (a favor del atacante) o a la izquierda (a favor del defensor). Con R, el asterisco sube al Wizard atacante; con L, al defensor.',
+    ],
+    table: 'wvw',
   },
   {
     id: 'tec',

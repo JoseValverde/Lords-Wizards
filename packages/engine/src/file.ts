@@ -5,6 +5,7 @@ import { attritionLoss, attritionPool, incomeOf, SEARCH_GROUND_NAMES, searchSucc
 import { MOVE_REASON_RANGE, type GameEvent } from './events.ts';
 import { applyEvent, isMp, MAX_DICE_PER_ROLL, replay, type Game } from './game.ts';
 import { isHex } from './hex.ts';
+import { duelResult, clampDifference, MAX_LEVEL, START_LEVEL } from './leaders.ts';
 import { placeAt } from './places.ts';
 import { legendDefinition, magicItem } from './legends.ts';
 import { rollDice, rollDie, type RngState } from './rng.ts';
@@ -172,6 +173,14 @@ function randomnessMatches(state: GameState, event: GameEvent): boolean {
       const [die, rng] = rollDie(state.rng);
       return die === event.die && same(rng, event.rng);
     }
+    case 'LeadersEngaged': {
+      const [die, rng] = rollDie(state.rng);
+      if (die !== event.die || !same(rng, event.rng)) return false;
+      const result = duelResult(event.kind, clampDifference(event.attackerLevel - event.defenderLevel), die);
+      if (result.attackerLoss !== event.attackerLoss || result.defenderLoss !== event.defenderLoss || result.shift !== event.shift) return false;
+      // Solo suben de nivel los líderes a quienes el asterisco señala.
+      return event.gains.every((id) => (id === event.attackerLeader && result.attackerGains) || (id === event.defenderLeader && result.defenderGains));
+    }
     default:
       return true;
   }
@@ -276,6 +285,20 @@ function eventProblem(e: unknown): string | null {
       const okPaid = isObject(paid) && (('gold' in paid && isInt(paid.gold) && paid.gold >= 0) || ('item' in paid && isLegendId(paid.item)));
       return isId(e.leaderId) && isText(e.kind) && e.kind in SPECIAL_FINDS && isId(e.unitId) && okPaid ? null : 'contratación especial mal formada';
     }
+    case 'LeadersEngaged': {
+      const idList = (v: unknown): v is string[] => Array.isArray(v) && v.every(isId);
+      const okLeaders = (e.attackerLeader === null || isId(e.attackerLeader)) && (e.defenderLeader === null || isId(e.defenderLeader));
+      const okLevels = isInt(e.attackerLevel) && e.attackerLevel >= 0 && e.attackerLevel <= MAX_LEVEL && isInt(e.defenderLevel) && e.defenderLevel >= 0 && e.defenderLevel <= MAX_LEVEL;
+      const okLosses = isInt(e.attackerLoss) && e.attackerLoss >= 0 && isInt(e.defenderLoss) && e.defenderLoss >= 0 && isInt(e.shift) && Math.abs(e.shift) <= 4;
+      return (e.kind === 'lord' || e.kind === 'wizard') && isId(e.attacker) && isHex(e.hex) && okLeaders && okLevels && okLosses && isInt(e.die) && e.die >= 1 && e.die <= 6 && idList(e.gains) && idList(e.involved) && isRngState(e.rng)
+        ? null
+        : 'duelo de líderes mal formado';
+    }
+    case 'LevelChanged':
+      return isId(e.unitId) && isInt(e.level) && e.level >= START_LEVEL && e.level <= MAX_LEVEL && (e.reason === 'experience' || e.reason === 'study' || e.reason === 'manual') ? null : 'cambio de nivel mal formado';
+    case 'StudyStarted':
+    case 'StudyStopped':
+      return isId(e.unitId) ? null : 'estudio mal formado';
     default:
       return `tipo de evento desconocido: ${e.type}`;
   }

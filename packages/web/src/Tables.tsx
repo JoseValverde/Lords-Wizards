@@ -1,4 +1,4 @@
-import { CASTLE, CRT, CRT_COLUMNS, RIVER_CROSSING_COST, ROAD_COST, TERRAIN, TRAIL_COST, type CombatResult, type Terrain } from '@lw/engine';
+import { CASTLE, CRT, CRT_COLUMNS, duelResult, MAX_LEVEL_DIFFERENCE, RIVER_CROSSING_COST, ROAD_COST, TERRAIN, TRAIL_COST, type CombatResult, type DuelResult, type LeaderKind, type Terrain } from '@lw/engine';
 
 const cell = (r: CombatResult) => `${r.attacker || '–'}/${r.defender || '–'}`;
 
@@ -24,6 +24,47 @@ export function CrtTable() {
               <th scope="row">{die}</th>
               {CRT.map((column, i) => (
                 <td key={i}>{cell(column[die - 1]!)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// Una casilla de las tablas de duelo: pérdidas de cada bando con el asterisco donde sube el nivel, o R y L con las columnas.
+export function duelCellText(kind: LeaderKind, r: DuelResult): string {
+  if (kind === 'wizard' && r.shift !== 0) return `${r.shift > 0 ? 'R' : 'L'}${Math.abs(r.shift)}${r.attackerGains || r.defenderGains ? '*' : ''}`;
+  const side = (n: number, star: boolean) => `${n === 0 ? '–' : n}${star ? '*' : ''}`;
+  return `${side(r.attackerLoss, r.attackerGains)}/${side(r.defenderLoss, r.defenderGains)}`;
+}
+
+const DIFFERENCES = Array.from({ length: MAX_LEVEL_DIFFERENCE * 2 + 1 }, (_, i) => MAX_LEVEL_DIFFERENCE - i);
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/** Las tablas de Lord contra Lord y de Wizard contra Wizard: diferencia de niveles por dado. */
+export function DuelTable({ kind }: { readonly kind: LeaderKind }) {
+  return (
+    <div className="table-scroll">
+      <table className="game-table">
+        <caption className="visually-hidden">{kind === 'lord' ? 'Lord contra Lord' : 'Wizard contra Wizard'}: fichas que pierde cada bando y niveles</caption>
+        <thead>
+          <tr>
+            <th scope="col">Niveles</th>
+            {[1, 2, 3, 4, 5, 6].map((die) => (
+              <th key={die} scope="col">
+                {die}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {DIFFERENCES.map((difference) => (
+            <tr key={difference}>
+              <th scope="row">{signed(difference)}</th>
+              {[1, 2, 3, 4, 5, 6].map((die) => (
+                <td key={die}>{duelCellText(kind, duelResult(kind, difference, die))}</td>
               ))}
             </tr>
           ))}

@@ -33,8 +33,8 @@ export function phasesOf(turn: number): Phase[] {
     {
       id: 'combat',
       name: 'Combate',
-      how: 'Toca el hex enemigo y pulsa "Atacar este hex": el panel de combate calcula la columna, tira y te dice las bajas. Una ciudad con leyenda se ataca con todas las fichas: primero declaras el ataque y salen sus defensas. Tras cada ronda, el atacante dice primero si intenta retirarse; si se retiran los dos, se va antes el defensor.',
-      rules: ['8', 'crt', '8c'],
+      how: 'Toca el hex enemigo y pulsa "Atacar este hex": el panel de combate calcula la columna, tira y te dice las bajas. Una ciudad con leyenda se ataca con todas las fichas: primero declaras el ataque y salen sus defensas. Si hay líderes, antes de la primera ronda se tiran los duelos de Lord contra Lord y de Wizard contra Wizard. Tras cada ronda, el atacante dice primero si intenta retirarse; si se retiran los dos, se va antes el defensor.',
+      rules: ['8', 'crt', '8c', '8f'],
     },
   ];
   if (info.attrition) {
