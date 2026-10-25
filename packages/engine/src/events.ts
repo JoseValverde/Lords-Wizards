@@ -133,6 +133,12 @@ export type GameEvent =
   /** Un Wizard empieza a estudiar magia (regla 23i) o lo deja. */
   | { readonly type: 'StudyStarted'; readonly unitId: UnitId }
   | { readonly type: 'StudyStopped'; readonly unitId: UnitId }
+  /** Una ficha embarca en una flota en un puerto (regla 7c.2:1): gasta todo el movimiento de las dos. */
+  | { readonly type: 'UnitEmbarked'; readonly unitId: UnitId; readonly fleetId: UnitId }
+  /** Una ficha desembarca de su flota en un puerto (regla 7c.2:2): gasta todo el movimiento de las dos. */
+  | { readonly type: 'UnitDebarked'; readonly unitId: UnitId }
+  /** Un roc, un narque o un skorre lleva una ficha hasta siete hexes (regla 7d.21): los dos gastan todo su movimiento. */
+  | { readonly type: 'AirTransported'; readonly carrierId: UnitId; readonly unitId: UnitId; readonly to: Hex }
   /**
    * Un líder usa un objeto mágico en una batalla (regla 21c): el dado de eficacia de la hoja MIT
    * (1 a 3 funciona, 4 y 5 nada, 6 se vuelve contra quien lo usa) y, en los objetos que lo piden, un dado por
@@ -223,5 +229,9 @@ export type Command =
       readonly attackerIds: readonly UnitId[];
       readonly defenderIds: readonly UnitId[];
     }
+  /** Embarca fichas en la flota de su hex: cuesta 1 GT por ficha y solo se hace en un puerto (regla 7c.2). */
+  | { readonly type: 'embark'; readonly fleetId: UnitId; readonly unitIds: readonly UnitId[] }
+  /** Desembarca fichas de su flota en el puerto donde está (regla 7c.2). */
+  | { readonly type: 'debark'; readonly unitIds: readonly UnitId[] }
   /** Pone a mano el nivel de un líder: para corregir un error o preparar una partida empezada. */
   | { readonly type: 'setLevel'; readonly unitId: UnitId; readonly level: number };

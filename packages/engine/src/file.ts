@@ -312,6 +312,12 @@ function eventProblem(e: unknown): string | null {
       return isLegendId(e.legendId) && isId(e.leaderId) && (e.side === 'attacker' || e.side === 'defender') && isHex(e.hex) && isInt(e.die) && e.die >= 1 && e.die <= 6 && Array.isArray(e.rolls) && e.rolls.every((r) => isObject(r) && isId(r.unitId) && isInt(r.die) && r.die >= 1 && r.die <= 6) && isRngState(e.rng)
         ? null
         : 'uso de un objeto mal formado';
+    case 'UnitEmbarked':
+      return isId(e.unitId) && isId(e.fleetId) && e.unitId !== e.fleetId ? null : 'embarque mal formado';
+    case 'UnitDebarked':
+      return isId(e.unitId) ? null : 'desembarque mal formado';
+    case 'AirTransported':
+      return isId(e.carrierId) && isId(e.unitId) && e.carrierId !== e.unitId && isHex(e.to) ? null : 'transporte por aire mal formado';
     case 'StudyStarted':
     case 'StudyStopped':
       return isId(e.unitId) ? null : 'estudio mal formado';

@@ -19,6 +19,8 @@ import {
   specialCost,
 } from './economy.ts';
 import { hexDistance, hexEquals, hexKey, isHex } from './hex.ts';
+import { airLiftPair, AIR_LIFT_RANGE, debarkProblem, EMBARK_COST, embarkProblem, isFleet, passengersOf } from './transport.ts';
+import { WORLD } from './world.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
 import {
   bestLeader,
@@ -128,6 +130,16 @@ export function decide(state: GameState, command: Command): DecideResult {
       const from = units[0]!.hex;
       if (units.some((u) => !hexEquals(u.hex, from))) return fail('Las fichas no están en el mismo hex.');
       if (hexEquals(from, command.to)) return fail(units.length === 1 ? 'La ficha ya está en ese hex.' : 'Las fichas ya están en ese hex.');
+      // Una ficha embarcada solo se mueve con su flota (regla 7c.1): sola, tiene que desembarcar antes.
+      const chosen = new Set(command.unitIds);
+      const stranded = units.find((u) => u.carrier !== undefined && !chosen.has(u.carrier));
+      if (stranded) return fail(`${unitType(stranded.kind)?.name ?? 'La ficha'} va embarcada: se mueve con su flota, o desembarca antes en un puerto (regla 7c.2).`);
+      // Un roc, un narque o un skorre con una ficha de su jugador (regla 7d.2): los dos gastan todo su movimiento.
+      const lift = command.reason === undefined ? airLiftPair(units) : null;
+      if (lift) {
+        if (hexDistance(from, command.to) > AIR_LIFT_RANGE) return fail(`Un roc, un narque o un skorre lleva una ficha hasta ${AIR_LIFT_RANGE} hexes (regla 7d.21).`);
+        return ok({ type: 'AirTransported', carrierId: lift.carrier.id, unitId: lift.passenger.id, to: { q: command.to.q, r: command.to.r } });
+      }
       const mp = command.mp;
       if (command.reason !== undefined) {
         if (!(command.reason in MOVE_REASON_RANGE)) return fail('Motivo de movimiento no válido.');
@@ -150,13 +162,17 @@ export function decide(state: GameState, command: Command): DecideResult {
       }
       const spent = new Map(units.map((u, i) => [u.id, mp?.[i]]));
       // Se mueven de abajo arriba para que la pila conserve su orden al llegar.
-      const ordered = [...units].sort((a, b) => a.z - b.z);
+      // Las fichas embarcadas no se mueven por su cuenta: van con su flota, que se mueve antes.
+      const ordered = units.filter((u) => u.carrier === undefined).sort((a, b) => a.z - b.z);
       const moved = ordered.map((u): GameEvent => {
         const cost = spent.get(u.id);
         const to = { q: command.to.q, r: command.to.r };
         if (command.reason) return { type: 'UnitMoved', unitId: u.id, to, reason: command.reason };
         return cost === undefined ? { type: 'UnitMoved', unitId: u.id, to } : { type: 'UnitMoved', unitId: u.id, to, mp: cost };
       });
+      // Las fichas que van en una flota viajan con ella sin gastar nada (regla 7c.1).
+      const riding = units.filter(isFleet).flatMap((fleet) => passengersOf(state, fleet.id));
+      const carried = riding.map((u): GameEvent => ({ type: 'UnitMoved', unitId: u.id, to: { q: command.to.q, r: command.to.r } }));
       // Quien acaba en una ciudad o un pueblo conquistado lo controla (regla 9d): sin leyenda y sin fichas de otros.
       const mover = units[0]!.owner;
       const place = placeAt(command.to);
@@ -168,7 +184,7 @@ export function decide(state: GameState, command: Command): DecideResult {
         legendAt(state, command.to) === undefined &&
         state.control[hexKey(command.to)] !== mover &&
         !Object.values(state.units).some((u) => hexEquals(u.hex, command.to) && u.owner !== mover);
-      return ok(...moved, ...(conquers ? [{ type: 'PlaceControlled', hex: { q: command.to.q, r: command.to.r }, owner: mover } satisfies GameEvent] : []));
+      return ok(...moved, ...carried, ...(conquers ? [{ type: 'PlaceControlled', hex: { q: command.to.q, r: command.to.r }, owner: mover } satisfies GameEvent] : []));
     }
 
     case 'removeUnit': {
@@ -181,7 +197,10 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (new Set(command.unitIds).size !== command.unitIds.length) return fail('Una ficha aparece dos veces.');
       const missing = command.unitIds.find((id) => !state.units[id]);
       if (missing) return fail(`No hay ninguna ficha "${missing}".`);
-      return ok(...command.unitIds.map((unitId): GameEvent => ({ type: 'UnitRemoved', unitId })));
+      // Si cae una flota caen con ella las fichas que lleva (regla 7c.1): no se quitan dos veces.
+      const gone = new Set(command.unitIds);
+      const alone = command.unitIds.filter((id) => !gone.has(state.units[id]!.carrier ?? ''));
+      return ok(...alone.map((unitId): GameEvent => ({ type: 'UnitRemoved', unitId })));
     }
 
     case 'adjustGold': {
@@ -536,6 +555,40 @@ export function decide(state: GameState, command: Command): DecideResult {
       });
     }
 
+    case 'embark': {
+      const fleet = state.units[command.fleetId];
+      if (new Set(command.unitIds).size !== command.unitIds.length) return fail('Una ficha aparece dos veces.');
+      const units: Unit[] = [];
+      for (const id of command.unitIds) {
+        const unit = state.units[id];
+        if (!unit) return fail(`No hay ninguna ficha "${id}".`);
+        units.push(unit);
+      }
+      const problem = embarkProblem(state, WORLD, fleet, units);
+      if (problem) return fail(problem);
+      const player = state.players[fleet!.owner!];
+      if (!player) return fail('La flota no es de ningún jugador.');
+      const cost = units.length * EMBARK_COST;
+      if (cost > player.gold) return fail(`${player.name} tiene ${player.gold} GT y embarcar ${units.length === 1 ? 'una ficha cuesta' : `${units.length} fichas cuesta`} ${cost} (regla 7c.2:1).`);
+      return ok(
+        ...units.map((u): GameEvent => ({ type: 'UnitEmbarked', unitId: u.id, fleetId: fleet!.id })),
+        { type: 'GoldAdjusted', playerId: player.id, amount: -cost, reason: `Embarca ${units.length === 1 ? '1 ficha' : `${units.length} fichas`}` },
+      );
+    }
+
+    case 'debark': {
+      if (new Set(command.unitIds).size !== command.unitIds.length) return fail('Una ficha aparece dos veces.');
+      const units: Unit[] = [];
+      for (const id of command.unitIds) {
+        const unit = state.units[id];
+        if (!unit) return fail(`No hay ninguna ficha "${id}".`);
+        units.push(unit);
+      }
+      const problem = debarkProblem(state, WORLD, units);
+      if (problem) return fail(problem);
+      return ok(...units.map((u): GameEvent => ({ type: 'UnitDebarked', unitId: u.id })));
+    }
+
     case 'startStudy': {
       const wizard = state.units[command.leaderId];
       if (!wizard) return fail('No hay ningún Wizard con ese identificador.');
@@ -607,6 +660,8 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       const unit = requireUnit(state, event.unitId);
       // Un fichero retocado no puede dar a una ficha más movimiento del que tiene.
       const move = unitType(unit.kind)?.move ?? 0;
+      // Una ficha embarcada solo se mueve a donde está su flota (regla 7c.1).
+      if (unit.carrier !== undefined && !hexEquals(requireUnit(state, unit.carrier).hex, event.to)) throw new Error(`Una ficha embarcada no se mueve sola: ${unit.id}`);
       if (event.mp !== undefined && unit.mpSpent + event.mp > move) throw new Error(`Movimiento de más: ${unit.id} gasta ${unit.mpSpent + event.mp} de ${move} MP`);
       // Quien se mueve sale del castillo: dentro de él solo se está en el hex donde está.
       // Y un Wizard que se mueve deja de estudiar: hacen falta cuatro turnos seguidos (regla 5b.1).
@@ -620,7 +675,9 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
 
     case 'UnitRemoved': {
       const unit = requireUnit(state, event.unitId);
-      const { [event.unitId]: _removed, ...units } = state.units;
+      // Si cae una flota, caen con ella las fichas que lleva (regla 7c.1).
+      const sunk = new Set([event.unitId, ...(isFleet(unit) ? passengersOf(state, unit.id).map((u) => u.id) : [])]);
+      const units = Object.fromEntries(Object.entries(state.units).filter(([id]) => !sunk.has(id)));
       if (event.reason !== 'attrition') return { ...state, units };
       // Una baja por atrición cuenta contra lo que dijo el dado: un fichero retocado no puede quitar más.
       const record = unit.owner === null ? undefined : state.attrition[unit.owner];
@@ -773,6 +830,40 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         units = { ...units, [id]: rest };
       }
       return { ...state, rng: event.rng, units };
+    }
+
+    case 'UnitEmbarked': {
+      const unit = requireUnit(state, event.unitId);
+      const fleet = requireUnit(state, event.fleetId);
+      if (!isFleet(fleet) || isFleet(unit) || unit.carrier !== undefined || !hexEquals(unit.hex, fleet.hex)) throw new Error(`Embarque que no toca: ${unit.id}`);
+      // Embarcar gasta todo el movimiento de la ficha y de la flota (regla 7c.2:4).
+      const spend = (u: Unit): Unit => ({ ...u, mpSpent: unitType(u.kind)?.move ?? u.mpSpent });
+      return { ...state, units: { ...state.units, [unit.id]: { ...spend(unit), carrier: fleet.id }, [fleet.id]: spend(fleet) } };
+    }
+
+    case 'UnitDebarked': {
+      const unit = requireUnit(state, event.unitId);
+      const fleet = unit.carrier !== undefined ? requireUnit(state, unit.carrier) : undefined;
+      if (!fleet) throw new Error(`Desembarque que no toca: ${unit.id}`);
+      const { carrier: _off, ...free } = unit;
+      const spend = (u: Unit): Unit => ({ ...u, mpSpent: unitType(u.kind)?.move ?? u.mpSpent });
+      return { ...state, units: { ...state.units, [unit.id]: spend(free as Unit), [fleet.id]: spend(fleet) } };
+    }
+
+    case 'AirTransported': {
+      const carrier = requireUnit(state, event.carrierId);
+      const passenger = requireUnit(state, event.unitId);
+      if (!airLiftPair([carrier, passenger]) || hexDistance(carrier.hex, event.to) > AIR_LIFT_RANGE || hexEquals(carrier.hex, event.to)) throw new Error(`Transporte por aire que no toca: ${carrier.id}`);
+      // Los dos gastan todo su movimiento (regla 7d.21).
+      const arrive = (u: Unit, z: number): Unit => {
+        const { inCastle: _left, studySince: _studying, ...rest } = u;
+        return { ...rest, hex: event.to, z, mpSpent: unitType(u.kind)?.move ?? u.mpSpent };
+      };
+      return {
+        ...state,
+        units: { ...state.units, [carrier.id]: arrive(carrier, state.nextZ), [passenger.id]: arrive(passenger, state.nextZ + 1) },
+        nextZ: state.nextZ + 2,
+      };
     }
 
     case 'ItemUsed': {

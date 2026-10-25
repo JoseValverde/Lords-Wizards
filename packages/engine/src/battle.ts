@@ -14,6 +14,7 @@ import { hexEquals, hexKey, neighbors, type Hex } from './hex.ts';
 import { blockedFor, moveMode, type MapTerrain } from './movement.ts';
 import { placeAt } from './places.ts';
 import { unitsAt } from './stacks.ts';
+import { isFleet } from './transport.ts';
 import type { GameState, PlayerId, Unit, UnitId } from './state.ts';
 import { CASTLE, defenseColumnShift, defenseStrength, TERRAIN, type DefensePosition } from './terrain.ts';
 import { unitType } from './units.ts';
@@ -98,13 +99,15 @@ export function canAttackAcross(map: MapTerrain, from: Hex, to: Hex): boolean {
 /** Fichas de un jugador que pueden atacar un hex: las de los hexes vecinos, salvo a través de un acantilado. */
 export function possibleAttackers(state: GameState, map: MapTerrain, defenderHex: Hex, attacker: PlayerId): Unit[] {
   return Object.values(state.units)
-    .filter((u) => u.owner === attacker && canAttackAcross(map, u.hex, defenderHex))
+    .filter((u) => u.owner === attacker && u.carrier === undefined && canAttackAcross(map, u.hex, defenderHex))
     .sort((a, b) => b.z - a.z);
 }
 
 /** Jugadores con fichas junto a un hex ocupado por otro, que podrían atacarlo. */
 export function possibleAttackerPlayers(state: GameState, map: MapTerrain, defenderHex: Hex): PlayerId[] {
-  const defenders = unitsAt(state, defenderHex);
+  // Una flota en el mar o en un lago no se ataca por tierra (regla 8d).
+  if (isOpenWater(map, defenderHex)) return [];
+  const defenders = unitsAt(state, defenderHex).filter((u) => u.carrier === undefined);
   if (defenders.length === 0 && !isUnconqueredCity(state, defenderHex)) return [];
   const owner = defenders[0]?.owner ?? null;
   const players = new Set<PlayerId>();
@@ -114,6 +117,12 @@ export function possibleAttackerPlayers(state: GameState, map: MapTerrain, defen
   return [...players];
 }
 
+/** Mar o lago: ahí solo hay flotas, y las fichas de tierra no las atacan (regla 8d). */
+const isOpenWater = (map: MapTerrain, hex: Hex): boolean => {
+  const t = map.terrainAt(hex);
+  return t === 'sea' || t === 'lake';
+};
+
 const columnsText = (n: number): string => (n === 1 ? '1 columna' : `${n} columnas`);
 
 /**
@@ -122,8 +131,9 @@ const columnsText = (n: number): string => (n === 1 ? '1 columna' : `${n} column
  * de todos los atacantes, vengan de los hexes que vengan (regla 8a.2.1).
  */
 export function battleOdds(state: GameState, map: MapTerrain, attackerIds: readonly UnitId[], defenderHex: Hex, options: BattleOptions = {}): BattleOdds {
-  const attackers = attackerIds.map((id) => state.units[id]).filter((u) => u !== undefined);
-  const inHex = unitsAt(state, defenderHex);
+  // Las fichas que van en una flota no combaten: si cae la flota, caen con ella (regla 8d).
+  const attackers = attackerIds.map((id) => state.units[id]).filter((u): u is Unit => u !== undefined && u.carrier === undefined);
+  const inHex = unitsAt(state, defenderHex).filter((u) => u.carrier === undefined);
   const problems: string[] = [];
   const reasons: string[] = [];
 
@@ -135,6 +145,7 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   const needsDeclaration = inHex.length === 0 && isUnconqueredCity(state, defenderHex);
 
   if (attackers.length === 0) problems.push('No hay fichas atacando.');
+  if (isOpenWater(map, defenderHex)) problems.push('Una flota en el mar o en un lago no se ataca por tierra: solo las que están en un puerto, un río o la costa (regla 8d).');
   if (needsDeclaration) problems.push('Esta ciudad aún guarda su leyenda: declara el ataque para ver sus defensas (regla 10).');
   else if (defenders.length === 0) problems.push('No hay fichas que atacar en ese hex.');
   const owners = new Set(attackers.map((u) => u.owner));
@@ -146,7 +157,9 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   }
 
   const terrain = map.terrainAt(defenderHex) ?? 'clear';
-  const position: DefensePosition = insiders.length > 0 && !onlyCity ? 'castle' : terrain === 'city' ? 'city' : 'open';
+  // Una flota en un puerto no recibe la ventaja del terreno, y una flota no recibe bonos de líder (regla 8d).
+  const fleetsOnly = defenders.length > 0 && defenders.every(isFleet);
+  const position: DefensePosition = insiders.length > 0 && !onlyCity ? 'castle' : terrain === 'city' && !fleetsOnly ? 'city' : 'open';
 
   // Río: solo si todos los atacantes lo cruzan; un puente no lo anula (regla 8e.2).
   const fromHexes = attackingHexes(attackers);
@@ -184,7 +197,7 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
     strengths.defender.map((s) => s.defense),
     { position, unbonused: defenders.filter(isMonster).length },
   );
-  const shift = defenseColumnShift({ terrain, position, river });
+  const shift = defenseColumnShift({ terrain: fleetsOnly ? 'clear' : terrain, position, river });
 
   if (position === 'castle') reasons.push(`Castillo: +${CASTLE.defensePerUnit} de defensa por ficha y ${columnsText(CASTLE.columnShift)} a la izquierda (regla 9).`);
   else if (position === 'city') reasons.push(`Ciudad: +${TERRAIN.city.defensePerUnit} de defensa por ficha y ${columnsText(TERRAIN.city.columnShift)} a la izquierda.`);

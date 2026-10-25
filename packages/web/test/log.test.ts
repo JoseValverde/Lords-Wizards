@@ -126,6 +126,33 @@ describe('registro', () => {
     throw new Error('Ninguna tirada dio un cuerno que funcione y derribe a alguien');
   });
 
+  it('cuenta el embarque, el viaje de la flota y el desembarque', () => {
+    const start = run(
+      setup(),
+      { type: 'placeUnit', owner: 'caos', kind: 'transport-fleet', hex: LAVIDIAN },
+    );
+    const fleet = Object.values(start.state.units).find((u) => u.kind === 'transport-fleet')!;
+    const infantry = Object.values(start.state.units).filter((u) => u.kind === 'man-light-infantry').map((u) => u.id);
+    let game = run(start, { type: 'embark', fleetId: fleet.id, unitIds: infantry });
+    const [embark] = buildLog(game.history, undoableSteps(start), nameOf);
+    expect(embark!.text).toBe('Caos embarca infantería ligera ×2 en una flota en Lavidian (8, 1).');
+    expect(embark!.details[0]).toBe('Paga 2 GT, uno por ficha. Embarcar gasta todo el movimiento de las fichas y de la flota este turno.');
+    expect(embark!.rules).toEqual(['7c']);
+    game = run(game, { type: 'advanceTurn' }, { type: 'debark', unitIds: infantry });
+    const [debark] = buildLog(game.history, undoableSteps(start), nameOf);
+    expect(debark!.text).toBe('Caos desembarca infantería ligera ×2 en Lavidian (8, 1).');
+  });
+
+  it('cuenta el transporte por aire', () => {
+    const start = run(setup(), { type: 'placeUnit', owner: 'caos', kind: 'skorre', hex: LAVIDIAN });
+    const skorre = Object.values(start.state.units).find((u) => u.kind === 'skorre')!;
+    const lord = Object.values(start.state.units).find((u) => u.kind === 'lord')!;
+    const game = run(start, { type: 'moveUnits', unitIds: [skorre.id, lord.id], to: fromMapCoord(8, 4) });
+    const [lift] = buildLog(game.history, undoableSteps(start), nameOf);
+    expect(lift!.text).toMatch(/^Caos lleva por aire Lord con skorres de Lavidian \(8, 1\) al hex 8, 4\.$/);
+    expect(lift!.rules).toEqual(['7d']);
+  });
+
   it('cuenta que un Wizard empieza a estudiar y que ya no estudia', () => {
     const start = run(setup(), { type: 'placeUnit', owner: 'caos', kind: 'wizard', hex: LAVIDIAN });
     const wizard = Object.values(start.state.units).find((u) => u.kind === 'wizard')!;

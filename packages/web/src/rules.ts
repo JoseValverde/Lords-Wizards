@@ -126,6 +126,31 @@ const RULES: readonly RuleRef[] = [
     ],
   },
   {
+    id: '7c',
+    label: 'Regla 7c',
+    title: 'Movimiento por mar',
+    page: 10,
+    pdfPage: 28,
+    summary: [
+      'Una flota de transporte (0-4-16) lleva fichas de puerto a puerto: 1 MP por hex de mar, lago o costa, y 1 MP por lado de río. No pasa de donde nace un río.',
+      'Embarcar cuesta 1 GT por ficha; se embarca y se desembarca solo en un puerto (una ciudad en la costa o en un río), con la flota y las fichas en el puerto al empezar el turno, y gasta todo el movimiento de las dos. No se embarca y desembarca el mismo turno.',
+      'Las fichas embarcadas van con la flota. Una flota defiende con 4, y si cae, caen con ella las fichas que lleva.',
+    ],
+    note: 'La mesa lleva los ríos tal como están dibujados: un río acaba donde acaba su dibujo, que es donde nace (la "X" del mapa). Una flota no cruza Wasserton ni Pelendior si las controla otro jugador. Los puertos salen del mapa de terreno: 22 de las 28 ciudades están en la costa o en un río.',
+  },
+  {
+    id: '7d',
+    label: 'Regla 7d',
+    title: 'Movimiento por aire',
+    page: 12,
+    pdfPage: 30,
+    summary: [
+      'Rocs, narques, skorres y dragones solo vuelan: 1 MP por hex sea cual sea el terreno. Empiezan y acaban en tierra, y pasan por encima de fichas enemigas sin poder parar en ellas.',
+      'Un roc, un narque o un skorre lleva una ficha de su jugador (hombres, elfos, orcos o un líder) hasta siete hexes. Tienen que empezar el turno en el mismo hex, y los dos gastan todo su movimiento. No llevan a otros transportadores ni dragones.',
+    ],
+    note: 'Para llevar una ficha por aire, arrastra juntos al transportador y a la ficha, sin mover antes ninguno de los dos: la mesa lo entiende como un transporte.',
+  },
+  {
     id: '8',
     label: 'Regla 8',
     title: 'Combate',

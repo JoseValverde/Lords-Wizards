@@ -89,8 +89,9 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     body: [
       'Las fichas del hex tocado. Marca cuáles mover: al arrastrar la pila se mueven solo las marcadas.',
       'También sirve para añadir o retirar fichas, para descubrir la leyenda de la ciudad y, en los líderes, para ver su nivel, poner a estudiar a un Wizard o corregir el nivel a mano.',
+      'En un puerto con una flota, embarca y desembarca las fichas marcadas.',
     ],
-    rules: ['7a.2', '3', '11', '5a', '5b'],
+    rules: ['7a.2', '3', '11', '5a', '5b', '7c'],
   },
   zoom: {
     title: 'Zoom',

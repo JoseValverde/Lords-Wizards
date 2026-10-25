@@ -40,6 +40,14 @@ interface StackInspectorProps {
   /** Jugadores que pueden atacar este hex; vacío si nadie puede. */
   readonly attackers: readonly Player[];
   readonly onAttack: (attacker: PlayerId) => void;
+  /** Mar (regla 7c): solo si hay una flota o fichas embarcadas en el hex. */
+  readonly sea: {
+    readonly port: boolean;
+    readonly embark: { readonly ids: readonly UnitId[]; readonly problem: string | null };
+    readonly debark: { readonly ids: readonly UnitId[]; readonly problem: string | null };
+  } | null;
+  readonly onEmbark: (unitIds: readonly UnitId[]) => void;
+  readonly onDebark: (unitIds: readonly UnitId[]) => void;
   /** Turno en curso, para contar los turnos de estudio de un Wizard (regla 5b.1). */
   readonly turn: number;
   /** Por qué un Wizard no puede ponerse a estudiar ahora, o null si puede. */
@@ -70,6 +78,9 @@ export function StackInspector({
   onSetControl,
   attackers,
   onAttack,
+  sea,
+  onEmbark,
+  onDebark,
   turn,
   studyProblem,
   onStartStudy,
@@ -146,6 +157,22 @@ export function StackInspector({
             </button>
             <button type="button" className="button button--small" disabled={canLeave.length === 0} onClick={() => onSetCastle(canLeave.map((u) => u.id), false)}>
               Sacar las marcadas
+            </button>
+          </div>
+        </div>
+      )}
+
+      {sea && (
+        <div className="castle-box">
+          <p className="panel__hint castle-box__text">
+            {sea.port ? 'Puerto: aquí se embarca y se desembarca, al empezar el turno. Embarcar cuesta 1 GT por ficha y gasta todo el movimiento de las fichas y de la flota.' : 'Esto no es un puerto: solo se embarca y se desembarca en una ciudad de la costa o de un río.'}
+          </p>
+          <div className="combat__choice">
+            <button type="button" className="button button--small" disabled={sea.embark.problem !== null} title={sea.embark.problem ?? ''} onClick={() => onEmbark(sea.embark.ids)}>
+              Embarcar las marcadas
+            </button>
+            <button type="button" className="button button--small" disabled={sea.debark.problem !== null} title={sea.debark.problem ?? ''} onClick={() => onDebark(sea.debark.ids)}>
+              Desembarcar las marcadas
             </button>
           </div>
         </div>
@@ -229,6 +256,8 @@ export function StackInspector({
                       {isLeaderUnit(u) && <span className="stack-list__level"> · nivel {levelOf(u)}</span>}
                       {u.studySince !== undefined && <span className="stack-list__level"> · estudiando, turno {Math.min(STUDY_TURNS, turn - u.studySince + 1)} de {STUDY_TURNS}</span>}
                       {u.inCastle && <span className="stack-list__castle"> · en el castillo</span>}
+                      {u.carrier !== undefined && <span className="stack-list__castle"> · embarcada</span>}
+                      {unitType(u.kind)?.symbol === 'fleet' && units.some((p) => p.carrier === u.id) && <span className="stack-list__castle"> · lleva {units.filter((p) => p.carrier === u.id).length}</span>}
                       {mp.move > 0 && (
                         <span className={mp.left === 0 ? 'stack-list__mp stack-list__mp--out' : 'stack-list__mp'}>
                           {' '}

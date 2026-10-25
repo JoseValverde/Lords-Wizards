@@ -18,3 +18,5 @@ export * from './economy.ts';
 export * from './cities.ts';
 export * from './leaders.ts';
 export * from './items.ts';
+export * from './transport.ts';
+export * from './world.ts';

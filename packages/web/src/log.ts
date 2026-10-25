@@ -151,11 +151,14 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
             .sort((a, b) => b.z - a.z)
         : [];
       const details = units.length > 1 ? [`Se mueven: ${listUnits(units.map((u) => u.kind))}.`] : [];
+      const riding = units.filter((u) => u.carrier !== undefined).length;
+      if (riding > 0) details.push(`${riding === 1 ? 'Una ficha va embarcada' : `${riding} fichas van embarcadas`} en la flota: viajan con ella sin gastar movimiento (regla 7c).`);
       if (stayed.length > 0) details.push(`Se quedan ${place(from!, nameOf, 'en')}: ${listUnits(stayed.map((u) => u.kind))}.`);
       const costs = moved.map((e) => e.mp).filter((n) => n !== undefined);
       if (costs.length > 0) {
         const mp = (n: number) => `${String(n).replace('.5', ' y medio')} MP`.replace(/^0 y medio MP$/, 'medio MP');
-        const left = Math.min(...moved.map((e) => (after.units[e.unitId] ? movePoints(after.units[e.unitId]!).left : 0)));
+        // Las fichas embarcadas viajan con la flota sin gastar nada: no cuentan para lo que queda.
+        const left = Math.min(...moved.filter((e) => before.units[e.unitId]?.carrier === undefined).map((e) => (after.units[e.unitId] ? movePoints(after.units[e.unitId]!).left : 0)));
         const spent = Math.max(...costs);
         details.unshift(
           `${units.length === 1 ? 'Gasta' : 'Gastan'} ${mp(spent)}; ${units.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left === 0 ? 'ninguno' : mp(left)} este turno.`,
@@ -340,6 +343,41 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         text: `${leaderLabel(before, first.leaderId)} usa ${name} ${place(first.hex, nameOf, 'en')}: ${OUTCOME_NAMES[outcome]}${fallen.length > 0 ? `; ${fallen.length === 1 ? 'cae 1 ficha' : `caen ${fallen.length} fichas`}` : ''}.`,
         details,
         rules: ['21', 'mit'],
+      };
+    }
+
+    case 'UnitEmbarked': {
+      const boarded = events.filter((e) => e.type === 'UnitEmbarked');
+      const units = boarded.map((e) => before.units[e.unitId]).filter((u) => u !== undefined);
+      const fleet = before.units[first.fleetId];
+      const paid = events.find((e) => e.type === 'GoldAdjusted');
+      return {
+        text: `${playerName(before, fleet?.owner ?? null)} embarca ${listUnits(units.map((u) => u.kind))} en una flota${fleet ? ` ${place(fleet.hex, nameOf, 'en')}` : ''}.`,
+        details: [
+          `${paid ? `Paga ${-paid.amount} GT, uno por ficha. ` : ''}Embarcar gasta todo el movimiento de las fichas y de la flota este turno.`,
+          'Las fichas embarcadas viajan con la flota, no combaten y, si la flota cae, caen con ella.',
+        ],
+        rules: ['7c'],
+      };
+    }
+
+    case 'UnitDebarked': {
+      const landed = events.filter((e) => e.type === 'UnitDebarked').map((e) => before.units[e.unitId]).filter((u) => u !== undefined);
+      const fleet = landed[0]?.carrier ? before.units[landed[0].carrier] : undefined;
+      return {
+        text: `${playerName(before, landed[0]?.owner ?? null)} desembarca ${listUnits(landed.map((u) => u.kind))}${fleet ? ` ${place(fleet.hex, nameOf, 'en')}` : ''}.`,
+        details: ['Desembarcar gasta todo el movimiento de las fichas y de la flota este turno: no se mueven hasta el siguiente.'],
+        rules: ['7c'],
+      };
+    }
+
+    case 'AirTransported': {
+      const carrier = before.units[first.carrierId];
+      const passenger = before.units[first.unitId];
+      return {
+        text: `${playerName(before, carrier?.owner ?? null)} lleva por aire ${passenger ? listUnits([passenger.kind]) : 'una ficha'} con ${carrier ? kindPhrase(carrier.kind) : 'un transportador'}${carrier ? ` ${place(carrier.hex, nameOf, 'de')}` : ''} ${place(first.to, nameOf, 'a')}.`,
+        details: ['Un roc, un narque o un skorre lleva una ficha hasta siete hexes; los dos gastan todo su movimiento (regla 7d.21).'],
+        rules: ['7d'],
       };
     }
 

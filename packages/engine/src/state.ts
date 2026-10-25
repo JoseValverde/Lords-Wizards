@@ -38,6 +38,8 @@ export interface Unit {
   readonly leaderKind?: 'lord' | 'wizard';
   /** Último turno en que un Lord subió de nivel por experiencia (regla 23h): una sola vez por turno. */
   readonly expTurn?: number;
+  /** Flota que lleva esta ficha (regla 7c): va debajo de ella, se mueve con ella y no combate. */
+  readonly carrier?: UnitId;
   /** Turno en que un Wizard empezó a estudiar magia en su hex (regla 23i); moverse o combatir lo interrumpe. */
   readonly studySince?: number;
 }

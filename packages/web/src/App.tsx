@@ -11,7 +11,13 @@ import {
   neighbors,
   parseHexKey,
   possibleAttackerPlayers,
+  airLiftPair,
+  AIR_LIFT_RANGE,
   castleController,
+  debarkProblem,
+  embarkProblem,
+  isFleet,
+  isPort,
   parseGameFile,
   readGameFile,
   stackReach,
@@ -119,6 +125,19 @@ export function App() {
   const legendHere = selectedHex
     ? (Object.values(state.legends).find((l) => l.place.at === 'hex' && hexEquals(l.place.hex, selectedHex)) ?? null)
     : null;
+  // Mar (regla 7c): la flota del hex, y qué se puede embarcar o desembarcar con las fichas marcadas.
+  const markedHere = unitsHere.filter((u) => selectionHere.includes(u.id));
+  const fleetHere = unitsHere.find(isFleet);
+  const toEmbark = markedHere.filter((u) => !isFleet(u) && u.carrier === undefined);
+  const toDebark = markedHere.filter((u) => u.carrier !== undefined);
+  const sea =
+    selectedHex && (fleetHere || toDebark.length > 0)
+      ? {
+          port: isPort(terrain, selectedHex),
+          embark: { ids: toEmbark.map((u) => u.id), problem: toEmbark.length === 0 ? 'Marca las fichas que embarcan.' : embarkProblem(state, terrain, fleetHere, toEmbark) },
+          debark: { ids: toDebark.map((u) => u.id), problem: toDebark.length === 0 ? 'Marca las fichas embarcadas que desembarcan.' : debarkProblem(state, terrain, toDebark) },
+        }
+      : null;
   const castleHere = selectedHex ? (Object.values(state.castles).find((c) => hexEquals(c.hex, selectedHex)) ?? null) : null;
   const heldItems = Object.values(state.legends).filter((l) => l.place.at === 'player');
   const legendName = (id: string): string => {
@@ -170,7 +189,9 @@ export function App() {
     });
     if (cavalry) hints.push('La caballería no puede entrar en pantanos.');
     if (selectionReach.mode === 'air') hints.push('Vuelan: 1 MP por hex sea cual sea el terreno, pero no pueden acabar en el agua.');
-    if (selectionReach.mode === 'sea') hints.push('Es una flota: va por mar, lagos y costa.');
+    if (selectionReach.mode === 'sea') hints.push('Es una flota: va por mar, lagos, costa y ríos (1 MP por hex o lado de río). Se embarca y se desembarca solo en un puerto, al empezar el turno.');
+    const lift = airLiftPair(selectionHere.map((id) => state.units[id]).filter((u) => u !== undefined));
+    if (lift) hints.push(`${unitName(lift.carrier.kind)} lleva a ${unitName(lift.passenger.kind).toLowerCase()} hasta ${AIR_LIFT_RANGE} hexes: los dos gastan todo su movimiento.`);
     const mover = state.units[selectionHere[0]!]?.owner ?? null;
     const enemies = neighbors(selectedHex).filter((h) => unitsAt(state, h).some((u) => u.owner !== mover));
     if (enemies.length > 0) {
@@ -336,6 +357,7 @@ export function App() {
         unitIds.length === 1
           ? `${unitName(state.units[unitIds[0]!]?.kind ?? '')} movida ${place(to, nameOf, 'a')}`
           : `${unitIds.length} fichas movidas ${place(to, nameOf, 'a')}`;
+      if (airLiftPair(unitIds.map((id) => state.units[id]).filter((u) => u !== undefined))) return `${what}, por aire: los dos gastan todo su movimiento.`;
       const spent = Math.max(...costs);
       return `${what}: ${spent === 0.5 ? 'medio MP' : `${String(spent).replace('.5', ' y medio')} MP`}.`;
     });
@@ -530,6 +552,9 @@ export function App() {
               }
               attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
               onAttack={(attacker) => combat.start(selectedHex, attacker)}
+              sea={sea}
+              onEmbark={(ids) => fleetHere && run({ type: 'embark', fleetId: fleetHere.id, unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha embarca' : `${ids.length} fichas embarcan`} por ${ids.length} GT: todas gastan su movimiento este turno.`)}
+              onDebark={(ids) => run({ type: 'debark', unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha desembarca' : `${ids.length} fichas desembarcan`}: ellas y la flota gastan su movimiento este turno.`)}
               turn={state.turn}
               studyProblem={(unit) => studyProblem(state, unit)}
               onStartStudy={(id) => run({ type: 'startStudy', leaderId: id }, () => 'El Wizard empieza a estudiar magia: cuatro turnos seguidos aquí, sin moverse ni combatir.')}

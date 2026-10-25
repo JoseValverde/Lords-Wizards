@@ -21,8 +21,8 @@ export function phasesOf(turn: number): Phase[] {
     {
       id: 'move',
       name: 'Movimiento',
-      how: 'Arrastra tus pilas. Al tocar una, la zona marcada es hasta dónde llega con los MP que le quedan; cada paso los gasta y al pasar el turno vuelven. Para dividir una pila, marca en el inspector las fichas que mueves.',
-      rules: ['7', 'tec'],
+      how: 'Arrastra tus pilas. Al tocar una, la zona marcada es hasta dónde llega con los MP que le quedan; cada paso los gasta y al pasar el turno vuelven. Para dividir una pila, marca en el inspector las fichas que mueves. Las flotas embarcan y desembarcan en los puertos desde el inspector; un roc, un narque o un skorre lleva a una ficha hasta siete hexes si los arrastras juntos.',
+      rules: ['7', 'tec', '7c', '7d'],
     },
     {
       id: 'legends',

@@ -8,7 +8,7 @@ La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Invocar, controlar, volar o construir con objetos mágicos:** todavía a mano. Los objetos que cambian una batalla sí los lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate)).
+- **Invocar, controlar, volar o construir con objetos mágicos:** todavía a mano. Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado. Los objetos que cambian una batalla sí los lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate)).
 - **Dos jugadores en una misma ciudad** (uno en el castillo y otro en la ciudad), el ataque «en rosquilla» y retirarse hacia el castillo: todavía no. Mientras haya fichas enemigas en un hex, no se entra.
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
@@ -130,8 +130,22 @@ Con el modo ayuda activado, al dejar el puntero sobre un hex verás su terreno, 
 
 ### Volar y navegar
 
-- **Rocs, skorres, narques y dragones vuelan.** Pagan 1 MP por hex sea cual sea el terreno y pueden cruzar el agua, pero no acabar en ella.
-- **Las flotas de transporte** van por mar, lagos y hexes de costa, a 1 MP por hex. Todavía no pueden subir por los ríos.
+- **Rocs, skorres, narques y dragones vuelan.** Pagan 1 MP por hex sea cual sea el terreno. Empiezan y acaban en tierra (no pueden parar en el agua) y **pasan por encima de fichas enemigas**, aunque no pueden parar en su hex. Una ciudad con leyenda sigue cerrada.
+- **Las flotas de transporte** (0-4-16) van por el mar, los lagos y la costa, y también **por los ríos**: 1 MP por hex de agua o por lado de río. Un río se acaba donde acaba su dibujo, que es donde nace. Wasserton y Pelendior no se cruzan si las controla otro jugador.
+
+### Embarcar y desembarcar
+
+Las fichas solo viajan en barco si **van embarcadas** en una flota, y eso solo se hace en un **puerto**: una ciudad en la costa o en un río (el inspector lo dice). 22 de las 28 ciudades lo son.
+
+1. Con la flota y las fichas en el puerto, **sin moverse este turno**, marca las fichas que embarcan en el inspector y pulsa *Embarcar las marcadas*. Cuesta **1 GT por ficha** y gasta todo el movimiento de las fichas y de la flota.
+2. Al turno siguiente, arrastra la flota: las fichas embarcadas van con ella **sin gastar nada** y salen marcadas como *embarcada* en el inspector.
+3. En otro puerto, y también **al empezar el turno** (la flota no puede haberse movido antes), marca las fichas y pulsa *Desembarcar las marcadas*. Gasta de nuevo todo el movimiento de las fichas y de la flota: siguen al turno siguiente.
+
+No se embarca y se desembarca el mismo turno. Las fichas embarcadas **no combaten** y una flota defiende con 4; si cae, caen con ella las fichas que lleva. Una flota en el mar o en un lago no se puede atacar por tierra; en un puerto sí, pero sin la ventaja de la ciudad.
+
+### Transporte por aire
+
+Un **roc, un narque o un skorre** lleva una ficha de su jugador (hombres, elfos, orcos o un líder; no dragones ni otros transportadores) hasta **siete hexes**. Las dos fichas tienen que empezar el turno en el mismo hex, sin haberse movido. Arrástralas juntas: la mesa lo entiende como un transporte, y las dos gastan todo su movimiento.
 
 ## Combate
 
