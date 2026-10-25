@@ -31,7 +31,7 @@ import {
   type Unit,
   type UnitId,
 } from '@lw/engine';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ALIGNMENT_COLORS, unitName } from '../Counter.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
 
@@ -44,6 +44,8 @@ interface EconomyPanelProps {
   readonly players: readonly Player[];
   readonly placeName: PlaceName;
   readonly run: Run;
+  /** A quién le toca: el panel se pone en su jugador al cambiar de turno. */
+  readonly activeId: string | null;
   /** Apunta el control inicial del estreno, para partidas guardadas antes de que existiera. */
   readonly onClaimEstreno: () => void;
   readonly onOpenRule: (id: string) => void;
@@ -55,8 +57,12 @@ const fichas = (n: number) => (n === 1 ? '1 ficha' : `${n} fichas`);
  * Economía del turno (reglas 13, 14, 17 y 18), en modo consejo: la mesa hace
  * las cuentas y tira, y cada jugador elige. Cada paso es una orden normal.
  */
-export function EconomyPanel({ state, map, players, placeName, run, onClaimEstreno, onOpenRule }: EconomyPanelProps) {
-  const [chosen, setChosen] = useState<string>(players[0]?.id ?? '');
+export function EconomyPanel({ state, map, players, placeName, run, activeId, onClaimEstreno, onOpenRule }: EconomyPanelProps) {
+  const [chosen, setChosen] = useState<string>(activeId ?? players[0]?.id ?? '');
+  // Al cambiar de jugador de turno, la economía se pone en él: es quien cobra, contrata y sufre la atrición.
+  useEffect(() => {
+    if (activeId) setChosen(activeId);
+  }, [activeId]);
   const player = players.find((p) => p.id === chosen) ?? players[0];
   if (!player) return null;
   const info = turnInfo(state.turn);

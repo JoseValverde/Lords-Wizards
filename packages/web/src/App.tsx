@@ -531,7 +531,7 @@ export function App() {
             hints={hints}
             onOpenRule={openRule}
           />
-          <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
+          <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
           {selectedHex && (
             <StackInspector
               hex={selectedHex}
