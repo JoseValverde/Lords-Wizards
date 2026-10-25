@@ -3,10 +3,20 @@ import {
   canTryWithdraw,
   counterLabel,
   crtResult,
+  canUse,
   duelBetween,
+  favoredSide,
   hexEquals,
   hexKey,
+  isActiveEffect,
   isLeaderUnit,
+  itemEffect,
+  itemEliminated,
+  itemOutcome,
+  itemsHeldBy,
+  levelBonus,
+  magicItem,
+  OUTCOME_NAMES,
   isUnconqueredCity,
   legendAt,
   lossesFor,
@@ -15,6 +25,7 @@ import {
   unitsAt,
   withdrawSucceeds,
   type BattleOdds,
+  type AppliedItem,
   type CastleTarget,
   type CombatResult,
   type Command,
@@ -22,10 +33,13 @@ import {
   type GameState,
   type Duel,
   type Hex,
+  type HeldItem,
   type LeaderKind,
   type MapTerrain,
   type PlayerId,
+  type Side as ItemSide,
   type StackReach,
+  type Unit,
   type UnitId,
 } from '@lw/engine';
 import { useState } from 'react';
@@ -79,7 +93,22 @@ export interface Battle {
   readonly duels: Readonly<Record<LeaderKind, DuelOutcome | null>>;
   /** Las bajas de un duelo, mientras se eligen. */
   readonly duelLosses: { readonly kind: LeaderKind; readonly attackerLoss: number; readonly defenderLoss: number } | null;
+  /** Objetos usados en la ronda que viene, con el bando al que favorecen: cambian la fuerza y la columna (regla 21c). */
+  readonly applied: readonly AppliedItem[];
+  /** Líderes que ya han usado un objeto en esta ronda: uno por líder y ronda. */
+  readonly itemsUsed: readonly UnitId[];
+  /** Objetos ya usados en esta ronda: un objeto no se usa dos veces en la misma ronda. */
+  readonly legendsUsed: readonly string[];
+  /** Qué ha pasado con los objetos de esta ronda, en frases. */
+  readonly itemLog: readonly string[];
   readonly note: string;
+}
+
+/** Un objeto que un bando puede usar ahora, y los líderes que lo pueden usar. */
+export interface ItemChoice {
+  readonly side: ItemSide;
+  readonly held: HeldItem;
+  readonly leaders: readonly Unit[];
 }
 
 interface UseBattleArgs {
@@ -104,17 +133,38 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     : (battle?.attackerIds ?? []);
   // El duelo de Wizards desplaza la columna de toda la batalla (regla 8g).
   const odds: BattleOdds | null = battle
-    ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target, leaderShift: battle.duels.wizard?.shift ?? 0 })
+    ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target, leaderShift: battle.duels.wizard?.shift ?? 0, items: battle.applied })
     : null;
   /** A quienes se ataca: las fichas del hex, o solo las de la ciudad si el atacante lo elige así. */
   const defenders = odds?.defenders ?? [];
   /** Duelos que tocan en esta batalla: hay líder de ese tipo y aún no se ha hecho; solo antes de la primera ronda (reglas 8f y 8g). */
   const duels: { kind: LeaderKind; duel: Duel; done: DuelOutcome | null }[] =
     battle && odds && !odds.needsDeclaration && battle.round === 0
-      ? DUEL_ORDER.map((kind) => ({ kind, duel: duelBetween(kind, odds.attackers, defenders), done: battle.duels[kind] })).filter((d) => d.duel.problem === null)
+      ? DUEL_ORDER.map((kind) => ({ kind, duel: duelBetween(kind, odds.attackers, defenders, (u) => levelBonus(state, u, kind)), done: battle.duels[kind] })).filter((d) => d.duel.problem === null)
       : [];
   /** El siguiente duelo por hacer: Lord contra Lord va antes que Wizard contra Wizard. */
   const nextDuel = duels.find((d) => d.done === null)?.kind ?? null;
+  /**
+   * Objetos que cada bando puede usar antes de una ronda (reglas 8i y 21c): los identificados de su
+   * jugador con un efecto que se usa en la ronda, que algún líder suyo en la batalla pueda usar y no haya usado ya uno.
+   */
+  const itemChoices: ItemChoice[] =
+    battle && odds && !odds.needsDeclaration && (battle.step === 'setup' || battle.step === 'between')
+      ? (['attacker', 'defender'] as const).flatMap((side) => {
+          const units = side === 'attacker' ? odds.attackers : defenders;
+          const owner = units.find((u) => u.owner !== null)?.owner ?? null;
+          const player = owner ? state.players[owner] : undefined;
+          if (!player) return [];
+          const leaders = units.filter((u) => (u.kind === 'lord' || u.kind === 'wizard') && u.owner === owner && !battle.itemsUsed.includes(u.id));
+          return itemsHeldBy(state, player.id).flatMap((held) => {
+            if (battle.legendsUsed.includes(held.legend.id)) return [];
+            const effect = itemEffect(held.item);
+            if (!effect || !isActiveEffect(effect)) return [];
+            const usable = leaders.filter((u) => canUse(held.item, { alignment: player.alignment, kind: u.kind as LeaderKind }));
+            return usable.length > 0 ? [{ side, held, leaders: usable }] : [];
+          });
+        })
+      : [];
 
   const update = (change: Partial<Battle>) => setBattle((b) => (b ? { ...b, ...change } : b));
 
@@ -135,6 +185,10 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       advance: null,
       duels: { lord: null, wizard: null },
       duelLosses: null,
+      applied: [],
+      itemsUsed: [],
+      legendsUsed: [],
+      itemLog: [],
       note: '',
     });
     setMessage(
@@ -188,6 +242,11 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       step: 'losses',
       attackerHexes: battle.attackerHexes.length > 0 ? battle.attackerHexes : odds.attackers.map((u) => u.hex).filter((h, i, all) => all.findIndex((x) => hexEquals(x, h)) === i),
       declared: { attacker: null, defender: null },
+      // Los objetos valen para una ronda: la siguiente empieza sin ninguno.
+      applied: [],
+      itemsUsed: [],
+      legendsUsed: [],
+      itemLog: [],
     });
   };
 
@@ -242,11 +301,57 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     }
   };
 
+  /**
+   * Un líder usa un objeto mágico antes de la ronda (reglas 8i y 21c): tira su eficacia y, si el objeto lo pide,
+   * un dado por ficha. Lo que cambia la fuerza o la columna vale para la ronda que viene; las bajas caen en el acto.
+   */
+  const useItem = (legendId: string, leaderId: UnitId) => {
+    if (!battle || !odds) return;
+    const choice = itemChoices.find((c) => c.held.legend.id === legendId && c.leaders.some((u) => u.id === leaderId));
+    if (!choice) return;
+    const { item } = choice.held;
+    const effect = itemEffect(item)!;
+    const events = run(
+      { type: 'useItem', legendId, leaderId, attacker: battle.attacker, attackerIds: odds.attackers.map((u) => u.id), defenderIds: defenders.map((u) => u.id) },
+      (ev) => {
+        const e = ev.find((x) => x.type === 'ItemUsed');
+        return e?.type === 'ItemUsed' ? `${item.name}: sale un ${e.die} y ${OUTCOME_NAMES[itemOutcome(e.die)]}.` : '';
+      },
+    );
+    const e = events?.find((x) => x.type === 'ItemUsed');
+    if (e?.type !== 'ItemUsed') return;
+    const outcome = itemOutcome(e.die);
+    const favors = favoredSide(e.side, outcome);
+    const eliminated = outcome === 'nothing' ? [] : itemEliminated(effect, e.rolls);
+    const owner = choice.side === 'attacker' ? 'el atacante' : 'el defensor';
+    const sentence = `${item.name} (${owner}): sale un ${e.die} y ${OUTCOME_NAMES[outcome]}${eliminated.length > 0 ? `; ${eliminated.length === 1 ? 'cae 1 ficha' : `caen ${eliminated.length} fichas`}` : e.rolls.length > 0 ? '; no cae ninguna ficha' : ''}.`;
+    const applies = favors !== null && ['weaken', 'boost', 'bane', 'shift'].includes(effect.type);
+    update({
+      itemsUsed: [...battle.itemsUsed, leaderId],
+      legendsUsed: [...battle.legendsUsed, legendId],
+      itemLog: [...battle.itemLog, sentence],
+      applied: applies ? [...battle.applied, { name: item.name, effect, favors }] : battle.applied,
+    });
+    if (effect.type === 'stop' && favors !== null) {
+      update({ step: 'over', note: `${item.name} detiene la batalla: no hay más combate en este ataque.` });
+      return;
+    }
+    if (eliminated.length > 0) {
+      const attackerIds = new Set(odds.attackers.map((u) => u.id));
+      takeLosses(
+        eliminated.filter((id) => attackerIds.has(id)),
+        eliminated.filter((id) => !attackerIds.has(id)),
+        'item',
+      );
+    }
+  };
+
   /** Quita las bajas elegidas y decide cómo sigue la batalla. */
-  const takeLosses = (attackerLosses: readonly UnitId[], defenderLosses: readonly UnitId[], from: 'round' | 'duel' = 'round') => {
+  const takeLosses = (attackerLosses: readonly UnitId[], defenderLosses: readonly UnitId[], from: 'round' | 'duel' | 'item' = 'round') => {
     if (!battle) return;
     const ids = [...attackerLosses, ...defenderLosses];
-    if (ids.length > 0) {
+    // Las bajas de un objeto ya se han quitado al usarlo: aquí solo se decide cómo sigue la batalla.
+    if (ids.length > 0 && from !== 'item') {
       const done = run(
         { type: 'removeUnits', unitIds: ids },
         () => `Bajas ${from === 'duel' ? 'del duelo de líderes' : `de la ronda ${battle.round}`}: ${attackerLosses.length} del atacante y ${defenderLosses.length} del defensor.`,
@@ -276,7 +381,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       });
     } else {
       // Tras un duelo se vuelve a la preparación, para el otro duelo o la primera ronda.
-      update({ attackerIds: attackersLeft, step: from === 'duel' ? 'setup' : 'between', duelLosses: null, note: '' });
+      update({ attackerIds: attackersLeft, step: from === 'round' ? 'between' : from === 'duel' ? 'setup' : battle.step, duelLosses: null, note: '' });
     }
   };
 
@@ -417,6 +522,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     duels,
     nextDuel,
     fightDuel,
+    itemChoices,
+    useItem,
     setTarget: (target: CastleTarget) => update({ target }),
     toggleAttacker,
     rollRound,

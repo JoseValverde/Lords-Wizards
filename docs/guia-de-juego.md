@@ -8,7 +8,7 @@ La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Objetos mágicos en combate:** todavía a mano. El nivel que suman algunos (túnicas, anillos) también: ponlo con los botones − y + del inspector.
+- **Invocar, controlar, volar o construir con objetos mágicos:** todavía a mano. Los objetos que cambian una batalla sí los lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate)).
 - **Dos jugadores en una misma ciudad** (uno en el castillo y otro en la ciudad), el ataque «en rosquilla» y retirarse hacia el castillo: todavía no. Mientras haya fichas enemigas en un hex, no se entra.
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
@@ -155,7 +155,7 @@ Se ataca después de mover, a hexes vecinos con fichas de otro jugador.
 
 Cada paso es una acción normal: queda en el registro y se puede deshacer. La ✕ del panel lo cierra cuando queráis.
 
-Lo que el panel aún no hace: los objetos mágicos en combate, y el ataque "en rosquilla" desde el castillo y desde fuera a la vez.
+Lo que el panel aún no hace: el ataque "en rosquilla" desde el castillo y desde fuera a la vez.
 
 Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar, sale lo mismo. Así nadie puede repetir una tirada que no le gusta.
 
@@ -255,6 +255,22 @@ Cada Lord y cada Wizard tiene un **nivel**, que empieza en 1 y se ve en la esqui
 - **El líder local de una ciudad con leyenda** entra en los duelos con el tipo y el nivel que salieron en sus dados.
 - **Corregir a mano:** los botones − y + del inspector cambian el nivel de un líder, para arreglar un error o preparar una partida empezada. Queda en el registro.
 
+## Objetos mágicos en combate
+
+Los objetos son **del jugador**, no de una ficha: los usa cualquiera de sus líderes que combata y que pueda usarlos (los de su alineamiento; los de Magia, cualquier Wizard). Antes hay que **identificarlos** en el panel *Objetos mágicos*.
+
+- **Los que suman niveles** (la Túnica de la Sabiduría, el Anillo de la Sabiduría, el de la Inteligencia, la Corona de Razib, los Anillos de Poder…) valen **por sí solos** en los duelos: el panel dice cuántos niveles suma cada objeto.
+- **Los demás se usan antes de la ronda.** Mientras preparas la batalla, o entre rondas, el panel de combate muestra *Objetos mágicos*: cada objeto que un líder tuyo puede usar, con un botón *Usar con…*. Un líder usa **un objeto por ronda**, y un objeto no se usa dos veces en la misma.
+- **La eficacia** se tira sola: de 1 a 3 funciona; con un 4 o un 5 no hace nada; con un 6 **se vuelve contra quien lo usa**, como si lo usara el líder enemigo.
+- **Lo que hacen:**
+  - *Espadas, túnicas de hielo y fuego, cuernos del valor y del miedo, tambores de la fuerza:* suman o restan fuerza a las fichas durante esa ronda. El panel lo explica entre las razones de la columna.
+  - *Perdiciones:* las fichas enemigas de ese tipo quedan con ataque y defensa 1.
+  - *Capas:* desplazan la tabla de combate a tu favor.
+  - *Cuernos, tambores y varitas de bajas:* la mesa tira un dado por cada ficha enemiga (los monstruos no caen) y caen las que saquen el número que pide el objeto, en el acto. El Tambor del Terremoto tira también por los líderes de los dos bandos.
+  - *Bastón de Golpear:* con un 1, el líder enemigo de más nivel baja a nivel 1.
+  - *Laúd de las Tormentas:* detiene la batalla.
+- **Lo que sigue a mano:** invocar, controlar unidades con pergaminos, volar, mover más, construir castillos, el Sombrero Antimagia, el Cuerno del Pánico y la opción del Anillo de Poder de contar como líder del otro tipo.
+
 ## Oro y objetos mágicos
 
 - **Talentos de Oro:** elige una cantidad y súmala (+) o réstala (−) a cada jugador. *Dar* pasa oro de un jugador a otro: préstamos, pagos, rescates. Los ingresos y las contrataciones no se hacen aquí, sino en el panel *Economía*.
@@ -300,6 +316,8 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **Nadie entra en una ciudad mientras haya fichas enemigas en ella,** aunque estén solo en el castillo. El reglamento sí lo permite (reglas 9d y 9e), pero eso llega más adelante.
 - **El duelo de líderes se hace una sola vez por batalla,** antes de la primera ronda. El reglamento lo sitúa "tras anunciar el combate" y no lo repite en cada ronda.
 - **Los líderes no cuentan como fichas de baja** en los duelos; si no hay tantas fichas como pide la tabla, caen todas (regla 8c.3).
+- **La Bola de Cristal suma 2 niveles de combate mágico a su Wizard.** La hoja dice que desplaza dos columnas la tabla de combate mágico, y en esa tabla las columnas son el dado; la mesa lo lee como una ventaja de dos niveles.
+- **Un objeto no se usa dos veces en una ronda,** aunque lo puedan usar dos líderes.
 - **Los asteriscos de Wizard contra Wizard sí suben nivel.** La hoja de Lord contra Lord dice al final que un Wizard que usa magia no sube de nivel, aunque la tabla lo marque, lo que choca con la regla 5b.1 b. La mesa da el nivel que marca la tabla.
 - **El río en combate desplaza una columna, y solo si todos los atacantes lo cruzan,** como dice la regla 8e.2. La tabla de terreno dice "+3".
 

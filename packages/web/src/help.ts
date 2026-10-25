@@ -27,8 +27,9 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
       'Tira cada ronda, propone las bajas, y lleva la retirada (arrastrando en la zona verde) y el avance de un hex. Cada paso se puede deshacer.',
       'En una ciudad con leyenda, declara el ataque para ver sus defensas; con fichas dentro y fuera del castillo, elige a quién atacas.',
       'Si hay líderes, antes de la primera ronda se tiran los duelos de Lord contra Lord y de Wizard contra Wizard con sus niveles: quitan fichas, suben niveles y el de Wizards desplaza la columna.',
+      'Antes de cada ronda, un líder puede usar un objeto mágico: la mesa tira su eficacia y aplica su efecto en esa ronda.',
     ],
-    rules: ['8', 'crt', '8c', 'tec', '9', '10', '8f'],
+    rules: ['8', 'crt', '8c', 'tec', '9', '10', '8f', '21'],
   },
   economy: {
     title: 'Economía',
@@ -66,7 +67,7 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     title: 'Objetos mágicos',
     body: [
       'Los objetos que tiene cada jugador. Boca abajo solo se sabe la categoría; al identificarlo, una tirada en la tabla de objetos dice cuál es.',
-      'Se pueden pasar a otro jugador: venta, regalo o préstamo.',
+      'Se pueden pasar a otro jugador: venta, regalo o préstamo. Los que cambian una batalla se usan desde el panel de combate; los que suman niveles valen por sí solos en los duelos.',
     ],
     rules: ['21', '12', 'mit'],
   },

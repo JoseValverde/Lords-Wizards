@@ -109,6 +109,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
             </fieldset>
           )}
           {controls.duels.length > 0 && <Duels controls={controls} nameOfPlayer={nameOfPlayer} />}
+          <Items controls={controls} />
           {odds.needsDeclaration ? (
             <button type="button" className="button button--primary" disabled={candidates.length === 0} onClick={controls.declareAttack}>
               Declarar el ataque y ver las defensas
@@ -130,6 +131,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
         <Losses key={battle.round} controls={controls} attackers={odds.attackers} defenders={defenders} colorOf={colorOf} placeName={placeName} />
       )}
 
+      {battle.step === 'between' && <Items controls={controls} />}
       {battle.step === 'between' && <Between controls={controls} />}
 
       {battle.step === 'retreat' && controls.retreatingSide && (
@@ -162,9 +164,9 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
       )}
 
       <div className="log__rules combat__rules">
-        {['8', 'crt', '8c', '8e', ...(controls.duels.length > 0 || battle.duels.lord || battle.duels.wizard ? ['8f', ...controls.duels.map((d) => (d.kind === 'lord' ? 'lvl' : 'wvw'))] : []), ...(mustAttackWithAll ? ['10'] : []), ...(odds.mixed || odds.position === 'castle' ? ['9'] : [])].map((id) => (
+        {['8', 'crt', '8c', '8e', ...(controls.duels.length > 0 || battle.duels.lord || battle.duels.wizard ? ['8f', ...controls.duels.map((d) => (d.kind === 'lord' ? 'lvl' : 'wvw'))] : []), ...(controls.itemChoices.length > 0 || battle.itemLog.length > 0 ? ['21', 'mit'] : []), ...(mustAttackWithAll ? ['10'] : []), ...(odds.mixed || odds.position === 'castle' ? ['9'] : [])].map((id) => (
           <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id === '8e' ? 'tec' : id)}>
-            {id === 'crt' ? 'Tabla de combate' : id === '8e' ? 'Tabla de terreno' : id === 'lvl' ? 'Lord contra Lord' : id === 'wvw' ? 'Wizard contra Wizard' : id === '8f' ? 'Reglas 8f a 8h' : `Regla ${id}`}
+            {id === 'crt' ? 'Tabla de combate' : id === '8e' ? 'Tabla de terreno' : id === 'mit' ? 'Tabla de objetos' : id === 'lvl' ? 'Lord contra Lord' : id === 'wvw' ? 'Wizard contra Wizard' : id === '8f' ? 'Reglas 8f a 8h' : `Regla ${id}`}
           </button>
         ))}
       </div>
@@ -192,6 +194,37 @@ function Duels({ controls, nameOfPlayer }: DuelsProps) {
   );
 }
 
+/** Objetos mágicos que cada bando puede usar antes de la ronda (reglas 8i y 21c). */
+function Items({ controls }: { readonly controls: BattleControls }) {
+  const { battle, itemChoices } = controls;
+  if (!battle || (itemChoices.length === 0 && battle.itemLog.length === 0)) return null;
+  return (
+    <div className="duels" aria-label="Objetos mágicos">
+      <h3 className="add-unit__title">Objetos mágicos</h3>
+      {battle.itemLog.map((line, i) => (
+        <p key={i} className="panel__hint">
+          {line}
+        </p>
+      ))}
+      {itemChoices.map(({ side, held, leaders }) => (
+        <div key={`${side}-${held.legend.id}`} className="duel">
+          <p>
+            <strong>{held.item.name}</strong> ({side === 'attacker' ? 'atacante' : 'defensor'}): {held.item.effect}
+          </p>
+          <div className="combat__choice">
+            {leaders.map((u) => (
+              <button key={u.id} type="button" className="button button--small" onClick={() => controls.useItem(held.legend.id, u.id)}>
+                Usar con {leaderName(u)} (nivel {levelOf(u)})
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      {itemChoices.length > 0 && <p className="panel__hint">Un líder usa un objeto por ronda, antes de tirar. Eficacia: 1 a 3 funciona, 4 y 5 no hace nada, 6 se vuelve contra quien lo usa. Las bajas caen en el acto; la fuerza y la columna valen para la ronda que viene.</p>}
+    </div>
+  );
+}
+
 interface DuelBoxProps {
   readonly kind: LeaderKind;
   readonly duel: Duel;
@@ -204,7 +237,7 @@ interface DuelBoxProps {
 
 function DuelBox({ kind, duel, done, turn, onFight, nameOfPlayer }: DuelBoxProps) {
   const name = kind === 'lord' ? 'Lord' : 'Wizard';
-  const who = (side: DuelSide) => (side.leader ? `${leaderName(side.leader)}${side.leader.owner ? ` de ${nameOfPlayer(side.leader.owner)}` : ''}, nivel ${levelOf(side.leader)}` : `sin ${name} (cuenta 0)`);
+  const who = (side: DuelSide) => (side.leader ? `${leaderName(side.leader)}${side.leader.owner ? ` de ${nameOfPlayer(side.leader.owner)}` : ''}, nivel ${levelOf(side.leader)}${side.bonus > 0 ? ` + ${side.bonus} por ${side.bonusItems.join(' y ')}` : ''}` : `sin ${name} (cuenta 0)`);
   const gains = (side: DuelSide, can: boolean) => (side.leader && !can ? ' (sin líder enfrente, no sube)' : '');
   return (
     <div className="duel">

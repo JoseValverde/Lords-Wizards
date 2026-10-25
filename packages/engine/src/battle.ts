@@ -8,6 +8,7 @@
  */
 
 import { castleAt, legendAt } from './cities.ts';
+import { otherSide, type ItemEffect, type Side } from './items.ts';
 import { CRT, CRT_COLUMNS, crtColumnIndex, shiftColumn, type CombatResult } from './combat.ts';
 import { hexEquals, hexKey, neighbors, type Hex } from './hex.ts';
 import { blockedFor, moveMode, type MapTerrain } from './movement.ts';
@@ -32,8 +33,17 @@ const cannotWithdraw = (u: Unit): boolean => unitType(u.kind)?.symbol === 'city-
  */
 export type CastleTarget = 'city' | 'hex';
 
+/** Un objeto mágico usado en la ronda, con el bando al que favorece (reglas 21c y 21d). */
+export interface AppliedItem {
+  readonly name: string;
+  readonly effect: ItemEffect;
+  readonly favors: Side;
+}
+
 export interface BattleOptions {
   readonly target?: CastleTarget;
+  /** Objetos usados en esta ronda: cambian la fuerza de las fichas y la columna. */
+  readonly items?: readonly AppliedItem[];
   /**
    * Columnas que ha desplazado el duelo de Wizard contra Wizard (regla 8g): positivo a la derecha,
    * a favor del atacante; negativo a la izquierda, a favor del defensor.
@@ -143,9 +153,35 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   const crossing = fromHexes.filter((h) => map.side(h, defenderHex).river).length;
   const river = fromHexes.length === 0 || crossing === 0 ? 'none' : crossing === fromHexes.length ? 'all' : 'some';
 
-  const attack = attackers.reduce((sum, u) => sum + (unitType(u.kind)?.attack ?? 0), 0);
+  // Fuerza de cada ficha, con lo que cambian los objetos usados en la ronda (regla 21c): perdiciones, luego restas y sumas.
+  const strengths = {
+    attacker: attackers.map((u) => ({ kind: u.kind, attack: unitType(u.kind)?.attack ?? 0, defense: unitType(u.kind)?.defense ?? 0 })),
+    defender: defenders.map((u) => ({ kind: u.kind, attack: unitType(u.kind)?.attack ?? 0, defense: unitType(u.kind)?.defense ?? 0 })),
+  };
+  const items = options.items ?? [];
+  let itemShift = 0;
+  for (const type of ['bane', 'weaken', 'boost', 'shift'] as const) {
+    for (const item of items.filter((i) => i.effect.type === type)) {
+      const e = item.effect;
+      const foe = otherSide(item.favors);
+      if (e.type === 'bane') {
+        strengths[foe] = strengths[foe].map((s) => (e.kinds.includes(s.kind) ? { ...s, attack: Math.min(s.attack, 1), defense: Math.min(s.defense, 1) } : s));
+        reasons.push(`${item.name}: las fichas ${foe === 'attacker' ? 'atacantes' : 'defensoras'} de ese tipo quedan con ataque y defensa 1.`);
+      } else if (e.type === 'weaken') {
+        strengths[foe] = strengths[foe].map((s) => ({ ...s, attack: Math.max(0, s.attack - (e.attack ?? 0)), defense: Math.max(0, s.defense - (e.defense ?? 0)) }));
+        reasons.push(`${item.name}: resta ${[e.attack ? `${e.attack} al ataque` : '', e.defense ? `${e.defense} a la defensa` : ''].filter(Boolean).join(' y ')} de cada ficha ${foe === 'attacker' ? 'atacante' : 'defensora'}.`);
+      } else if (e.type === 'boost') {
+        strengths[item.favors] = strengths[item.favors].map((s) => ({ ...s, attack: s.attack + (e.attack ?? 0), defense: s.defense + (e.defense ?? 0) }));
+        reasons.push(`${item.name}: suma ${[e.attack ? `${e.attack} al ataque` : '', e.defense ? `${e.defense} a la defensa` : ''].filter(Boolean).join(' y ')} de cada ficha ${item.favors === 'attacker' ? 'atacante' : 'defensora'}.`);
+      } else if (e.type === 'shift') {
+        itemShift += item.favors === 'attacker' ? e.columns : -e.columns;
+        reasons.push(`${item.name}: ${columnsText(e.columns)} a la ${item.favors === 'attacker' ? 'derecha, a favor del atacante' : 'izquierda, a favor del defensor'}.`);
+      }
+    }
+  }
+  const attack = strengths.attacker.reduce((sum, s) => sum + s.attack, 0);
   const defense = defenseStrength(
-    defenders.map((u) => unitType(u.kind)?.defense ?? 0),
+    strengths.defender.map((s) => s.defense),
     { position, unbonused: defenders.filter(isMonster).length },
   );
   const shift = defenseColumnShift({ terrain, position, river });
@@ -162,7 +198,7 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   const leaderShift = options.leaderShift ?? 0;
   if (leaderShift !== 0) reasons.push(`Duelo de Wizards: ${columnsText(Math.abs(leaderShift))} a la ${leaderShift > 0 ? 'derecha, a favor del atacante' : 'izquierda, a favor del defensor'} (regla 8g).`);
   const difference = attack - defense;
-  const column = shiftColumn(crtColumnIndex(difference), leaderShift - shift);
+  const column = shiftColumn(crtColumnIndex(difference), leaderShift + itemShift - shift);
   return {
     attackers,
     defenders,

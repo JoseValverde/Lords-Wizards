@@ -21,6 +21,16 @@ import {
 import { hexDistance, hexEquals, hexKey, isHex } from './hex.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
 import {
+  bestLeader,
+  itemEffect,
+  itemEliminated,
+  itemOutcome,
+  itemUseProblem,
+  killVictims,
+  levelBonus,
+  rollItemUse,
+} from './items.ts';
+import {
   duelBetween,
   duelGains,
   duelResult,
@@ -472,22 +482,10 @@ export function decide(state: GameState, command: Command): DecideResult {
 
     case 'fightLeaders': {
       if (command.kind !== 'lord' && command.kind !== 'wizard') return fail('El duelo es de Lord contra Lord o de Wizard contra Wizard.');
-      if (!state.players[command.attacker]) return fail(`No hay ningún jugador "${command.attacker}".`);
-      if (new Set(command.attackerIds).size !== command.attackerIds.length || new Set(command.defenderIds).size !== command.defenderIds.length) return fail('Una ficha aparece dos veces.');
-      const attackers: Unit[] = [];
-      const defenders: Unit[] = [];
-      for (const [ids, into] of [[command.attackerIds, attackers], [command.defenderIds, defenders]] as const) {
-        for (const id of ids) {
-          const unit = state.units[id];
-          if (!unit) return fail(`No hay ninguna ficha "${id}".`);
-          into.push(unit);
-        }
-      }
-      if (attackers.length === 0 || defenders.length === 0) return fail('Hacen falta fichas en los dos bandos.');
-      if (attackers.some((u) => u.owner !== command.attacker)) return fail('Las fichas que atacan tienen que ser del atacante.');
-      if (defenders.some((u) => u.owner === command.attacker)) return fail('No se ataca a fichas propias.');
-      if (defenders.some((u) => !hexEquals(u.hex, defenders[0]!.hex))) return fail('Las fichas del defensor no están en el mismo hex.');
-      const duel = duelBetween(command.kind, attackers, defenders);
+      const sides = battleSides(state, command.attacker, command.attackerIds, command.defenderIds);
+      if (typeof sides === 'string') return fail(sides);
+      const { attackers, defenders } = sides;
+      const duel = duelBetween(command.kind, attackers, defenders, (u) => levelBonus(state, u, command.kind));
       if (duel.problem) return fail(duel.problem);
       const [die, rng] = rollDie(state.rng);
       const result = duelResult(command.kind, duel.difference, die);
@@ -507,6 +505,34 @@ export function decide(state: GameState, command: Command): DecideResult {
         gains: duelGains(duel, result),
         involved: [...duel.attacker.leaders, ...duel.defender.leaders].map((u) => u.id),
         rng,
+      });
+    }
+
+    case 'useItem': {
+      const leader = state.units[command.leaderId];
+      const problem = itemUseProblem(state, command.legendId, leader);
+      if (problem) return fail(problem);
+      const sides = battleSides(state, command.attacker, command.attackerIds, command.defenderIds);
+      if (typeof sides === 'string') return fail(sides);
+      const { attackers, defenders } = sides;
+      const side = attackers.some((u) => u.id === leader!.id) ? 'attacker' : defenders.some((u) => u.id === leader!.id) ? 'defender' : null;
+      if (side === null) return fail('El líder tiene que estar en la batalla para usar el objeto.');
+      const legend = state.legends[command.legendId]!;
+      const effect = itemEffect(magicItem(legend.item!)!)!;
+      const own = side === 'attacker' ? attackers : defenders;
+      const enemy = side === 'attacker' ? defenders : attackers;
+      // El Bastón de Golpear apunta al líder de más nivel de cada bando; los demás efectos con dado, a las fichas.
+      const pick = (units: readonly Unit[]): string[] => (effect.type === 'mind' ? [bestLeader(units)?.id].filter((id): id is string => id !== undefined) : killVictims(effect, units).map((u) => u.id));
+      const dice = rollItemUse(state.rng, effect, { enemy: pick(enemy), own: pick(own) });
+      return ok({
+        type: 'ItemUsed',
+        legendId: legend.id,
+        leaderId: leader!.id,
+        side,
+        hex: { q: defenders[0]!.hex.q, r: defenders[0]!.hex.r },
+        die: dice.die,
+        rolls: dice.rolls.map((r) => ({ unitId: r.unitId, die: r.die })),
+        rng: dice.rng,
       });
     }
 
@@ -749,6 +775,31 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       return { ...state, rng: event.rng, units };
     }
 
+    case 'ItemUsed': {
+      const legend = state.legends[event.legendId];
+      const item = legend?.place.at === 'player' && legend.item ? magicItem(legend.item) : undefined;
+      const effect = item ? itemEffect(item) : undefined;
+      if (!legend || !effect) throw new Error(`Objeto que no se puede usar: ${event.legendId}`);
+      requireUnit(state, event.leaderId);
+      const outcome = itemOutcome(event.die);
+      if (outcome === 'nothing' && event.rolls.length > 0) throw new Error(`Un objeto que no hace nada no tira por fichas: ${event.legendId}`);
+      let units = state.units;
+      if (outcome !== 'nothing' && effect.type === 'kill') {
+        for (const id of itemEliminated(effect, event.rolls)) {
+          requireUnit({ ...state, units }, id);
+          const { [id]: _fallen, ...rest } = units;
+          units = rest;
+        }
+      }
+      if (outcome !== 'nothing' && effect.type === 'mind') {
+        for (const r of event.rolls) {
+          const target = requireUnit({ ...state, units }, r.unitId);
+          if (r.die === 1) units = { ...units, [target.id]: { ...target, level: START_LEVEL } };
+        }
+      }
+      return { ...state, rng: event.rng, units };
+    }
+
     case 'LevelChanged': {
       const unit = requireUnit(state, event.unitId);
       if (!isLeaderUnit(unit)) throw new Error(`Eso no es un líder: ${unit.id}`);
@@ -782,6 +833,29 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       return { ...state, units: { ...state.units, [unit.id]: rest } };
     }
   }
+}
+
+/**
+ * Las fichas de una batalla: las del atacante y las del defensor, o por qué no valen. Las del defensor
+ * tienen que estar en un mismo hex y no ser del atacante.
+ */
+function battleSides(state: GameState, attacker: string, attackerIds: readonly string[], defenderIds: readonly string[]): { attackers: Unit[]; defenders: Unit[] } | string {
+  if (!state.players[attacker]) return `No hay ningún jugador "${attacker}".`;
+  if (new Set(attackerIds).size !== attackerIds.length || new Set(defenderIds).size !== defenderIds.length) return 'Una ficha aparece dos veces.';
+  const attackers: Unit[] = [];
+  const defenders: Unit[] = [];
+  for (const [ids, into] of [[attackerIds, attackers], [defenderIds, defenders]] as const) {
+    for (const id of ids) {
+      const unit = state.units[id];
+      if (!unit) return `No hay ninguna ficha "${id}".`;
+      into.push(unit);
+    }
+  }
+  if (attackers.length === 0 || defenders.length === 0) return 'Hacen falta fichas en los dos bandos.';
+  if (attackers.some((u) => u.owner !== attacker)) return 'Las fichas que atacan tienen que ser del atacante.';
+  if (defenders.some((u) => u.owner === attacker)) return 'No se ataca a fichas propias.';
+  if (defenders.some((u) => !hexEquals(u.hex, defenders[0]!.hex))) return 'Las fichas del defensor no están en el mismo hex.';
+  return { attackers, defenders };
 }
 
 function newLegend(id: string, place: Legend['place'], revealed: boolean): Legend {

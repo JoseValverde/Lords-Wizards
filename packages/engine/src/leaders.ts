@@ -129,11 +129,19 @@ export const duelRow = (kind: LeaderKind, difference: number): readonly DuelResu
 
 // --- Quién se enfrenta -------------------------------------------------------
 
+/** Niveles que suman los objetos a un líder; sin objetos, nada. */
+export type LevelBonusOf = (unit: Unit) => { readonly total: number; readonly items: readonly string[] };
+
+const NO_BONUS: LevelBonusOf = () => ({ total: 0, items: [] });
+
 export interface DuelSide {
   /** El líder de ese tipo de nivel más alto (regla 8f); null si en ese bando no hay ninguno. */
   readonly leader: Unit | null;
-  /** Su nivel; un bando sin líder de ese tipo cuenta como 0 (reglas 8f y 8g). */
+  /** Su nivel con lo que suman sus objetos; un bando sin líder de ese tipo cuenta como 0 (reglas 8f y 8g). */
   readonly level: number;
+  /** Niveles de más que dan los objetos, y cuáles son. */
+  readonly bonus: number;
+  readonly bonusItems: readonly string[];
   /** Todos los líderes del bando, de cualquier tipo. */
   readonly leaders: readonly Unit[];
 }
@@ -151,13 +159,21 @@ export interface Duel {
   readonly problem: string | null;
 }
 
-function side(kind: LeaderKind, units: readonly Unit[]): DuelSide {
+function side(kind: LeaderKind, units: readonly Unit[], bonusOf: LevelBonusOf): DuelSide {
   const leaders = units.filter(isLeaderUnit);
-  // De los líderes de su tipo, el de nivel más alto; con empate, el de arriba de la pila.
-  const best = leaders
+  // De los líderes de su tipo, el de nivel más alto contando sus objetos; con empate, el de arriba de la pila.
+  const ranked = leaders
     .filter((u) => leaderKindOf(u) === kind)
-    .sort((a, b) => levelOf(b) - levelOf(a) || b.z - a.z)[0];
-  return { leader: best ?? null, level: best ? levelOf(best) : 0, leaders };
+    .map((u) => ({ unit: u, bonus: bonusOf(u) }))
+    .sort((a, b) => levelOf(b.unit) + b.bonus.total - (levelOf(a.unit) + a.bonus.total) || b.unit.z - a.unit.z);
+  const best = ranked[0];
+  return {
+    leader: best?.unit ?? null,
+    level: best ? levelOf(best.unit) + best.bonus.total : 0,
+    bonus: best?.bonus.total ?? 0,
+    bonusItems: best?.bonus.items ?? [],
+    leaders,
+  };
 }
 
 /**
@@ -165,9 +181,9 @@ function side(kind: LeaderKind, units: readonly Unit[]): DuelSide {
  * bandos y qué fila de la tabla toca. Un Lord contra unidades sin líder, o con
  * un Wizard, usa su nivel como diferencia; un Wizard contra un Lord, igual.
  */
-export function duelBetween(kind: LeaderKind, attackers: readonly Unit[], defenders: readonly Unit[]): Duel {
-  const attacker = side(kind, attackers);
-  const defender = side(kind, defenders);
+export function duelBetween(kind: LeaderKind, attackers: readonly Unit[], defenders: readonly Unit[], bonusOf: LevelBonusOf = NO_BONUS): Duel {
+  const attacker = side(kind, attackers, bonusOf);
+  const defender = side(kind, defenders, bonusOf);
   const none = attacker.leader === null && defender.leader === null;
   return {
     kind,

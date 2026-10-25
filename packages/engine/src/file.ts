@@ -5,7 +5,8 @@ import { attritionLoss, attritionPool, incomeOf, SEARCH_GROUND_NAMES, searchSucc
 import { MOVE_REASON_RANGE, type GameEvent } from './events.ts';
 import { applyEvent, isMp, MAX_DICE_PER_ROLL, replay, type Game } from './game.ts';
 import { isHex } from './hex.ts';
-import { duelResult, clampDifference, MAX_LEVEL, START_LEVEL } from './leaders.ts';
+import { levelBonus, replayItemUse } from './items.ts';
+import { duelResult, clampDifference, levelOf, MAX_LEVEL, START_LEVEL } from './leaders.ts';
 import { placeAt } from './places.ts';
 import { legendDefinition, magicItem } from './legends.ts';
 import { rollDice, rollDie, type RngState } from './rng.ts';
@@ -176,10 +177,21 @@ function randomnessMatches(state: GameState, event: GameEvent): boolean {
     case 'LeadersEngaged': {
       const [die, rng] = rollDie(state.rng);
       if (die !== event.die || !same(rng, event.rng)) return false;
+      // Los niveles son los de los líderes con lo que suman sus objetos.
+      const levelOfLeader = (id: string | null): number => {
+        if (id === null) return 0;
+        const u = state.units[id];
+        return u ? levelOf(u) + levelBonus(state, u, event.kind).total : Number.NaN;
+      };
+      if (levelOfLeader(event.attackerLeader) !== event.attackerLevel || levelOfLeader(event.defenderLeader) !== event.defenderLevel) return false;
       const result = duelResult(event.kind, clampDifference(event.attackerLevel - event.defenderLevel), die);
       if (result.attackerLoss !== event.attackerLoss || result.defenderLoss !== event.defenderLoss || result.shift !== event.shift) return false;
       // Solo suben de nivel los líderes a quienes el asterisco señala.
       return event.gains.every((id) => (id === event.attackerLeader && result.attackerGains) || (id === event.defenderLeader && result.defenderGains));
+    }
+    case 'ItemUsed': {
+      const again = replayItemUse(state.rng, event.rolls);
+      return again.die === event.die && same(again.rolls, event.rolls) && same(again.rng, event.rng);
     }
     default:
       return true;
@@ -296,6 +308,10 @@ function eventProblem(e: unknown): string | null {
     }
     case 'LevelChanged':
       return isId(e.unitId) && isInt(e.level) && e.level >= START_LEVEL && e.level <= MAX_LEVEL && (e.reason === 'experience' || e.reason === 'study' || e.reason === 'manual') ? null : 'cambio de nivel mal formado';
+    case 'ItemUsed':
+      return isLegendId(e.legendId) && isId(e.leaderId) && (e.side === 'attacker' || e.side === 'defender') && isHex(e.hex) && isInt(e.die) && e.die >= 1 && e.die <= 6 && Array.isArray(e.rolls) && e.rolls.every((r) => isObject(r) && isId(r.unitId) && isInt(r.die) && r.die >= 1 && r.die <= 6) && isRngState(e.rng)
+        ? null
+        : 'uso de un objeto mal formado';
     case 'StudyStarted':
     case 'StudyStopped':
       return isId(e.unitId) ? null : 'estudio mal formado';

@@ -1,4 +1,4 @@
-import { canUse, counterLabel, magicItem, type Legend, type LegendId, type Player, type PlayerId } from '@lw/engine';
+import { canUse, counterLabel, isActiveEffect, itemEffect, magicItem, type Legend, type MagicItem, type LegendId, type Player, type PlayerId } from '@lw/engine';
 import { useState } from 'react';
 import { ALIGNMENT_COLORS } from '../Counter.tsx';
 
@@ -20,6 +20,13 @@ function usableBy(item: Legend, player: Player): string {
   if (wizard) return 'Solo lo puede usar su Wizard.';
   if (lord) return 'Solo lo puede usar su Lord.';
   return 'Ninguno de sus líderes lo puede usar: sirve para vender, regalar o pagar a un dragón.';
+}
+
+/** Qué hace la mesa con el objeto en una batalla. */
+function combatHint(item: MagicItem): string {
+  const effect = itemEffect(item);
+  if (!effect) return 'No cambia una batalla: se usa a mano.';
+  return isActiveEffect(effect) ? 'Se usa en el panel de combate, antes de cada ronda.' : 'Suma niveles por sí solo en los duelos de su líder.';
 }
 
 export function ItemsPanel({ players, items, onIdentify, onTransfer, onOpenRule }: ItemsPanelProps) {
@@ -56,6 +63,7 @@ export function ItemsPanel({ players, items, onIdentify, onTransfer, onOpenRule 
                       <span className="items__name">{known ? known.name : counterLabel(legend.counter)}</span>
                       <span className="items__meta">{known ? known.effect : 'Sin identificar: un dado en la tabla de objetos dice cuál es.'}</span>
                       <span className="items__meta">{usableBy(legend, player)}</span>
+                      {known && <span className="items__meta">{combatHint(known)}</span>}
                       <span className="items__actions">
                         {!known && (
                           <button type="button" className="button button--small" onClick={() => onIdentify(legend.id)}>

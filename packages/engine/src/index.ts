@@ -17,3 +17,4 @@ export * from './places.ts';
 export * from './economy.ts';
 export * from './cities.ts';
 export * from './leaders.ts';
+export * from './items.ts';

@@ -4,11 +4,15 @@ import {
   attritionPool,
   counterLabel,
   incomeOf,
+  itemEffect,
+  itemEliminated,
+  itemOutcome,
   leaderName,
   levelOf,
   magicItem,
   MONSTERS,
   movePoints,
+  OUTCOME_NAMES,
   PLACES,
   placeAt,
   replay,
@@ -311,6 +315,31 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         text: `Se pone a mano el nivel de ${leaderLabel(before, first.unitId)}: de ${unit ? levelOf(unit) : '?'} a ${first.level}.`,
         details: ['Es una corrección: los niveles no bajan en el juego, salvo por un Bastón de Golpear.'],
         rules: [unit?.kind === 'wizard' ? '5b' : '5a'],
+      };
+    }
+
+    case 'ItemUsed': {
+      const legend = before.legends[first.legendId];
+      const item = legend?.item ? magicItem(legend.item) : undefined;
+      const effect = item ? itemEffect(item) : undefined;
+      const outcome = itemOutcome(first.die);
+      const name = item?.name ?? 'Un objeto mágico';
+      const fallen = effect && outcome !== 'nothing' ? itemEliminated(effect, first.rolls) : [];
+      const who = (id: string) => before.units[id];
+      const kinds = fallen.map((id) => who(id)?.kind).filter((k): k is string => k !== undefined);
+      const details = [`Eficacia: ${first.die}. ${{ works: 'Funciona.', nothing: 'No hace nada (4 o 5).', perverts: 'Se vuelve contra quien lo usa: el efecto cae sobre su propio bando (6).' }[outcome]}`];
+      if (item) details.push(item.effect);
+      if (first.rolls.length > 0) {
+        details.push(
+          effect?.type === 'mind'
+            ? `Tira por ${leaderLabel(before, first.rolls[0]!.unitId)}: sale un ${first.rolls[0]!.die}${first.rolls[0]!.die === 1 ? ' y baja a nivel 1' : ' y no pasa nada'}.`
+            : `Tira un dado por cada ficha afectada (${first.rolls.length}): ${fallen.length === 0 ? 'no cae ninguna' : `caen ${listUnits(kinds)}`}.`,
+        );
+      }
+      return {
+        text: `${leaderLabel(before, first.leaderId)} usa ${name} ${place(first.hex, nameOf, 'en')}: ${OUTCOME_NAMES[outcome]}${fallen.length > 0 ? `; ${fallen.length === 1 ? 'cae 1 ficha' : `caen ${fallen.length} fichas`}` : ''}.`,
+        details,
+        rules: ['21', 'mit'],
       };
     }
 

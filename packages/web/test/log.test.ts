@@ -1,4 +1,4 @@
-import { attritionPool, createGame, dispatch, undoableSteps, type Command, type Game } from '@lw/engine';
+import { applyEvent, attritionPool, createGame, dispatch, MAGIC_ITEMS, undoableSteps, type Command, type Game, type GameEvent } from '@lw/engine';
 import { describe, expect, it } from 'vitest';
 import { buildLog, listUnits, rulesForRoll } from '../src/log.ts';
 import { fromMapCoord, nameOf as realNameOf, placeById } from '../src/mapData.ts';
@@ -88,6 +88,42 @@ describe('registro', () => {
     expect(duel!.text).toBe('Lord contra Lord en Lavidian (8, 1): Lord de Orden (nivel 1) contra Lord de Caos (nivel 1).');
     expect(duel!.details[0]).toMatch(/^Diferencia de niveles 0; el atacante tira y sale un [1-6]\.$/);
     expect(duel!.rules).toEqual(['8f', 'lvl']);
+  });
+
+  it('cuenta el uso de un objeto con el dado de eficacia y lo que cae', () => {
+    const start = run(
+      setup(),
+      { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' },
+      { type: 'placeUnit', owner: 'orden', kind: 'lord', hex: fromMapCoord(9, 1) },
+    );
+    // Un Cuerno del Aturdimiento de Orden, ya identificado.
+    const key = MAGIC_ITEMS.find((i) => i.code === 'HST' && i.alignment === 'order')!.key;
+    const given: GameEvent[] = [
+      { type: 'LegendsSetUp', deals: [], spots: [], dealt: [{ legendId: 'ley01', playerId: 'orden' }], discarded: [], placed: [], rng: start.state.rng },
+      { type: 'ItemIdentified', legendId: 'ley01', rolls: [3], item: key, rng: start.state.rng },
+    ];
+    const ready: Game = { history: [...start.history, given], state: given.reduce(applyEvent, start.state) };
+    const lord = Object.values(ready.state.units).find((u) => u.owner === 'orden')!;
+    for (let i = 0; i < 100; i++) {
+      const game = { ...ready, state: { ...ready.state, rng: [i + 1, 7, 11, 13] as const } };
+      const result = dispatch(game, {
+        type: 'useItem',
+        legendId: 'ley01',
+        leaderId: lord.id,
+        attacker: 'orden',
+        attackerIds: [lord.id],
+        defenderIds: Object.values(ready.state.units).filter((u) => u.owner === 'caos').map((u) => u.id),
+      });
+      if (!result.ok) throw new Error(result.error);
+      const used = result.events.find((e) => e.type === 'ItemUsed')!;
+      if (used.type !== 'ItemUsed' || used.die > 3 || used.rolls.every((r) => r.die !== 1)) continue;
+      const [entry] = buildLog(result.game.history, undoableSteps(start), nameOf);
+      expect(entry!.text).toMatch(/^Lord de Orden usa Cuerno del Aturdimiento en Lavidian \(8, 1\): funciona; (cae 1 ficha|caen \d fichas)\.$/);
+      expect(entry!.details[0]).toBe(`Eficacia: ${used.die}. Funciona.`);
+      expect(entry!.rules).toEqual(['21', 'mit']);
+      return;
+    }
+    throw new Error('Ninguna tirada dio un cuerno que funcione y derribe a alguien');
   });
 
   it('cuenta que un Wizard empieza a estudiar y que ya no estudia', () => {

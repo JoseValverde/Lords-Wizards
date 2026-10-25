@@ -132,7 +132,22 @@ export type GameEvent =
   | { readonly type: 'LevelChanged'; readonly unitId: UnitId; readonly level: number; readonly reason: LevelReason }
   /** Un Wizard empieza a estudiar magia (regla 23i) o lo deja. */
   | { readonly type: 'StudyStarted'; readonly unitId: UnitId }
-  | { readonly type: 'StudyStopped'; readonly unitId: UnitId };
+  | { readonly type: 'StudyStopped'; readonly unitId: UnitId }
+  /**
+   * Un líder usa un objeto mágico en una batalla (regla 21c): el dado de eficacia de la hoja MIT
+   * (1 a 3 funciona, 4 y 5 nada, 6 se vuelve contra quien lo usa) y, en los objetos que lo piden, un dado por
+   * ficha afectada. Las fichas que caen se deducen de las tiradas y el efecto del objeto.
+   */
+  | {
+      readonly type: 'ItemUsed';
+      readonly legendId: LegendId;
+      readonly leaderId: UnitId;
+      readonly side: 'attacker' | 'defender';
+      readonly hex: Hex;
+      readonly die: number;
+      readonly rolls: readonly { readonly unitId: UnitId; readonly die: number }[];
+      readonly rng: RngState;
+    };
 
 /** Por qué cambia el nivel de un líder: la experiencia de un Lord, el estudio de un Wizard, o una corrección a mano. */
 export type LevelReason = 'experience' | 'study' | 'manual';
@@ -196,5 +211,17 @@ export type Command =
   /** Un Wizard empieza a estudiar magia en una ciudad o unas ruinas; a los cuatro turnos seguidos, sube un nivel (regla 23i). */
   | { readonly type: 'startStudy'; readonly leaderId: UnitId }
   | { readonly type: 'stopStudy'; readonly leaderId: UnitId }
+  /**
+   * Un líder usa un objeto mágico en la batalla de las fichas dadas (regla 21c). Quien usa el objeto
+   * tira su eficacia y, si el objeto lo pide, un dado por cada ficha enemiga.
+   */
+  | {
+      readonly type: 'useItem';
+      readonly legendId: LegendId;
+      readonly leaderId: UnitId;
+      readonly attacker: PlayerId;
+      readonly attackerIds: readonly UnitId[];
+      readonly defenderIds: readonly UnitId[];
+    }
   /** Pone a mano el nivel de un líder: para corregir un error o preparar una partida empezada. */
   | { readonly type: 'setLevel'; readonly unitId: UnitId; readonly level: number };

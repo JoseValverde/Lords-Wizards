@@ -309,7 +309,9 @@ const RULES: readonly RuleRef[] = [
     summary: [
       'Hay siete categorías: espadas, cuernos y tambores, anillos y joyas, túnicas, pergaminos, Magia y Anillos de Poder. La ficha dice la categoría y el alineamiento; un dado en la tabla de objetos dice cuál es.',
       'Solo los usa un líder de su mismo alineamiento; los de Magia, cualquier Wizard. Un líder usa un objeto por ronda de combate. Si muere quien lo lleva, el objeto pasa a quien lo venció.',
+      'Al usarlo se tira su eficacia: de 1 a 3 funciona, 4 y 5 no hace nada y 6 se vuelve contra quien lo usa, como si lo usara el líder enemigo.',
     ],
+    note: 'La mesa aplica en combate los objetos que cambian una batalla: suman niveles a un líder (túnicas, anillos y Anillo de Poder, por sí solos en los duelos), restan o suman fuerza a las fichas, dejan las fichas de un tipo en 1 (perdiciones), desplazan la columna, tiran por las fichas enemigas (cuernos, tambores y varitas), bajan el nivel de un líder (Bastón de Golpear) o detienen la batalla (Laúd de las Tormentas). Invocar, controlar, mover más, volar o construir sigue a mano, y también el Sombrero Antimagia, el Cuerno del Pánico y la opción del Anillo de Poder de contar como líder del otro tipo. Los objetos son del jugador, no de una ficha: los usa cualquier líder suyo que combata y pueda usarlos. Se interpreta que la Bola de Cristal suma 2 niveles de combate mágico a su Wizard.',
   },
   {
     id: '22',
