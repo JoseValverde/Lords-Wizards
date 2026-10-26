@@ -8,7 +8,7 @@
  */
 
 import { castleAt, legendAt } from './cities.ts';
-import { otherSide, type ItemEffect, type Side } from './items.ts';
+import { bridgeBuilderOf, otherSide, wallBuilderOf, walledUnits, type ItemEffect, type Side } from './items.ts';
 import { CRT, CRT_COLUMNS, crtColumnIndex, shiftColumn, type CombatResult } from './combat.ts';
 import { hexEquals, hexKey, neighbors, type Hex } from './hex.ts';
 import { blockedFor, type MapTerrain, unitMoveMode } from './movement.ts';
@@ -52,6 +52,8 @@ export interface BattleOptions {
    * a favor del atacante; negativo a la izquierda, a favor del defensor.
    */
   readonly leaderShift?: number;
+  /** Fichas que el defensor mete en el castillo provisional de su Anillo del Constructor de Murallas (hoja MIT, WR). */
+  readonly wall?: readonly UnitId[];
 }
 
 export interface BattleOdds {
@@ -160,7 +162,11 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   const defenderOwner = options.against !== undefined ? options.against : (enemies[0]?.owner ?? null);
   const theirs = enemies.filter((u) => u.owner === defenderOwner);
   const hasCastle = castleAt(state, defenderHex) !== undefined;
-  const insiders = hasCastle ? theirs.filter((u) => u.inCastle) : [];
+  // Sin castillo, un Anillo del Constructor de Murallas da la ventaja del castillo a cinco fichas de quien defiende.
+  const attackerUnits = attackerIds.map((id) => state.units[id]).filter((u): u is Unit => u !== undefined);
+  const walled = hasCastle ? [] : walledUnits(state, theirs, attackerUnits, options.wall ?? []);
+  const walledIds = new Set(walled.map((u) => u.id));
+  const insiders = hasCastle ? theirs.filter((u) => u.inCastle) : theirs.filter((u) => walledIds.has(u.id));
   const outsiders = theirs.filter((u) => !insiders.includes(u));
 
   // Los atacantes de dentro: las fichas de la ciudad contra el castillo, o las del castillo contra la ciudad (regla 9f).
@@ -200,7 +206,10 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   // Río: solo si todos los atacantes lo cruzan; un puente no lo anula (regla 8e.2).
   const fromHexes = attackingHexes(attackers);
   const crossing = fromHexes.filter((h) => map.side(h, defenderHex).river).length;
-  const river = fromHexes.length === 0 || crossing === 0 ? 'none' : crossing === fromHexes.length ? 'all' : 'some';
+  // Un Anillo del Constructor de Puentes en el bando atacante anula la ventaja del río (hoja MIT, BR).
+  const bridge = crossing > 0 ? bridgeBuilderOf(state, attackers, theirs.length > 0 ? theirs : inHex) : undefined;
+  const river = fromHexes.length === 0 || crossing === 0 || bridge ? 'none' : crossing === fromHexes.length ? 'all' : 'some';
+  if (bridge) reasons.push(`${bridge.name}: los defensores no reciben la ventaja del río.`);
 
   // Fuerza de cada ficha, con lo que cambian los objetos usados en la ronda (regla 21c): perdiciones, luego restas y sumas.
   const strengths = {
@@ -229,10 +238,15 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
     }
   }
   const attack = strengths.attacker.reduce((sum, s) => sum + s.attack, 0);
-  const defense = defenseStrength(
+  let defense = defenseStrength(
     strengths.defender.map((s) => s.defense),
     { position, unbonused: defenders.filter(isMonster).length, doughnut },
   );
+  // El castillo provisional da su +1 solo a las fichas de dentro; las demás conservan lo que les da el terreno.
+  if (walledIds.size > 0 && position === 'castle') {
+    const cityBonus = terrain === 'city' && !fleetsOnly && !doughnut ? TERRAIN.city.defensePerUnit : 0;
+    defense = strengths.defender.reduce((sum, s, i) => sum + s.defense + (isMonster(defenders[i]!) ? 0 : walledIds.has(defenders[i]!.id) ? CASTLE.defensePerUnit : cityBonus), 0);
+  }
   const shift = defenseColumnShift({ terrain: fleetsOnly ? 'clear' : terrain, position, river, doughnut });
 
   if (position === 'castle') reasons.push(`Castillo: +${CASTLE.defensePerUnit} de defensa por ficha y ${columnsText(CASTLE.columnShift)} a la izquierda (regla 9).`);
@@ -241,6 +255,9 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   if (fromInside && castleAttacks) reasons.push('Las fichas del castillo atacan a todas las de la ciudad, que reciben el +1 y la columna de la ciudad (regla 9f).');
   if (fromInside && cityAttacks) reasons.push('Las fichas de la ciudad atacan a todas las del castillo: +1 de defensa para ellas y dos columnas a la izquierda (reglas 9f y 9k).');
   if (doughnut) reasons.push('Ataque "en rosquilla": las fichas de la ciudad, atacadas desde el castillo y desde fuera, pierden el +1 de defensa pero conservan la columna (regla 9i).');
+  if (walledIds.size > 0 && position === 'castle') {
+    reasons.push(`${wallBuilderOf(state, theirs, attackerUnits)?.name}: castillo provisional para ${walledIds.size === 1 ? 'una ficha' : `${walledIds.size} fichas`}, con el +1 y las dos columnas del castillo; no vale como castillo para nada más (hoja MIT).`);
+  }
   if (onlyCity) reasons.push(`Solo se ataca a las fichas de la ciudad: las ${insiders.length} del castillo no combaten (regla 9h).`);
   if (mixed && !onlyCity) reasons.push('Se ataca a todo el hex, castillo incluido (regla 9h).');
   if (defenders.some(isMonster)) reasons.push('El monstruo defiende con su fuerza impresa y no recibe el +1 de la ciudad; su ataque no cuenta en el Básico (reglas 10e y 22).');

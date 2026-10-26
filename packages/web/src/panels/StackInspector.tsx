@@ -264,6 +264,9 @@ export function StackInspector({
                       {u.inCastle && <span className="stack-list__castle"> · en el castillo</span>}
                       {u.carrier !== undefined && <span className="stack-list__castle"> · embarcada</span>}
                       {u.controlled !== undefined && <span className="stack-list__castle"> · arrebatada con un pergamino: se quita al acabar el combate</span>}
+                      {u.immune !== undefined && <span className="stack-list__castle"> · no cae en combate normal, solo en el mágico</span>}
+                      {u.guardOf !== undefined && <span className="stack-list__castle"> · guardia del líder: se va al acabar el turno</span>}
+                      {u.potion && <span className="stack-list__castle"> · ha bebido la Poción de Poder</span>}
                       {u.moveBoost !== undefined && <span className="stack-list__castle"> · {u.moveBoost.mode === 'air' ? 'vuela' : u.moveBoost.mode === 'sea' ? 'viaja por agua' : 'va más rápido'} este turno</span>}
                       {unitType(u.kind)?.symbol === 'fleet' && units.some((p) => p.carrier === u.id) && <span className="stack-list__castle"> · lleva {units.filter((p) => p.carrier === u.id).length}</span>}
                       {mp.move > 0 && (

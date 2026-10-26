@@ -117,6 +117,13 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
       };
 
     case 'UnitPlaced': {
+      if (first.immune) {
+        return {
+          text: `${playerName(before, first.owner)} llama a los Elementales de su Jarra ${place(first.hex, nameOf, 'en')}.`,
+          details: ['Una ficha de 10-14 que va con su líder: no cae en combate normal, solo en el mágico si su dueño quiere, y entonces la jarra se quita del mapa (hoja MIT). No sufre atrición.'],
+          rules: ['21', 'mit'],
+        };
+      }
       if (first.hired) {
         const kinds = events.filter((e) => e.type === 'UnitPlaced').map((e) => e.kind);
         const paid = events.find((e) => e.type === 'GoldAdjusted');
@@ -353,6 +360,11 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
             : `Tira un dado por cada ficha afectada (${first.rolls.length}): ${fallen.length === 0 ? 'no cae ninguna' : `caen ${listUnits(kinds)}`}.`,
         );
       }
+      if (effect?.type === 'potion') {
+        details.push(
+          outcome === 'works' ? 'Bebe la poción: vale como un Anillo de Poder en su próximo duelo, y la poción se gasta.' : outcome === 'perverts' ? 'Se vuelve contra él: baja a nivel 1 en el acto (como un Bastón de Golpear), y la poción se gasta.' : 'No hace nada, pero la poción se gasta.',
+        );
+      }
       if (first.negated) details.push('El bando al que apuntaba tiene un Cuerno de la Inspiración, que anula el Cuerno del Pánico: no se tira el dado.');
       else if (first.panic !== undefined) details.push(`Tira un dado por todo el bando: sale un ${first.panic}${first.panic === 1 ? ' y sus fichas se retiran de uno a tres hexes' : ' y no pasa nada'}.`);
       return {
@@ -406,10 +418,23 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
       const legend = before.legends[first.legendId];
       const item = legend?.item ? magicItem(legend.item) : undefined;
       const how = { land: `se mueve ${first.mp} MP por tierra`, air: `vuela ${first.mp} MP`, sea: `viaja ${first.mp} MP por agua` }[first.mode];
+      const details = ['Se usa en lugar del movimiento normal y vale hasta que acabe el turno (regla 21d). Las reglas de movimiento no cambian.'];
+      if (first.carry && first.carry.length > 0) details.push(`Lleva gratis ${first.carry.length === 1 ? 'una ficha apilada' : `a las ${first.carry.length} fichas apiladas`} con él: se mueven como una flota y no sufren más coste (Túnica de los Barcos).`);
+      if (first.guard) details.push(`Recibe una ${unitType(first.guard.kind)?.name.toLowerCase() ?? 'guardia'} que le acompaña y se va al acabar el turno.`);
       return {
         text: `${leaderLabel(before, first.leaderId)} usa ${item?.name ?? 'un objeto mágico'}: este turno ${how}.`,
-        details: ['Se usa en lugar del movimiento normal y vale hasta que acabe el turno (regla 21d). Las reglas de movimiento no cambian.'],
+        details,
         rules: ['21', 'mit', '7'],
+      };
+    }
+
+    case 'WealthClaimed': {
+      const legend = before.legends[first.legendId];
+      const item = legend?.item ? magicItem(legend.item) : undefined;
+      return {
+        text: `${playerName(before, first.playerId)} cobra ${first.amount} GT de ${item?.name ?? 'un objeto mágico'} y le quedan ${after.players[first.playerId]?.gold ?? 0}.`,
+        details: ['El Anillo de la Riqueza da 10 GT más cada turno a su dueño (hoja MIT).'],
+        rules: ['21', 'mit'],
       };
     }
 

@@ -32,7 +32,7 @@ export function attritionPercent(die: number): number {
 export function suffersAttrition(unit: Unit, turn: number): boolean {
   const type = unitType(unit.kind);
   if (!type || unit.owner === null) return false;
-  if (type.race === 'leader' || type.special || type.symbol === 'fleet' || type.symbol === 'city-defense') return false;
+  if (type.race === 'leader' || type.special || type.guard || type.symbol === 'fleet' || type.symbol === 'city-defense') return false;
   return unit.hiredTurn !== turn;
 }
 

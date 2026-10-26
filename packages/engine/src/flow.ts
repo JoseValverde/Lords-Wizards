@@ -156,6 +156,10 @@ export function phaseProblem(state: GameState, command: Command): string | null 
     case 'summon':
     case 'buildCastle':
       return inPhase('hire') || turnOne ? wrongPlayer(ownerOf(command.leaderId), command.type === 'summon' ? 'invocar' : 'construir') : `${now}: invocar y construir con objetos son de la fase de contratación.`;
+    case 'callElementals':
+      return inPhase('hire') || turnOne ? wrongPlayer(ownerOf(command.leaderId), 'llamar a los Elementales') : `${now}: los Elementales de la Jarra se llaman en la fase de contratación.`;
+    case 'claimWealth':
+      return inPhase('hire') || turnOne ? wrongPlayer(ownerOf(command.leaderId), 'cobrar') : `${now}: el oro de un objeto se cobra en la fase de contratación.`;
     case 'controlUnit':
       return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los pergaminos de control se leen en la fase de combate, antes de todo combate.`;
     case 'releaseControlled':
@@ -181,7 +185,7 @@ export function phaseProblem(state: GameState, command: Command): string | null 
 
 /** Órdenes que dependen de la fase: cuando todos han acabado su turno ya no se hacen. */
 function isPhased(command: Command): boolean {
-  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
+  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
 }
 
 // --- Cómo se gana (regla 16) -------------------------------------------------------

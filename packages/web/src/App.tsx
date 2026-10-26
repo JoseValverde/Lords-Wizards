@@ -625,6 +625,13 @@ export function App() {
                 return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${ev.some((x) => x.type === 'CastlePlaced') ? ' y se construye el castillo' : ' y no se construye nada'}.` : '';
               })
             }
+            onWealth={(legendId, leaderId) =>
+              run({ type: 'claimWealth', legendId, leaderId }, (ev) => {
+                const e = ev.find((x) => x.type === 'WealthClaimed');
+                return e?.type === 'WealthClaimed' ? `${legendName(legendId)}: cobra ${e.amount} GT.` : '';
+              })
+            }
+            onElementals={(legendId, leaderId) => run({ type: 'callElementals', legendId, leaderId }, () => `${legendName(legendId)}: los Elementales se ponen con el líder.`)}
             onMoveItem={(legendId, leaderId, mode) =>
               run({ type: 'setMoveItem', legendId, leaderId, ...(mode ? { mode } : {}) }, () => `${legendName(legendId)}: el líder se mueve con el objeto este turno.`)
             }

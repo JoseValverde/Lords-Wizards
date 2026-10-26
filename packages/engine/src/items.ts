@@ -40,7 +40,13 @@ export type ItemEffect =
   /** Cuerno del Pánico: con un 1 en un dado, las fichas enemigas se retiran de uno a tres hexes (lo anula un Cuerno de la Inspiración). */
   | { readonly type: 'panic' }
   /** Sombrero Antimagia: anula los objetos del enemigo en toda la batalla; actúa solo, sin tirar la eficacia. */
-  | { readonly type: 'antimagic' };
+  | { readonly type: 'antimagic' }
+  /** Poción de Poder: se bebe una vez y vale como un Anillo de Poder en el próximo duelo; con un 6 baja al líder a nivel 1. */
+  | { readonly type: 'potion' }
+  /** Anillo del Constructor de Murallas: un castillo provisional para cinco fichas de su dueño al defender; actúa solo. */
+  | { readonly type: 'wall' }
+  /** Anillo del Constructor de Puentes: los defensores no tienen la ventaja del río frente a la pila de su dueño; actúa solo. */
+  | { readonly type: 'bridge' };
 
 const DRAGONS = ['dragon-gold', 'dragon-silver', 'dragon-red', 'dragon-green', 'dragon-purple', 'dragon-black'];
 const ELVES = ['elf-infantry', 'elf-bow', 'elf-light-horse'];
@@ -104,6 +110,8 @@ const EFFECTS: Readonly<Record<string, ItemEffect>> = {
   'ring:AR': bane(...ORCS, 'skorre'),
   'ring:BN': bane(...ELVES, 'roc'),
   'ring:NNO': { type: 'mind' },
+  'ring:BR': { type: 'bridge' },
+  'ring:WR': { type: 'wall' },
   // El Amuleto de Seivad hace lo que la Varita de Bolas de Fuego.
   'ring:AS': { type: 'kill', upTo: 3 },
   // Magia.
@@ -113,6 +121,7 @@ const EFFECTS: Readonly<Record<string, ItemEffect>> = {
   'magic:SOS': { type: 'mind' },
   // Anillo de Poder.
   'ring-of-power:ROP': { type: 'power' },
+  'magic:POP': { type: 'potion' },
 };
 
 /** Niveles que suma un Anillo de Poder (hoja MIT). */
@@ -122,7 +131,7 @@ export const POWER_LEVELS = 4;
 export const itemEffect = (item: MagicItem): ItemEffect | undefined => EFFECTS[`${item.category}:${item.code}`];
 
 /** Un efecto que se usa en la ronda, con su tirada de eficacia, y no un bono fijo ni algo que actúa solo. */
-export const isActiveEffect = (e: ItemEffect): boolean => e.type !== 'level' && e.type !== 'power' && e.type !== 'antimagic';
+export const isActiveEffect = (e: ItemEffect): boolean => e.type !== 'level' && e.type !== 'power' && e.type !== 'antimagic' && e.type !== 'bridge' && e.type !== 'wall';
 
 /** Un objeto de un jugador, ya identificado. */
 export interface HeldItem {
@@ -170,6 +179,32 @@ export const hasInspiration = (state: GameState, units: readonly Unit[]): boolea
   usableHeld(state, units, (item) => item.category === 'horn' && item.code === 'HI').length > 0;
 
 /**
+ * Si los atacantes llevan un Anillo del Constructor de Puentes (hoja MIT, BR): sus defensores no reciben la ventaja del río.
+ * Lo anula un Sombrero Antimagia del bando contrario.
+ */
+export const bridgeBuilderOf = (state: GameState, attackers: readonly Unit[], defenders: readonly Unit[]): MagicItem | undefined =>
+  antimagicOf(state, defenders) ? undefined : usableHeld(state, attackers, (item) => itemEffect(item)?.type === 'bridge')[0];
+
+/** Fichas de un castillo provisional: como mucho cinco (hoja MIT, WR). */
+export const WALL_CAPACITY = 5;
+
+/** El Anillo del Constructor de Murallas de los defensores: lo lleva un líder suyo en la batalla; lo anula un Sombrero Antimagia atacante. */
+export const wallBuilderOf = (state: GameState, defenders: readonly Unit[], attackers: readonly Unit[]): MagicItem | undefined =>
+  antimagicOf(state, attackers) ? undefined : usableHeld(state, defenders, (item) => itemEffect(item)?.type === 'wall')[0];
+
+/**
+ * Las fichas que de verdad quedan dentro del castillo provisional: las pedidas que son fichas de combate de los defensores
+ * (ni líderes ni flotas), hasta cinco, y solo si hay un Anillo del Constructor de Murallas que lo permita.
+ */
+export function walledUnits(state: GameState, defenders: readonly Unit[], attackers: readonly Unit[], wanted: readonly UnitId[]): Unit[] {
+  if (!wallBuilderOf(state, defenders, attackers)) return [];
+  return wanted
+    .map((id) => defenders.find((u) => u.id === id))
+    .filter((u): u is Unit => u !== undefined && !isLeaderUnit(u) && unitType(u.kind)?.symbol !== 'fleet')
+    .slice(0, WALL_CAPACITY);
+}
+
+/**
  * Niveles que suman a un líder los objetos de su jugador que puede usar (reglas 20a y 21):
  * en un duelo de ese tipo, y solo si el líder es de ese tipo. Con `foes`, las fichas del bando contrario:
  * si llevan un Sombrero Antimagia, los objetos no suman nada.
@@ -190,6 +225,11 @@ export function levelBonus(state: GameState, unit: Unit, kind: LeaderKind, foes:
       items.push(item.name);
     }
   }
+  // Una Poción de Poder bebida vale como un Anillo de Poder en el duelo (hoja MIT, POP).
+  if (unit.potion) {
+    total += POWER_LEVELS;
+    items.push('Poción de Poder');
+  }
   return { total, items };
 }
 
@@ -198,6 +238,7 @@ export function ringOfPowerFor(state: GameState, unit: Unit): MagicItem | undefi
   const player = unit.owner ? state.players[unit.owner] : undefined;
   if (!player || (unit.kind !== 'lord' && unit.kind !== 'wizard')) return undefined;
   const kind = unit.kind;
+  if (unit.potion) return magicItem('magic:POP');
   return itemsHeldBy(state, player.id).find(({ item }) => item.category === 'ring-of-power' && canUse(item, { alignment: player.alignment, kind }))?.item;
 }
 
@@ -271,7 +312,7 @@ const isMonster = (u: Unit): boolean => unitType(u.kind)?.symbol === 'monster';
  */
 export function killVictims(effect: ItemEffect, units: readonly Unit[]): Unit[] {
   if (effect.type !== 'kill') return [];
-  return units.filter((u) => !isMonster(u) && (effect.everyone || !isLeaderUnit(u)));
+  return units.filter((u) => !isMonster(u) && u.immune === undefined && (effect.everyone || !isLeaderUnit(u)));
 }
 
 /** El líder de más nivel de un bando, al que apunta el Bastón de Golpear. */
@@ -349,7 +390,7 @@ export function itemUseProblem(state: GameState, legendId: LegendId, leader: Uni
   const item = magicItem(legend.item);
   const effect = item ? itemEffect(item) : undefined;
   if (!item || !effect) return 'Ese objeto no cambia una batalla: se usa a mano.';
-  if (effect.type === 'antimagic') return `${item.name} actúa solo mientras su líder esté en la batalla: no hay que usarlo.`;
+  if (effect.type === 'antimagic' || effect.type === 'bridge' || effect.type === 'wall') return `${item.name} actúa solo mientras su líder esté en la batalla: no hay que usarlo.`;
   if (!isActiveEffect(effect)) return `${item.name} suma niveles por sí solo: no hay que usarlo.`;
   if (!leader || !leader.owner || (leader.kind !== 'lord' && leader.kind !== 'wizard')) return 'Solo un Lord o un Wizard usa objetos mágicos.';
   if (leader.owner !== legend.place.playerId) return 'El líder y el objeto tienen que ser del mismo jugador.';
@@ -376,10 +417,16 @@ export type ItemAction =
   | { readonly type: 'control'; readonly kinds: readonly string[]; readonly once: true }
   /** El líder se mueve 20 MP en vez de 10. */
   | { readonly type: 'speed' }
-  /** El líder vuela `mp` MP; en la Bota de Emyaj, además, puede moverse 20 por tierra (`speed`). */
-  | { readonly type: 'fly'; readonly mp: number; readonly speed?: true }
+  /** El líder vuela `mp` MP; en la Bota de Emyaj, además, puede moverse 20 por tierra (`speed`); las Túnicas de las Águilas y de los Halcones le dan una guardia (`guard`). */
+  | { readonly type: 'fly'; readonly mp: number; readonly speed?: true; readonly guard?: 'eagle-guard' | 'hawk-guard' }
   /** El líder viaja `mp` MP por agua, saliendo de un puerto, el mar, un lago, la costa o un río (Anillo de las Olas). */
-  | { readonly type: 'sail'; readonly mp: number };
+  | { readonly type: 'sail'; readonly mp: number }
+  /** Como `sail`, pero con todas las fichas apiladas con el líder, gratis (Túnica de los Barcos). */
+  | { readonly type: 'ship'; readonly mp: number }
+  /** Su dueño recibe `gold` GT más cada turno (Anillo de la Riqueza). */
+  | { readonly type: 'wealth'; readonly gold: number }
+  /** Los Elementales de la Jarra: una ficha 10-14 con el líder que no cae en combate normal. */
+  | { readonly type: 'jar' };
 
 /** Un pergamino de control: los tipos de ficha que arrebata (hoja MIT). */
 const controlOf = (...kinds: string[]): ItemAction => ({ type: 'control', kinds, once: true });
@@ -416,9 +463,13 @@ const ACTIONS: Readonly<Record<string, ItemAction>> = {
   'robe:BE': { type: 'fly', mp: 10, speed: true },
   'horn:HH': { type: 'fly', mp: 10 },
   'ring:RWIN': { type: 'fly', mp: 12 },
-  'robe:REA': { type: 'fly', mp: 16 },
-  'robe:RH': { type: 'fly', mp: 16 },
+  'robe:REA': { type: 'fly', mp: 16, guard: 'eagle-guard' },
+  'robe:RH': { type: 'fly', mp: 16, guard: 'hawk-guard' },
+  'robe:RSH': { type: 'ship', mp: 16 },
   'ring:RWA': { type: 'sail', mp: 16 },
+  // Más oro.
+  'ring:RWE': { type: 'wealth', gold: 10 },
+  'magic:JOE': { type: 'jar' },
 };
 
 /** Lo que hace un objeto fuera de una batalla, o undefined si no hace nada de esto. */
@@ -451,7 +502,7 @@ export const controllableBy = (action: Extract<ItemAction, { type: 'control' }>,
 /** Un objeto que da a un líder un movimiento nuevo: cuántos MP y cómo (hoja MIT). */
 export function moveBoostOf(action: ItemAction, mode?: 'speed' | 'fly'): { readonly mp: number; readonly mode: 'land' | 'air' | 'sea' } | null {
   if (action.type === 'speed') return { mp: SPEED_MP, mode: 'land' };
-  if (action.type === 'sail') return { mp: action.mp, mode: 'sea' };
+  if (action.type === 'sail' || action.type === 'ship') return { mp: action.mp, mode: 'sea' };
   if (action.type === 'fly') {
     if (action.speed && mode === 'speed') return { mp: SPEED_MP, mode: 'land' };
     return { mp: action.mp, mode: 'air' };

@@ -28,18 +28,31 @@ describe('partida simulada en modo árbitro', () => {
     const total = new Map<string, number>();
     const games: [string, 'march' | 'explore'][] = [
       ['items-15', 'explore'], ['items-51', 'explore'], ['items-86', 'explore'], ['items-17', 'explore'], ['items-8', 'explore'],
-      ['items-36', 'march'], ['items-117', 'march'], ['items-76', 'march'],
+      ['items-36', 'march'], ['items-117', 'march'], ['items-76', 'march'], ['items-3', 'explore'],
     ];
     for (const [seed, bot] of games) {
       const sim = simulate(seed, 54, bot, true);
       expect(sim.issues, `${seed} ${bot}`).toEqual([]);
       expect(historyProblems(sim.game), `${seed} ${bot}`).toEqual([]);
       for (const e of sim.game.history.flat()) {
-        const key = e.type === 'ItemActed' ? `acted-${e.action}` : e.type === 'ItemUsed' && e.panic !== undefined ? 'panic' : e.type === 'LeadersEngaged' && e.power ? 'ring' : e.type === 'UnitRemoved' && e.reason === 'control' ? 'released' : e.type;
+        const key =
+          e.type === 'ItemActed'
+            ? `acted-${e.action}`
+            : e.type === 'ItemUsed' && e.panic !== undefined
+              ? 'panic'
+              : e.type === 'LeadersEngaged' && e.power
+                ? 'ring'
+                : e.type === 'UnitRemoved' && e.reason === 'control'
+                  ? 'released'
+                  : e.type === 'UnitPlaced' && e.immune
+                    ? 'elementals'
+                    : e.type === 'MoveItemSet' && e.guard
+                      ? 'guard'
+                      : e.type;
         total.set(key, (total.get(key) ?? 0) + 1);
       }
     }
-    for (const key of ['acted-summon', 'acted-control', 'MoveItemSet', 'ItemUsed', 'panic', 'ring', 'UnitControlled', 'released']) {
+    for (const key of ['acted-summon', 'acted-control', 'MoveItemSet', 'ItemUsed', 'panic', 'ring', 'UnitControlled', 'released', 'elementals', 'guard']) {
       expect(total.get(key) ?? 0, key).toBeGreaterThan(0);
     }
   });

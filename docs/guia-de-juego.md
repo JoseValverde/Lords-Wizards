@@ -8,7 +8,7 @@ La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Algunos objetos mágicos:** la Jarra de los Elementales, la Poción de Poder, el Anillo de la Riqueza, los Anillos del Constructor de Puentes y de Murallas, las Túnicas de los Barcos y de los Ojos, la guardia de roc o halcón de las Túnicas de las Águilas y los Halcones, y crear objetos o regatear. Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado. Los objetos que cambian una batalla, y los de invocar, construir, controlar y moverse más, sí los lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
+- **Algunos objetos mágicos:** la Túnica de los Ojos (explorar una leyenda sin tirar dado: en el Básico se descubre sin tirar), las de la Astucia y el Conocimiento y los Anillos del Carisma y del Conocimiento (regatear y crear objetos, del Avanzado y las Opcionales). Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado. Todo lo demás de los objetos lo lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
@@ -311,6 +311,10 @@ Los objetos son **del jugador**, no de una ficha: los usa cualquiera de sus líd
   - *Sombrero Antimagia:* actúa solo mientras su líder esté en la batalla. **Anula todos los objetos del enemigo** (no los deja usar y sus niveles no suman), pero no el combate mágico: los duelos se tiran igual.
   - *Cuerno del Pánico:* la mesa tira un dado por todo el bando al que apunta; con un 1, sus fichas **se retiran** de uno a tres hexes (arrastras las pilas como en cualquier retirada). Las del castillo, las defensas de ciudad y los monstruos no se retiran y el combate sigue con ellas. Un **Cuerno de la Inspiración** en el bando al que apunta lo anula, sin dado.
   - *Anillo de Poder:* suma 4 niveles por sí solo; su opción de contar como líder del otro tipo se marca en el duelo (ver [Líderes](#líderes-y-niveles)).
+  - *Anillo del Constructor de Puentes:* actúa solo en el bando atacante y los defensores no reciben la ventaja del río. Lo anula un Sombrero Antimagia.
+  - *Anillo del Constructor de Murallas:* sin castillo en el hex, el defensor marca hasta cinco fichas en el panel de combate (*Anillo del Constructor de Murallas*) y reciben el +1 y las dos columnas del castillo. No vale como castillo para nada más: no se conquista, no se retira uno a él.
+  - *Poción de Poder:* se bebe como cualquier objeto de combate, antes de los duelos. Con 1 a 3 vale como un Anillo de Poder en el próximo duelo de ese líder (y para su opción de contar como líder del otro tipo); con 4 o 5 no hace nada; con un 6 baja al líder a nivel 1. Se gasta siempre, y si no se usa en el turno, se evapora.
+  - *Jarra de los Elementales:* una ficha 10-14 que va con el líder (ver [fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)): no cae en combate normal, no cuenta para las bajas, ni la matan los cuernos. Solo cae en el combate mágico —las bajas de un duelo—, si su dueño la elige, y entonces la jarra se quita del mapa.
 - **Pergaminos de control:** antes de la primera ronda, el panel de combate muestra cada pergamino que un líder tuyo en la batalla puede leer y las fichas enemigas del tipo que arrebata. *Leer el pergamino* tira la eficacia: con 1 a 3, esa ficha **pasa a tu bando hasta el final del combate** y combate con él; con 4 o 5 no pasa nada; con 6 se vuelve contra ti y el enemigo se queda con tu ficha más fuerte de ese tipo. El pergamino se quema siempre. **Al cerrar el combate**, las fichas arrebatadas se quitan del mapa (regla 21d). Se puede leer por el atacante o por el defensor.
 
 ## Objetos mágicos fuera de una batalla
@@ -322,6 +326,10 @@ En el panel *Objetos mágicos*, cada objeto identificado que hace algo fuera de 
 - **Moverse más:** la *Flauta de la Velocidad*, las *Sandalias de la Velocidad* y el *Anillo de la Velocidad* dan 20 MP al líder este turno. La *Bota de Emyaj* da 20 MP por tierra o vuelo de 10, a elegir.
 - **Volar:** el *Arpa del Cielo* (10 MP), el *Anillo de los Vientos* (12) y las *Túnicas de las Águilas y de los Halcones* (16) hacen que el líder se mueva por aire: pasa por encima de fichas enemigas y no acaba en el agua. La guardia de roc o halcón de esas túnicas se pone a mano.
 - **Navegar:** el *Anillo de las Olas* da 16 MP por agua al líder, si empieza en un puerto, el mar, un lago, la costa o un río.
+- **Túnica de los Barcos:** como el Anillo de las Olas, pero lleva **gratis a todas las fichas apiladas con el líder**, que se mueven como una flota de 16 MP. Todas tienen que estar sin mover. Las fichas pueden bajar a tierra desde el agua cuando les toque.
+- **Guardias de roc y de halcón:** las *Túnicas de las Águilas y de los Halcones* dan, al usarlas, una **guardia** 5-5-16 o 4-4-16 que acompaña al líder: no se contrata, no sufre atrición y se va al acabar el turno.
+- **Anillo de la Riqueza:** *Cobrar 10 GT* en la contratación, una vez por turno.
+- **Jarra de los Elementales:** *Llamar a los Elementales* en la contratación: aparece una ficha 10-14 con el líder, una sola vez mientras la jarra esté en el mapa.
 - Los objetos de movimiento se usan **en lugar del movimiento normal**, antes de mover al líder, y valen hasta que acabe el turno. Dan MP al líder, no a la pila: si quiere ir con tropas, llegan donde llegue la ficha más justa.
 
 ## Cómo se gana
@@ -384,7 +392,13 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **El Anillo de Poder, con su opción,** hace contar a un líder como del otro tipo con nivel 3 sin sumar sus 4 niveles; como los objetos son del jugador y no de una ficha, el anillo suma sus 4 niveles a la vez a su Lord y a su Wizard.
 - **La eficacia de la hoja MIT vale para invocar, construir y leer pergaminos.** Con un 6 el efecto "se vuelve contra quien lo usa" no tiene sentido al invocar o construir: no pasa nada. Con un pergamino de control, el enemigo se queda con la ficha más fuerte de ese tipo de quien lo lee.
 - **Invocar tiene un límite de una vez por turno por objeto** (el reglamento solo dice que el pergamino se lee una vez), y el *Pergamino de la Invocación* y el *Anillo del Djinn* invocan fichas de cualquier tipo, sin el límite de alineamiento del Katare. Una flota no se invoca: aparecería en tierra.
-- **Un objeto de movimiento se asigna a un líder cada turno,** porque la mesa lleva los objetos del jugador y no de la ficha que los lleva. Si el líder ya se ha movido ese turno, el objeto no se usa. La guardia de roc o halcón de las túnicas se pone a mano.
+- **Un objeto de movimiento se asigna a un líder cada turno,** porque la mesa lleva los objetos del jugador y no de la ficha que los lleva. Si el líder ya se ha movido ese turno, el objeto no se usa.
+- **La guardia de las túnicas dura un turno:** la hoja dice que el líder "se trata como una ficha 5-5-16"; la mesa pone una ficha de guardia que se va al acabar el turno, sin mantenimiento ni atrición, que es la opción que da la hoja.
+- **La Túnica de los Barcos no pide puerto para bajar a tierra:** la hoja dice que se mueve "como una flota"; la mesa deja a las fichas pisar tierra desde el agua, y pide salir de un puerto, la costa, un río, un lago o el mar.
+- **El Anillo del Constructor de Murallas** da el castillo a cinco fichas de combate de quien defiende (no a líderes) cuando no hay castillo en el hex, y no vale como castillo en ningún otro caso.
+- **La Poción de Poder que sale mal (un 6)** baja al líder a nivel 1 en el acto, "como un Bastón de Golpear sin tirar": la hoja dice que actúa sobre quien la usó, "automáticamente".
+- **La Jarra de los Elementales es una ficha 10-14 de verdad** que se llama una vez; la hoja la trata "como una unidad 10-14". Se mueve como un líder, sin atrición ni mantenimiento.
+- **El Anillo de la Riqueza se cobra a mano cada turno,** en la contratación, en vez de sumarse solo al cobrar los ingresos del mes.
 - **Los pergaminos de control se leen antes de la primera ronda,** y la ficha arrebatada combate con su nuevo bando hasta el final y se quita del mapa al acabar (regla 21d). Se pone con las fichas de quien la arrebata.
 - **Los asteriscos de Wizard contra Wizard sí suben nivel.** La hoja de Lord contra Lord dice al final que un Wizard que usa magia no sube de nivel, aunque la tabla lo marque, lo que choca con la regla 5b.1 b. La mesa da el nivel que marca la tabla.
 - **El río en combate desplaza una columna, y solo si todos los atacantes lo cruzan,** como dice la regla 8e.2. La tabla de terreno dice "+3".

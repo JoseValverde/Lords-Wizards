@@ -47,6 +47,7 @@ import {
   turnInfo,
   unitType,
   unitsAt,
+  wallBuilderOf,
   WORLD,
   type AppliedItem,
   type Command,
@@ -188,6 +189,7 @@ const lastEvents = () => game.history.at(-1)!;
 function useMoveItems(id: string): void {
   for (const held of itemsHeldBy(state(), id)) {
     const action = itemAction(held.item);
+    // La Túnica de los Barcos (`ship`) lleva a toda la pila por agua: el jugador simulado solo camina por tierra, así que no la usa.
     if (!action || !['speed', 'fly', 'sail'].includes(action.type) || held.legend.usedTurn === state().turn) continue;
     const leader = leadersOf(mine(id), id).find((u) => u.mpSpent === 0 && !u.moveBoost && u.carrier === undefined && canUse(held.item, { alignment: alignmentOf(id), kind: u.kind as 'lord' | 'wizard' }));
     if (!leader) continue;
@@ -201,9 +203,18 @@ function useMoveItems(id: string): void {
 function useHireItems(id: string): void {
   for (const held of itemsHeldBy(state(), id)) {
     const action = itemAction(held.item);
-    if (!action || (action.type !== 'summon' && action.type !== 'build') || held.legend.usedTurn === state().turn) continue;
+    if (!action || !['summon', 'build', 'wealth', 'jar'].includes(action.type) || held.legend.usedTurn === state().turn) continue;
     const leader = leadersOf(mine(id), id).find((u) => u.carrier === undefined && canUse(held.item, { alignment: alignmentOf(id), kind: u.kind as 'lord' | 'wizard' }));
     if (!leader) continue;
+    if (action.type === 'wealth') {
+      send({ type: 'claimWealth', legendId: held.legend.id, leaderId: leader.id }, held.item.name);
+      continue;
+    }
+    if (action.type === 'jar') {
+      if (!Object.values(state().units).some((u) => u.immune === held.legend.id)) send({ type: 'callElementals', legendId: held.legend.id, leaderId: leader.id }, held.item.name);
+      continue;
+    }
+    if (action.type !== 'summon' && action.type !== 'build') continue;
     if (action.type === 'build') {
       const terrain = WORLD.terrainAt(leader.hex);
       if (terrain === null || terrain === 'sea' || terrain === 'lake' || castleAt(state(), leader.hex)) continue;
@@ -263,12 +274,13 @@ interface RoundItems {
 }
 
 /** Antes de cada ronda: cada bando usa un objeto de combate por líder. Lo que cambia la fuerza o la columna entra en `applied`. */
-function useBattleItems(id: string, hex: Hex, attackers: string[], applied: AppliedItem[], leaderShift: number): RoundItems {
+function useBattleItems(id: string, hex: Hex, attackers: string[], applied: AppliedItem[], leaderShift: number, only?: 'potion'): RoundItems {
   const usedLeaders = new Set<string>();
   for (const player of [id, ENEMY[id]!]) {
     for (const held of itemsHeldBy(state(), player)) {
       const effect = itemEffect(held.item);
-      if (!effect || !isActiveEffect(effect) || !state().legends[held.legend.id] || state().legends[held.legend.id]!.place.at !== 'player') continue;
+      // Las pociones se beben antes de los duelos y los demás objetos, antes de cada ronda.
+      if (!effect || !isActiveEffect(effect) || (only === 'potion') !== (effect.type === 'potion') || !state().legends[held.legend.id] || state().legends[held.legend.id]!.place.at !== 'player') continue;
       const alive = attackers.filter((a) => state().units[a]);
       const odds = battleOdds(state(), WORLD, alive, hex, { items: applied, leaderShift });
       if (odds.problems.length > 0 || odds.attackers.length === 0 || odds.defenders.length === 0) return { over: true };
@@ -344,7 +356,16 @@ function fightAt(id: string, hex: Hex): void {
   let attackers = possibleAttackers(state(), WORLD, hex, id).map((u) => u.id);
   let applied: AppliedItem[] = [];
   let leaderShift = 0;
-  const oddsNow = () => battleOdds(state(), WORLD, attackers, hex, { items: applied, leaderShift });
+  // Si los defensores tienen un Anillo del Constructor de Murallas, meten en su castillo provisional a las cinco fichas de combate más fuertes.
+  const wall = () =>
+    withItems
+      ? unitsAt(state(), hex)
+          .filter((u) => u.owner !== id && !isLord(u) && u.carrier === undefined)
+          .sort((a, b) => (unitType(b.kind)?.defense ?? 0) - (unitType(a.kind)?.defense ?? 0))
+          .slice(0, 5)
+          .map((u) => u.id)
+      : [];
+  const oddsNow = () => battleOdds(state(), WORLD, attackers, hex, { items: applied, leaderShift, wall: wall() });
   for (let round = 1; round <= 6; round++) {
     let odds = oddsNow();
     if (odds.needsDeclaration) {
@@ -359,6 +380,8 @@ function fightAt(id: string, hex: Hex): void {
     if (round === 1) {
       if (withItems) {
         attackers = readControls(id, hex, attackers);
+        useBattleItems(id, hex, attackers, [], leaderShift, 'potion');
+        attackers = attackers.filter((a) => state().units[a]);
         odds = oddsNow();
       }
       for (const kind of ['lord', 'wizard'] as const) {
@@ -383,7 +406,7 @@ function fightAt(id: string, hex: Hex): void {
           if (e.type === 'LeadersEngaged') {
             if (e.power) log(`    Anillo de Poder en el duelo de ${kind}: ${e.power.join(', ')}`);
             if (e.kind === 'wizard') leaderShift = e.shift;
-            const fighters = (units: readonly Unit[]) => units.filter((u) => u.kind !== 'lord' && u.kind !== 'wizard');
+            const fighters = (units: readonly Unit[]) => units.filter((u) => u.kind !== 'lord' && u.kind !== 'wizard' && u.immune === undefined);
             const att = fighters(odds.attackers).sort((a, b) => (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, e.attackerLoss);
             const def = fighters(odds.defenders).sort((a, b) => (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, e.defenderLoss);
             if (att.length + def.length > 0) send({ type: 'removeUnits', unitIds: [...att, ...def].map((u) => u.id) });
@@ -407,11 +430,13 @@ function fightAt(id: string, hex: Hex): void {
     }
     if (!send({ type: 'rollRound', attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round, purpose: `combate ronda ${round}` })) return;
     const die = state().lastRoll!.values[0]!;
-    const result = lossesFor(crtResult(odds.column, die), odds.attackers.length, odds.defenders.length);
+    // Los Elementales de una Jarra no caen en combate normal: ni cuentan ni se eligen como bajas.
+    const mortal = (units: readonly Unit[]) => units.filter((u) => u.immune === undefined);
+    const result = lossesFor(crtResult(odds.column, die), mortal(odds.attackers).length, mortal(odds.defenders).length);
     // Los líderes se guardan para el final: se pierden las tropas más débiles primero.
     const isLeader = (u: Unit) => u.kind === 'lord' || u.kind === 'wizard';
-    const att = [...odds.attackers].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, result.attacker).map((u) => u.id);
-    const def = [...odds.defenders].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, result.defender).map((u) => u.id);
+    const att = [...mortal(odds.attackers)].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, result.attacker).map((u) => u.id);
+    const def = [...mortal(odds.defenders)].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, result.defender).map((u) => u.id);
     log(`    ronda ${round}: ${odds.attack} contra ${odds.defense}, columna ${odds.columnLabel}, dado ${die}: pierde ${att.length}/${def.length}`);
     if (att.length + def.length > 0) send({ type: 'removeUnits', unitIds: [...att, ...def] });
     attackers = attackers.filter((a) => state().units[a]);

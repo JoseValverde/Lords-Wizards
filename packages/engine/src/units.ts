@@ -53,6 +53,8 @@ export interface UnitType {
   readonly air?: true;
   /** Fuerza de proyectil (Avanzado, regla 7b.1). */
   readonly missile?: number;
+  /** Guardia de un líder por un objeto (hoja MIT): no se contrata, no sufre atrición ni cuesta mantenimiento. */
+  readonly guard?: true;
 }
 
 const ALL: readonly Alignment[] = ['order', 'neutral', 'chaos'];
@@ -103,6 +105,12 @@ export const UNIT_TYPES: readonly UnitType[] = [
   { id: 'dragon-green', name: 'Dragón verde', race: 'dragon', attack: 9, defense: 12, move: 8, alignments: CHAOS, cost: null, upkeep: null, symbol: 'dragon', mark: 'V', special: true, air: true },
   { id: 'dragon-purple', name: 'Dragones púrpura', race: 'dragon', attack: 9, defense: 9, move: 8, alignments: CHAOS, cost: null, upkeep: null, symbol: 'dragon', mark: 'P', special: true, air: true },
   { id: 'dragon-black', name: 'Dragones negros', race: 'dragon', attack: 6, defense: 9, move: 8, alignments: CHAOS, cost: null, upkeep: null, symbol: 'dragon', mark: 'B', special: true, air: true },
+
+  // Guardias de un líder por un objeto (hoja MIT): la guardia de roc de la Túnica de las Águilas, la de halcón de la
+  // Túnica de los Halcones y los Elementales de la Jarra. No se contratan.
+  { id: 'eagle-guard', name: 'Guardia de roc', race: 'creature', attack: 5, defense: 5, move: 16, alignments: [], cost: null, upkeep: null, symbol: 'flyer', mark: 'r', air: true, guard: true },
+  { id: 'hawk-guard', name: 'Guardia de halcón', race: 'creature', attack: 4, defense: 4, move: 16, alignments: [], cost: null, upkeep: null, symbol: 'flyer', mark: 'h', air: true, guard: true },
+  { id: 'elementals', name: 'Elementales de la Jarra', race: 'creature', attack: 10, defense: 14, move: 10, alignments: [], cost: null, upkeep: null, symbol: 'giant', mark: 'J', guard: true },
 
   // Flota de transporte (regla 7c): se paga 1 GT por unidad embarcada.
   { id: 'transport-fleet', name: 'Flota de transporte', race: 'none', attack: 0, defense: 4, move: 16, alignments: ALL, cost: null, upkeep: null, symbol: 'fleet' },

@@ -109,6 +109,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
             </fieldset>
           )}
           {controls.duels.length > 0 && <Duels controls={controls} nameOfPlayer={nameOfPlayer} />}
+          <Wall controls={controls} colorOf={colorOf} placeName={placeName} />
           <Items controls={controls} />
           {controls.loneLeaders.length > 0 && (
             <div className="duel">
@@ -138,9 +139,10 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
       )}
 
       {battle.step === 'losses' && battle.roll && (
-        <Losses key={battle.round} controls={controls} attackers={odds.attackers} defenders={defenders} colorOf={colorOf} placeName={placeName} />
+        <Losses key={battle.round} controls={controls} attackers={odds.attackers.filter((u) => u.immune === undefined)} defenders={defenders.filter((u) => u.immune === undefined)} colorOf={colorOf} placeName={placeName} />
       )}
 
+      {battle.step === 'between' && <Wall controls={controls} colorOf={colorOf} placeName={placeName} />}
       {battle.step === 'between' && <Items controls={controls} />}
       {battle.step === 'between' && <Between controls={controls} />}
 
@@ -255,6 +257,21 @@ function Items({ controls }: { readonly controls: BattleControls }) {
         </div>
       ))}
       {itemChoices.length > 0 && <p className="panel__hint">Un líder usa un objeto por ronda, antes de tirar. Eficacia: 1 a 3 funciona, 4 y 5 no hace nada, 6 se vuelve contra quien lo usa. Las bajas caen en el acto; la fuerza y la columna valen para la ronda que viene.</p>}
+    </div>
+  );
+}
+
+/** Castillo provisional de un Anillo del Constructor de Murallas: el defensor elige hasta cinco fichas (hoja MIT, WR). */
+function Wall({ controls, colorOf, placeName }: { readonly controls: BattleControls; readonly colorOf: (u: Unit) => string; readonly placeName: (h: Hex, preposition?: 'a' | 'de' | 'en') => string }) {
+  const { wallChoice, battle } = controls;
+  if (!wallChoice || !battle || wallChoice.candidates.length === 0) return null;
+  return (
+    <div className="duels" aria-label="Castillo provisional">
+      <h3 className="add-unit__title">{wallChoice.item.name}</h3>
+      <p className="panel__hint">
+        Un castillo provisional para cinco fichas del defensor: las que marques reciben el +1 y las dos columnas del castillo ({battle.wall.length} de 5). No vale como castillo para nada más.
+      </p>
+      <UnitChecklist units={wallChoice.candidates} checked={battle.wall} onToggle={controls.toggleWall} colorOf={colorOf} placeName={placeName} showPlace={false} />
     </div>
   );
 }

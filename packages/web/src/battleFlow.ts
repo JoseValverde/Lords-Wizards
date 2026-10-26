@@ -1,6 +1,7 @@
 import {
   antimagicOf,
   battleOdds,
+  castleAt,
   castleEntryProblem,
   controllableBy,
   canTryWithdraw,
@@ -29,7 +30,9 @@ import {
   possibleAttackers,
   retreatHexes,
   ringProblem,
+  unitType,
   unitsAt,
+  wallBuilderOf,
   withdrawSucceeds,
   type BattleOdds,
   type AppliedItem,
@@ -99,6 +102,8 @@ export interface Battle {
   readonly advance: { readonly side: Side; readonly into: readonly Hex[] } | null;
   /** Duelos de líderes ya hechos en esta batalla (una sola vez, antes de la primera ronda). */
   readonly duels: Readonly<Record<LeaderKind, DuelOutcome | null>>;
+  /** Fichas del defensor en el castillo provisional de un Anillo del Constructor de Murallas (hoja MIT, WR). */
+  readonly wall: readonly UnitId[];
   /** Líderes que usarán su Anillo de Poder para contar como líder del otro tipo en el duelo de cada tipo (hoja MIT). */
   readonly ring: Readonly<Record<LeaderKind, readonly UnitId[]>>;
   /** Wizards que ya contaron como Lord por su Anillo de Poder: no hacen el duelo de Wizards. */
@@ -153,7 +158,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     : (battle?.attackerIds ?? []);
   // El duelo de Wizards desplaza la columna de toda la batalla (regla 8g).
   const odds: BattleOdds | null = battle
-    ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target, leaderShift: battle.duels.wizard?.shift ?? 0, items: battle.applied })
+    ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target, leaderShift: battle.duels.wizard?.shift ?? 0, items: battle.applied, wall: battle.wall })
     : null;
   /** A quienes se ataca: las fichas del hex, o solo las de la ciudad si el atacante lo elige así. */
   const defenders = odds?.defenders ?? [];
@@ -245,6 +250,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       duels: { lord: null, wizard: null },
       ring: { lord: [], wizard: [] },
       asLord: [],
+      wall: [],
       duelLosses: null,
       applied: [],
       itemsUsed: [],
@@ -295,7 +301,9 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     const rolled = events?.[0];
     if (rolled?.type !== 'DiceRolled') return;
     const die = rolled.values[0]!;
-    const result = lossesFor(crtResult(odds.column, die), odds.attackers.length, odds.defenders.length);
+    // Los Elementales de una Jarra no caen en combate normal (hoja MIT, JOE): no cuentan para las bajas.
+    const mortal = (units: readonly Unit[]) => units.filter((u) => u.immune === undefined).length;
+    const result = lossesFor(crtResult(odds.column, die), mortal(odds.attackers), mortal(odds.defenders));
     update({
       round,
       attackerIds: odds.attackers.map((u) => u.id),
@@ -380,6 +388,22 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     const owner = state.units[id]?.owner;
     const next = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen.filter((x) => state.units[x]?.owner !== owner), id];
     update({ ring: { ...battle.ring, [kind]: next } });
+  };
+
+  /**
+   * Si los defensores llevan un Anillo del Constructor de Murallas y no hay castillo, las fichas que pueden meterse en su
+   * castillo provisional: las de combate del hex (hoja MIT, WR).
+   */
+  const wallChoice = (() => {
+    if (!battle || !odds || odds.needsDeclaration || battle.step === 'over') return null;
+    const enemies = unitsAt(state, battle.defenderHex).filter((u) => u.owner !== battle.attacker && u.carrier === undefined);
+    const item = wallBuilderOf(state, enemies, odds.attackers);
+    if (!item || castleAt(state, battle.defenderHex)) return null;
+    return { item, candidates: enemies.filter((u) => !isLeaderUnit(u) && unitType(u.kind)?.symbol !== 'fleet') };
+  })();
+  const toggleWall = (id: UnitId) => {
+    if (!battle) return;
+    update({ wall: battle.wall.includes(id) ? battle.wall.filter((x) => x !== id) : [...battle.wall, id].slice(-5) });
   };
 
   /**
@@ -483,7 +507,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     // Las bajas de un objeto ya se han quitado al usarlo: aquí solo se decide cómo sigue la batalla.
     if (ids.length > 0 && from !== 'item') {
       const done = run(
-        { type: 'removeUnits', unitIds: ids },
+        { type: 'removeUnits', unitIds: ids, ...(from === 'duel' ? { duel: true as const } : {}) },
         () => `Bajas ${from === 'duel' ? 'del duelo de líderes' : `de la ronda ${battle.round}`}: ${attackerLosses.length} del atacante y ${defenderLosses.length} del defensor.`,
       );
       if (!done) return;
@@ -702,6 +726,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     nextDuel,
     fightDuel,
     toggleRing,
+    wallChoice,
+    toggleWall,
     hats,
     itemChoices,
     useItem,

@@ -235,6 +235,7 @@ function eventProblem(e: unknown): string | null {
       return isId(e.playerId) && isId(e.name) && ALIGNMENTS.includes(e.alignment as never) ? null : 'jugador mal formado';
     case 'UnitPlaced':
       if (!isId(e.unitId) || !(e.owner === null || isId(e.owner)) || !isHex(e.hex) || !(e.hired === undefined || e.hired === true) || !(e.inCastle === undefined || e.inCastle === true)) return 'ficha mal formada';
+      if (!(e.immune === undefined || isLegendId(e.immune)) || !(e.guardOf === undefined || isId(e.guardOf))) return 'ficha mal formada';
       return isText(e.kind) && isUnitKind(e.kind) ? null : `tipo de ficha desconocido: ${String(e.kind)}`;
     case 'UnitMoved':
       if (e.reason !== undefined && !(typeof e.reason === 'string' && e.reason in MOVE_REASON_RANGE)) return 'movimiento mal formado';
@@ -334,8 +335,14 @@ function eventProblem(e: unknown): string | null {
       return isLegendId(e.legendId) && isId(e.leaderId) && (e.action === 'summon' || e.action === 'build' || e.action === 'control') && isInt(e.die) && e.die >= 1 && e.die <= 6 && isRngState(e.rng) ? null : 'uso de un objeto mal formado';
     case 'UnitControlled':
       return isId(e.unitId) && isId(e.by) && isHex(e.to) ? null : 'ficha arrebatada mal formada';
-    case 'MoveItemSet':
-      return isLegendId(e.legendId) && isId(e.leaderId) && isInt(e.mp) && e.mp > 0 && e.mp <= 40 && (e.mode === 'land' || e.mode === 'air' || e.mode === 'sea') ? null : 'objeto de movimiento mal formado';
+    case 'WealthClaimed':
+      return isLegendId(e.legendId) && isId(e.playerId) && isInt(e.amount) && e.amount > 0 && e.amount <= 100 ? null : 'oro de un objeto mal formado';
+    case 'MoveItemSet': {
+      const okCarry = e.carry === undefined || (Array.isArray(e.carry) && e.carry.every(isId));
+      const guard = e.guard;
+      const okGuard = guard === undefined || (isObject(guard) && isId(guard.unitId) && isText(guard.kind) && isUnitKind(guard.kind));
+      return isLegendId(e.legendId) && isId(e.leaderId) && isInt(e.mp) && e.mp > 0 && e.mp <= 40 && (e.mode === 'land' || e.mode === 'air' || e.mode === 'sea') && okCarry && okGuard ? null : 'objeto de movimiento mal formado';
+    }
     case 'ModeSet':
       return e.mode === 'council' || e.mode === 'referee' ? null : 'modo mal formado';
     case 'PhaseSet':

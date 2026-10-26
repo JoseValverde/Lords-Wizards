@@ -62,7 +62,7 @@ import {
 } from './leaders.ts';
 import { isIncomePlace, placeAt } from './places.ts';
 import { rollDice, rollDie, seedRng } from './rng.ts';
-import { ALIGNMENTS, type BattleRecord, type GameState, type Legend, type Player, type Unit } from './state.ts';
+import { ALIGNMENTS, type BattleRecord, type GameState, type Legend, type Player, type Unit, type UnitId } from './state.ts';
 import { isUnitKind, unitType } from './units.ts';
 
 /** Máximo de jugadores del reglamento (regla 23c). */
@@ -221,10 +221,18 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (new Set(command.unitIds).size !== command.unitIds.length) return fail('Una ficha aparece dos veces.');
       const missing = command.unitIds.find((id) => !state.units[id]);
       if (missing) return fail(`No hay ninguna ficha "${missing}".`);
+      // Los Elementales de una Jarra no caen en combate normal, solo en el mágico, si su dueño quiere (hoja MIT, JOE).
+      const stuck = command.unitIds.find((id) => state.units[id]!.immune !== undefined);
+      if (stuck !== undefined && !command.duel) return fail('Los Elementales de la Jarra no caen en combate: solo en el combate mágico, si su dueño quiere (hoja MIT).');
       // Si cae una flota caen con ella las fichas que lleva (regla 7c.1): no se quitan dos veces.
       const gone = new Set(command.unitIds);
       const alone = command.unitIds.filter((id) => !gone.has(state.units[id]!.carrier ?? ''));
-      return ok(...alone.map((unitId): GameEvent => ({ type: 'UnitRemoved', unitId })));
+      // Si caen los Elementales, la jarra se quita del mapa.
+      const jars = alone.flatMap((id) => {
+        const jar = state.units[id]!.immune;
+        return jar !== undefined && state.legends[jar]?.place.at === 'player' ? [{ type: 'LegendRemoved', legendId: jar } satisfies GameEvent] : [];
+      });
+      return ok(...alone.map((unitId): GameEvent => ({ type: 'UnitRemoved', unitId })), ...jars);
     }
 
     case 'adjustGold': {
@@ -613,7 +621,7 @@ export function decide(state: GameState, command: Command): DecideResult {
         ...(dice.panic !== undefined ? { panic: dice.panic } : {}),
         ...(dice.negated ? { negated: true as const } : {}),
         rng: dice.rng,
-      });
+      }, ...(effect.type === 'potion' ? [{ type: 'LegendRemoved', legendId: legend.id } satisfies GameEvent] : []));
     }
 
     case 'summon': {
@@ -689,6 +697,22 @@ export function decide(state: GameState, command: Command): DecideResult {
       return ok(acted, burned);
     }
 
+    case 'callElementals': {
+      const ctx = actionContext(state, command.legendId, command.leaderId, ['jar']);
+      if (typeof ctx === 'string') return fail(ctx);
+      if (Object.values(state.units).some((u) => u.immune === ctx.legend.id)) return fail('Los Elementales de la Jarra ya están en el mapa.');
+      const hex = { q: ctx.leader.hex.q, r: ctx.leader.hex.r };
+      return ok({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber}`, owner: ctx.player.id, kind: 'elementals', hex, hired: true, immune: ctx.legend.id });
+    }
+
+    case 'claimWealth': {
+      const ctx = actionContext(state, command.legendId, command.leaderId, ['wealth']);
+      if (typeof ctx === 'string') return fail(ctx);
+      if (ctx.legend.usedTurn === state.turn) return fail(`${ctx.item.name} ya ha dado su oro en este turno.`);
+      const action = ctx.action as Extract<ItemAction, { type: 'wealth' }>;
+      return ok({ type: 'WealthClaimed', legendId: ctx.legend.id, playerId: ctx.player.id, amount: action.gold });
+    }
+
     case 'releaseControlled': {
       const grabbed = Object.values(state.units).filter((u) => u.controlled !== undefined);
       if (grabbed.length === 0) return fail('No hay ninguna ficha arrebatada por un pergamino.');
@@ -696,7 +720,7 @@ export function decide(state: GameState, command: Command): DecideResult {
     }
 
     case 'setMoveItem': {
-      const ctx = actionContext(state, command.legendId, command.leaderId, ['speed', 'fly', 'sail']);
+      const ctx = actionContext(state, command.legendId, command.leaderId, ['speed', 'fly', 'sail', 'ship']);
       if (typeof ctx === 'string') return fail(ctx);
       if (ctx.legend.usedTurn === state.turn) return fail(`${ctx.item.name} ya se ha usado en este turno.`);
       if (command.mode !== undefined && (command.mode !== 'speed' && command.mode !== 'fly')) return fail('El objeto da más movimiento o vuelo.');
@@ -707,8 +731,24 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (ctx.leader.carrier !== undefined) return fail('Un líder que va en una flota se mueve con ella.');
       if (ctx.leader.moveBoost) return fail('Este líder ya usa un objeto de movimiento en este turno.');
       if (ctx.leader.mpSpent > 0) return fail('El líder ya se ha movido en este turno: el objeto se usa en lugar del movimiento normal (hoja MIT).');
-      if (boost.mode === 'sea' && !isWaterStart(WORLD, ctx.leader.hex)) return fail('El líder tiene que salir de un puerto, el mar, un lago, la costa o un río (hoja MIT, RWA).');
-      return ok({ type: 'MoveItemSet', legendId: ctx.legend.id, leaderId: ctx.leader.id, mp: boost.mp, mode: boost.mode });
+      if (boost.mode === 'sea' && !isWaterStart(WORLD, ctx.leader.hex)) return fail('El líder tiene que salir de un puerto, el mar, un lago, la costa o un río (hoja MIT, RWA y RSH).');
+      // La Túnica de los Barcos lleva gratis a todas las fichas apiladas con el líder, si no se han movido.
+      let carry: UnitId[] | undefined;
+      if (ctx.action.type === 'ship') {
+        const riders = Object.values(state.units).filter((u) => u.id !== ctx.leader.id && u.owner === ctx.leader.owner && hexEquals(u.hex, ctx.leader.hex) && u.carrier === undefined && !isFleet(u));
+        if (riders.some((u) => u.mpSpent > 0 || u.moveBoost)) return fail('La Túnica de los Barcos lleva a todas las fichas apiladas con el líder, y ninguna puede haberse movido este turno (hoja MIT, RSH).');
+        carry = riders.map((u) => u.id);
+      }
+      const guardKind = ctx.action.type === 'fly' && command.mode !== 'speed' ? ctx.action.guard : undefined;
+      return ok({
+        type: 'MoveItemSet',
+        legendId: ctx.legend.id,
+        leaderId: ctx.leader.id,
+        mp: boost.mp,
+        mode: boost.mode,
+        ...(carry && carry.length > 0 ? { carry } : {}),
+        ...(guardKind ? { guard: { unitId: `u${state.nextUnitNumber}`, kind: guardKind } } : {}),
+      });
     }
 
     case 'setMode': {
@@ -840,6 +880,8 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         mpSpent: 0,
         ...(event.hired ? { hiredTurn: state.turn } : {}),
         ...(event.inCastle ? { inCastle: true as const } : {}),
+        ...(event.immune ? { immune: event.immune } : {}),
+        ...(event.guardOf ? { guardOf: event.guardOf } : {}),
         ...(local ? { level: local.level, leaderKind: local.kind } : {}),
       };
       if (event.inCastle) {
@@ -907,11 +949,14 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         turnPlayer: 0,
         phase: 'move',
         units: Object.fromEntries(
-          Object.entries(state.units).map(([id, u]) => {
-            // Un objeto de movimiento vale un turno: el líder vuelve a moverse como siempre.
-            const { moveBoost: _spent, ...rest } = u;
-            return [id, u.mpSpent || u.moveBoost ? { ...rest, mpSpent: 0 } : u];
-          }),
+          Object.entries(state.units)
+            // La guardia de una túnica se va al acabar el turno.
+            .filter(([, u]) => u.guardOf === undefined)
+            .map(([id, u]) => {
+              // Un objeto de movimiento vale un turno: el líder vuelve a moverse como siempre. Y la poción, si no se usó, se evapora.
+              const { moveBoost: _spent, potion: _drunk, ...rest } = u;
+              return [id, u.mpSpent || u.moveBoost || u.potion ? { ...rest, mpSpent: 0 } : u];
+            }),
         ),
       };
 
@@ -1038,7 +1083,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       }
       // Quien combate deja de estudiar (regla 5b.1).
       for (const id of event.involved) {
-        const { studySince: _stopped, ...rest } = units[id]!;
+        const { studySince: _stopped, potion: _drunk, ...rest } = units[id]!;
         units = { ...units, [id]: rest };
       }
       // Con la batalla sin empezar, el duelo se suma a los de antes; si ya hubo rondas, es una batalla nueva.
@@ -1108,6 +1153,12 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       return { ...withLegend(state, event.legendId, (l) => ({ ...l, usedTurn: state.turn })), rng: event.rng };
     }
 
+    case 'WealthClaimed': {
+      const legend = state.legends[event.legendId];
+      if (!legend || legend.place.at !== 'player' || legend.place.playerId !== event.playerId || legend.usedTurn === state.turn) throw new Error(`Oro de un objeto que no toca: ${event.legendId}`);
+      return withLegend(withGold(state, event.playerId, event.amount), event.legendId, (l) => ({ ...l, usedTurn: state.turn }));
+    }
+
     case 'UnitControlled': {
       const unit = requireUnit(state, event.unitId);
       if (unit.controlled !== undefined || !state.players[event.by]) throw new Error(`Control que no toca: ${unit.id}`);
@@ -1118,10 +1169,22 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
     case 'MoveItemSet': {
       const unit = requireUnit(state, event.leaderId);
       if (!isLeaderUnit(unit) || unit.mpSpent > 0 || unit.moveBoost) throw new Error(`Objeto de movimiento que no toca: ${unit.id}`);
-      return {
-        ...withLegend(state, event.legendId, (l) => ({ ...l, usedTurn: state.turn })),
-        units: { ...state.units, [unit.id]: { ...unit, moveBoost: { mp: event.mp, mode: event.mode, legendId: event.legendId } } },
-      };
+      const boost = { mp: event.mp, mode: event.mode, legendId: event.legendId };
+      let units: Record<string, Unit> = { ...state.units, [unit.id]: { ...unit, moveBoost: boost } };
+      // Las fichas que lleva la Túnica de los Barcos se mueven con el líder, gratis.
+      for (const id of event.carry ?? []) {
+        const rider = requireUnit(state, id);
+        if (rider.mpSpent > 0 || rider.moveBoost || !hexEquals(rider.hex, unit.hex) || rider.owner !== unit.owner) throw new Error(`Ficha que no puede ir con el líder: ${id}`);
+        units = { ...units, [id]: { ...rider, moveBoost: boost } };
+      }
+      let next: GameState = { ...withLegend(state, event.legendId, (l) => ({ ...l, usedTurn: state.turn })), units };
+      // La guardia de roc o de halcón aparece con el líder y se va al acabar el turno.
+      if (event.guard) {
+        if (state.units[event.guard.unitId] || !unitType(event.guard.kind)?.guard) throw new Error(`Guardia que no toca: ${event.guard.unitId}`);
+        const guard: Unit = { id: event.guard.unitId, owner: unit.owner, kind: event.guard.kind, hex: unit.hex, z: next.nextZ, mpSpent: 0, guardOf: unit.id };
+        next = { ...next, units: { ...next.units, [guard.id]: guard }, nextUnitNumber: next.nextUnitNumber + 1, nextZ: next.nextZ + 1 };
+      }
+      return next;
     }
 
     case 'ItemUsed': {
@@ -1148,6 +1211,12 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
           const target = requireUnit({ ...state, units }, r.unitId);
           if (r.die === 1) units = { ...units, [target.id]: { ...target, level: START_LEVEL } };
         }
+      }
+      // La Poción de Poder: con 1 a 3 vale como un Anillo de Poder en el próximo duelo; con un 6 baja al líder a nivel 1 (hoja MIT, POP).
+      if (effect.type === 'potion') {
+        const drinker = requireUnit({ ...state, units }, event.leaderId);
+        if (outcome === 'works') units = { ...units, [drinker.id]: { ...drinker, potion: true as const } };
+        else if (outcome === 'perverts') units = { ...units, [drinker.id]: { ...drinker, level: START_LEVEL } };
       }
       return { ...state, rng: event.rng, units };
     }

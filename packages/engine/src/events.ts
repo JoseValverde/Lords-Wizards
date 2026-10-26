@@ -29,6 +29,10 @@ export type GameEvent =
       readonly hired?: true;
       /** Entra directamente en el castillo del hex (regla 13b). */
       readonly inCastle?: true;
+      /** Son los Elementales de una Jarra (hoja MIT, JOE): de qué leyenda. */
+      readonly immune?: LegendId;
+      /** Es la guardia de un líder por un objeto (Túnicas de las Águilas y de los Halcones): de qué líder. */
+      readonly guardOf?: UnitId;
     }
   /**
    * mp: puntos de movimiento que gasta la ficha en este paso (regla 7a); sin él, no gasta.
@@ -158,8 +162,20 @@ export type GameEvent =
   | ItemActedEvent
   /** Una ficha pasa a otro jugador por un pergamino de control y se pone en `to`, con su nuevo bando (regla 21d). */
   | { readonly type: 'UnitControlled'; readonly unitId: UnitId; readonly by: PlayerId; readonly to: Hex }
+  /** El dueño de un Anillo de la Riqueza cobra su oro del turno (hoja MIT, RWE). */
+  | { readonly type: 'WealthClaimed'; readonly legendId: LegendId; readonly playerId: PlayerId; readonly amount: number }
   /** Un objeto de movimiento da a un líder más MP, vuelo o viaje por mar este turno (hoja MIT). */
-  | { readonly type: 'MoveItemSet'; readonly legendId: LegendId; readonly leaderId: UnitId; readonly mp: number; readonly mode: 'land' | 'air' | 'sea' }
+  | {
+      readonly type: 'MoveItemSet';
+      readonly legendId: LegendId;
+      readonly leaderId: UnitId;
+      readonly mp: number;
+      readonly mode: 'land' | 'air' | 'sea';
+      /** Las fichas que van con el líder y se mueven como él: las que lleva la Túnica de los Barcos (hoja MIT, RSH). */
+      readonly carry?: readonly UnitId[];
+      /** La guardia que recibe el líder este turno (Túnicas de las Águilas y de los Halcones). */
+      readonly guard?: { readonly unitId: UnitId; readonly kind: string };
+    }
   | {
       readonly type: 'ItemUsed';
       readonly legendId: LegendId;
@@ -205,7 +221,12 @@ export type Command =
   | { readonly type: 'moveUnits'; readonly unitIds: readonly UnitId[]; readonly to: Hex; readonly mp?: readonly number[]; readonly reason?: MoveReason }
   | { readonly type: 'removeUnit'; readonly unitId: UnitId }
   /** Quita varias fichas de una vez, como las bajas de una ronda de combate. */
-  | { readonly type: 'removeUnits'; readonly unitIds: readonly UnitId[] }
+  | {
+      readonly type: 'removeUnits';
+      readonly unitIds: readonly UnitId[];
+      /** Son las bajas de un duelo de líderes, que es magia: solo ahí caen los Elementales de una Jarra (hoja MIT, JOE). */
+      readonly duel?: true;
+    }
   | { readonly type: 'adjustGold'; readonly playerId: PlayerId; readonly amount: number; readonly reason?: string }
   | { readonly type: 'transferGold'; readonly from: PlayerId; readonly to: PlayerId; readonly amount: number }
   | { readonly type: 'rollDice'; readonly count: number; readonly sides?: number; readonly purpose?: string }
@@ -305,6 +326,10 @@ export type Command =
       readonly to?: Hex;
       readonly round?: number;
     }
+  /** Un líder llama a los Elementales de su Jarra: una ficha 10-14 que va con él (hoja MIT, JOE). */
+  | { readonly type: 'callElementals'; readonly legendId: LegendId; readonly leaderId: UnitId }
+  /** El dueño de un Anillo de la Riqueza cobra los GT del turno: una vez por turno (hoja MIT, RWE). */
+  | { readonly type: 'claimWealth'; readonly legendId: LegendId; readonly leaderId: UnitId }
   /** Acaba el combate: se quitan del mapa las fichas arrebatadas por pergaminos de control (regla 21d). */
   | { readonly type: 'releaseControlled' }
   /** Un objeto de movimiento da a un líder 20 MP, vuelo o viaje por mar este turno (hoja MIT). `mode`: en la Bota de Emyaj, 'speed' o 'fly'. */

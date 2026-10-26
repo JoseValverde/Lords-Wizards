@@ -46,6 +46,12 @@ export interface Unit {
   readonly studySince?: number;
   /** Ficha arrebatada por un pergamino de control (regla 21d): de quién era. Se quita al acabar el combate. */
   readonly controlled?: { readonly from: PlayerId | null };
+  /** Guardia de un líder por un objeto (Túnicas de las Águilas y de los Halcones): se va al acabar el turno. */
+  readonly guardOf?: UnitId;
+  /** Elementales de una Jarra (hoja MIT, JOE): no caen en combate normal, solo en el mágico; si caen, la jarra se quita. */
+  readonly immune?: LegendId;
+  /** Poción de Poder bebida (hoja MIT, POP): vale como un Anillo de Poder en el próximo duelo de este líder. */
+  readonly potion?: true;
   /** Un objeto de movimiento de este turno (reglas 21d y hoja MIT): sus MP y cómo se mueve el líder. Vale hasta el turno siguiente. */
   readonly moveBoost?: { readonly mp: number; readonly mode: 'land' | 'air' | 'sea'; readonly legendId: LegendId };
 }

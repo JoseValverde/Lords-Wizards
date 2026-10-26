@@ -12,6 +12,10 @@ interface ItemsPanelProps {
   /** Invocar con un objeto: el líder que lo usa y los tipos de ficha elegidos (reglas 21c y hoja MIT). */
   readonly onSummon: (legendId: LegendId, leaderId: UnitId, kinds: readonly string[]) => void;
   readonly onBuild: (legendId: LegendId, leaderId: UnitId) => void;
+  /** Cobrar el oro del turno de un Anillo de la Riqueza. */
+  readonly onWealth: (legendId: LegendId, leaderId: UnitId) => void;
+  /** Llamar a los Elementales de una Jarra. */
+  readonly onElementals: (legendId: LegendId, leaderId: UnitId) => void;
   /** Un objeto de movimiento para un líder este turno; `mode`, en la Bota de Emyaj. */
   readonly onMoveItem: (legendId: LegendId, leaderId: UnitId, mode?: 'speed' | 'fly') => void;
   readonly onOpenRule: (id: string) => void;
@@ -32,11 +36,12 @@ function usableBy(item: Legend, player: Player): string {
 function combatHint(item: MagicItem): string {
   const effect = itemEffect(item);
   if (effect?.type === 'antimagic') return 'Actúa solo en una batalla: anula los objetos del enemigo, pero no el combate mágico.';
+  if (effect?.type === 'bridge') return 'Actúa solo en una batalla: los defensores no tienen la ventaja del río frente a la pila de su líder.';
   if (effect) return isActiveEffect(effect) ? 'Se usa en el panel de combate, antes de cada ronda.' : 'Suma niveles por sí solo en los duelos de su líder.';
   const action = itemAction(item);
   if (!action) return 'No cambia una batalla ni se usa aquí: se lleva a mano.';
   if (action.type === 'control') return 'Se lee en el panel de combate, antes de la primera ronda.';
-  if (action.type === 'summon' || action.type === 'build') return 'Se usa aquí, en la fase de contratación.';
+  if (action.type === 'summon' || action.type === 'build' || action.type === 'wealth' || action.type === 'jar') return 'Se usa aquí, en la fase de contratación.';
   return 'Se usa aquí, en la fase de movimiento, antes de mover al líder.';
 }
 
@@ -50,11 +55,13 @@ interface ActionBoxProps {
   readonly player: Player;
   readonly onSummon: ItemsPanelProps['onSummon'];
   readonly onBuild: ItemsPanelProps['onBuild'];
+  readonly onWealth: ItemsPanelProps['onWealth'];
+  readonly onElementals: ItemsPanelProps['onElementals'];
   readonly onMoveItem: ItemsPanelProps['onMoveItem'];
 }
 
 /** Usar un objeto fuera de una batalla: invocar, construir un castillo o moverse más (hoja MIT). */
-function ActionBox({ state, legend, item, action, player, onSummon, onBuild, onMoveItem }: ActionBoxProps) {
+function ActionBox({ state, legend, item, action, player, onSummon, onBuild, onWealth, onElementals, onMoveItem }: ActionBoxProps) {
   const leaders = Object.values(state.units).filter(
     (u) => u.owner === player.id && (u.kind === 'lord' || u.kind === 'wizard') && canUse(item, { alignment: player.alignment, kind: u.kind }),
   );
@@ -107,7 +114,37 @@ function ActionBox({ state, legend, item, action, player, onSummon, onBuild, onM
       </span>
     );
   }
-  const movesLike = action.type === 'speed' ? '20 MP por tierra' : action.type === 'sail' ? `${action.mp} MP por agua` : `vuela ${action.mp} MP`;
+  if (action.type === 'wealth') {
+    return (
+      <span className="items__actions">
+        {picker}
+        <button type="button" className="button button--small" onClick={() => onWealth(legend.id, chosen.id)}>
+          Cobrar {action.gold} GT
+        </button>
+      </span>
+    );
+  }
+  if (action.type === 'jar') {
+    const called = Object.values(state.units).some((u) => u.immune === legend.id);
+    return called ? (
+      <span className="items__meta">Los Elementales ya están en el mapa.</span>
+    ) : (
+      <span className="items__actions">
+        {picker}
+        <button type="button" className="button button--small" onClick={() => onElementals(legend.id, chosen.id)}>
+          Llamar a los Elementales (10-14)
+        </button>
+      </span>
+    );
+  }
+  const movesLike =
+    action.type === 'speed'
+      ? '20 MP por tierra'
+      : action.type === 'sail'
+        ? `${action.mp} MP por agua`
+        : action.type === 'ship'
+          ? `${action.mp} MP por agua con las fichas apiladas`
+          : `vuela ${action.mp} MP${action.guard ? ' con una guardia' : ''}`;
   return (
     <span className="items__actions">
       {picker}
@@ -124,7 +161,7 @@ function ActionBox({ state, legend, item, action, player, onSummon, onBuild, onM
   );
 }
 
-export function ItemsPanel({ state, players, items, onIdentify, onTransfer, onSummon, onBuild, onMoveItem, onOpenRule }: ItemsPanelProps) {
+export function ItemsPanel({ state, players, items, onIdentify, onTransfer, onSummon, onBuild, onWealth, onElementals, onMoveItem, onOpenRule }: ItemsPanelProps) {
   const [targets, setTargets] = useState<Record<LegendId, PlayerId>>({});
 
   return (
@@ -160,7 +197,7 @@ export function ItemsPanel({ state, players, items, onIdentify, onTransfer, onSu
                       <span className="items__meta">{usableBy(legend, player)}</span>
                       {known && <span className="items__meta">{combatHint(known)}</span>}
                       {known && itemAction(known) && (
-                        <ActionBox state={state} legend={legend} item={known} action={itemAction(known)!} player={player} onSummon={onSummon} onBuild={onBuild} onMoveItem={onMoveItem} />
+                        <ActionBox state={state} legend={legend} item={known} action={itemAction(known)!} player={player} onSummon={onSummon} onBuild={onBuild} onWealth={onWealth} onElementals={onElementals} onMoveItem={onMoveItem} />
                       )}
                       <span className="items__actions">
                         {!known && (
