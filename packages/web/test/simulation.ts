@@ -277,7 +277,8 @@ for (let t = 0; t < turns; t++) {
     log(`  ${id}: ${before}→${army(id).length} fichas de combate, ${state().players[id]!.gold} GT${pos ? `, grupo en ${hexKey(pos)}` : ''}`);
   }
   played++;
-  if (!send({ type: 'advanceTurn' })) break;
+  // Al acabar el turno 54 no se pasa de turno: la partida acaba por tiempo (regla 16).
+  if (state().turn < 54 && !send({ type: 'advanceTurn' })) break;
   const end = endCondition(state());
   if (end) {
     ended = end.reason;

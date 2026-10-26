@@ -76,7 +76,7 @@ export function controlledPending(state: GameState): string | null {
 /** Si el jugador aún no ha cobrado los ingresos del mes, que se pierden si no se cobran ahora (reglas 17 y 18). */
 export function incomePending(state: GameState, player: PlayerId): string | null {
   if (!turnInfo(state.turn).endsMonth || incomeOf(state, player).total === 0 || state.incomeTurn[player] === state.turn) return null;
-  return `${playerName(state, player)} todavía no ha cobrado los ingresos de este mes (regla 17): se pierden si no se cobran ahora.`;
+  return `${playerName(state, player)} todavía no ha cobrado los ingresos de este mes (regla 17): se pierden si no se cobran ahora, en la fase de contratación.`;
 }
 
 /**

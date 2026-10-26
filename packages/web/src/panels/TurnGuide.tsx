@@ -100,7 +100,13 @@ export function TurnGuide({ turn, mode, onMode, flow, onPhase, onNextPhase, onEn
       {flow && (
         <div className="guide__turn">
           <p className="guide__now">
-            Turno de <strong>{flow.player}</strong> · {flow.phase === 'done' ? 'todos han acabado' : <>fase de <strong>{PHASE_NAMES[flow.phase].toLowerCase()}</strong></>}
+            {flow.phase === 'done' ? (
+              <strong>Todos han acabado el turno</strong>
+            ) : (
+              <>
+                Turno de <strong>{flow.player}</strong> · fase de <strong>{PHASE_NAMES[flow.phase].toLowerCase()}</strong>
+              </>
+            )}
           </p>
           <div className="combat__choice">
             <button type="button" className="button button--small" disabled={flow.phase === 'done'} onClick={onNextPhase}>
