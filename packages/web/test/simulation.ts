@@ -6,33 +6,52 @@
  */
 import {
   activePlayer,
+  antimagicOf,
+  applyEvent,
   attritionPool,
   battleOdds,
+  canTryWithdraw,
+  canUse,
+  castleAt,
+  controllableBy,
   crtResult,
   dispatch,
   endCondition,
   hexDistance,
   hexKey,
   hiringCities,
+  favoredSide,
   incomeOf,
+  isActiveEffect,
+  itemAction,
+  itemEffect,
+  itemOutcome,
+  itemsHeldBy,
   legendAt,
   lossesFor,
   moveCosts,
+  movePoints,
+  otherSide,
   parseGameFile,
   placeAt,
   reachableHexes,
   placeById as enginePlaceById,
   possibleAttackers,
   replay,
+  retreatHexes,
+  ringProblem,
   stackReach,
   standings,
+  summonableKinds,
   toGameFile,
   turnInfo,
   unitType,
   unitsAt,
   WORLD,
+  type AppliedItem,
   type Command,
   type Game,
+  type GameState,
   type Hex,
   type Unit,
 } from '@lw/engine';
@@ -48,8 +67,12 @@ export interface Simulation {
   readonly ended: string | null;
 }
 
-/** Juega una partida de estreno en modo árbitro con dos jugadores sencillos. */
-export function simulate(seed: string, turns: number, bot: 'march' | 'explore' = 'march'): Simulation {
+/**
+ * Juega una partida de estreno en modo árbitro con dos jugadores sencillos. Con `withItems`, cada jugador se queda al
+ * empezar los objetos de las ciudades de su alineamiento y los usa: se mueve con ellos, invoca, construye, lee pergaminos
+ * de control, usa el Anillo de Poder en los duelos y los objetos de combate antes de cada ronda.
+ */
+export function simulate(seed: string, turns: number, bot: 'march' | 'explore' = 'march', withItems = false): Simulation {
 const issues: string[] = [];
 const lines: string[] = [];
 const log = (...parts: unknown[]) => lines.push(parts.join(' '));
@@ -71,6 +94,22 @@ const send = (command: Command, why = ''): boolean => {
   game = result.game;
   return true;
 };
+
+if (withItems) {
+  // Cada jugador se queda los objetos de las ciudades de su alineamiento (y la mitad de los de Magia), identificados.
+  let magic = 0;
+  for (const legend of Object.values(game.state.legends)) {
+    if (legend.place.at !== 'hex' || legend.counter.kind !== 'item') continue;
+    const c = legend.counter;
+    const owner = c.category === 'magic' ? (magic++ % 2 === 0 ? 'orden' : 'caos') : c.alignment === 'order' ? 'orden' : c.alignment === 'chaos' ? 'caos' : null;
+    if (!owner) continue;
+    send({ type: 'revealLegend', legendId: legend.id });
+    send({ type: 'takeLegendItem', legendId: legend.id, playerId: owner });
+  }
+  for (const legend of Object.values(game.state.legends)) {
+    if (legend.place.at === 'player' && legend.counter.kind === 'item' && !legend.item) send({ type: 'identifyItem', legendId: legend.id });
+  }
+}
 
 send({ type: 'setMode', mode: 'referee' });
 
@@ -123,7 +162,9 @@ function moveArmy(id: string): void {
       }
     }
     if (!best) {
-      if (bot === 'explore') continue;
+      // Sin nada que hacer: ya está en la meta, o tiene al enemigo pegado y su camino se resuelve combatiendo.
+      const touching = Object.values(state().units).some((o) => o.owner !== id && o.carrier === undefined && hexDistance(o.hex, units[0]!.hex) === 1);
+      if (bot === 'explore' || bestDistance === 0 || touching) continue;
       note(`${id}: el grupo de ${hexKey(units[0]!.hex)} no encuentra por dónde acercarse (distancia ${bestDistance}, MP ${reach.left}, alcance ${reach.hexes.size} hexes, fichas ${stack.map((i) => state().units[i]!.kind + ':' + state().units[i]!.mpSpent).join(' ')})`);
       continue;
     }
@@ -136,9 +177,146 @@ function moveArmy(id: string): void {
   }
 }
 
+// --- Objetos mágicos (solo con `withItems`) ----------------------------------------
+
+const isLord = (u: Unit): boolean => u.kind === 'lord' || u.kind === 'wizard';
+const leadersOf = (units: readonly Unit[], owner: string): Unit[] => units.filter((u) => isLord(u) && u.owner === owner);
+const alignmentOf = (id: string) => state().players[id]!.alignment;
+const lastEvents = () => game.history.at(-1)!;
+
+/** Antes de mover: los objetos de velocidad, vuelo y navegación se asignan a un líder que no se haya movido. */
+function useMoveItems(id: string): void {
+  for (const held of itemsHeldBy(state(), id)) {
+    const action = itemAction(held.item);
+    if (!action || !['speed', 'fly', 'sail'].includes(action.type) || held.legend.usedTurn === state().turn) continue;
+    const leader = leadersOf(mine(id), id).find((u) => u.mpSpent === 0 && !u.moveBoost && u.carrier === undefined && canUse(held.item, { alignment: alignmentOf(id), kind: u.kind as 'lord' | 'wizard' }));
+    if (!leader) continue;
+    // El Anillo de las Olas pide salir de la costa, un río, un lago o el mar; si no, se queda sin usar.
+    if (action.type === 'sail' && !(WORLD.isCoast(leader.hex) || ['sea', 'lake'].includes(WORLD.terrainAt(leader.hex) ?? ''))) continue;
+    send({ type: 'setMoveItem', legendId: held.legend.id, leaderId: leader.id, ...(action.type === 'fly' && action.speed ? { mode: 'speed' as const } : {}) }, held.item.name);
+  }
+}
+
+/** En la contratación: invoca con los objetos que invocan y construye un castillo con el pergamino. */
+function useHireItems(id: string): void {
+  for (const held of itemsHeldBy(state(), id)) {
+    const action = itemAction(held.item);
+    if (!action || (action.type !== 'summon' && action.type !== 'build') || held.legend.usedTurn === state().turn) continue;
+    const leader = leadersOf(mine(id), id).find((u) => u.carrier === undefined && canUse(held.item, { alignment: alignmentOf(id), kind: u.kind as 'lord' | 'wizard' }));
+    if (!leader) continue;
+    if (action.type === 'build') {
+      const terrain = WORLD.terrainAt(leader.hex);
+      if (terrain === null || terrain === 'sea' || terrain === 'lake' || castleAt(state(), leader.hex)) continue;
+      send({ type: 'buildCastle', legendId: held.legend.id, leaderId: leader.id }, held.item.name);
+      continue;
+    }
+    // Las fichas más fuertes que pueda invocar con ese objeto.
+    const best = summonableKinds(action.from, alignmentOf(id)).sort((a, b) => b.attack + b.defense - (a.attack + a.defense))[0];
+    if (best) send({ type: 'summon', legendId: held.legend.id, leaderId: leader.id, kinds: Array.from({ length: action.count }, () => best.id) }, held.item.name);
+  }
+}
+
+/** Antes de la primera ronda: cada bando lee los pergaminos de control que pueda contra fichas del otro. */
+function readControls(id: string, hex: Hex, attackers: string[]): string[] {
+  let ids = attackers;
+  for (const player of [id, ENEMY[id]!]) {
+    for (const held of itemsHeldBy(state(), player)) {
+      const action = itemAction(held.item);
+      if (action?.type !== 'control') continue;
+      const odds = battleOdds(state(), WORLD, ids, hex);
+      if (odds.problems.length > 0) return ids;
+      const own = player === id ? odds.attackers : odds.defenders;
+      const foes = player === id ? odds.defenders : odds.attackers;
+      if (antimagicOf(state(), foes)) continue;
+      const leader = leadersOf(own, player).find((u) => canUse(held.item, { alignment: alignmentOf(player), kind: u.kind as 'lord' | 'wizard' }));
+      const target = foes.find((u) => controllableBy(action, u));
+      if (!leader || !target) continue;
+      const sent = send(
+        { type: 'controlUnit', legendId: held.legend.id, leaderId: leader.id, targetId: target.id, attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round: 0 },
+        held.item.name,
+      );
+      if (!sent) continue;
+      const grab = lastEvents().find((e) => e.type === 'UnitControlled');
+      const current = odds.attackers.map((u) => u.id);
+      if (grab) ids = grab.by === id ? [...current.filter((x) => x !== grab.unitId), grab.unitId] : current.filter((x) => x !== grab.unitId);
+      log(`    ${held.item.name}: ${grab ? `${grab.by} se queda con una ficha de ${unitType(state().units[grab.unitId]!.kind)?.name}` : 'no pasa nada'}`);
+    }
+  }
+  return ids;
+}
+
+/** Los líderes que cuentan como el otro tipo con su Anillo de Poder en un duelo (uno por jugador). */
+function ringUsers(kind: 'lord' | 'wizard', odds: ReturnType<typeof battleOdds>): string[] {
+  const power: string[] = [];
+  for (const [side, owner] of [[odds.attackers, odds.attackers[0]?.owner], [odds.defenders, odds.defenders[0]?.owner]] as const) {
+    // Solo cuando le falta un líder de ese tipo, o en los turnos pares, para que el anillo se vea en la partida.
+    if (!owner || (side.some((u) => u.kind === kind) && state().turn % 2 !== 0)) continue;
+    const candidate = leadersOf(side, owner).find((u) => ringProblem(state(), kind, [u.id], odds.attackers, odds.defenders) === null);
+    if (candidate) power.push(candidate.id);
+  }
+  return power;
+}
+
+interface RoundItems {
+  /** Se acabó la batalla: un Laúd de las Tormentas, o una retirada por el Cuerno del Pánico. */
+  readonly over: boolean;
+}
+
+/** Antes de cada ronda: cada bando usa un objeto de combate por líder. Lo que cambia la fuerza o la columna entra en `applied`. */
+function useBattleItems(id: string, hex: Hex, attackers: string[], applied: AppliedItem[], leaderShift: number): RoundItems {
+  const usedLeaders = new Set<string>();
+  for (const player of [id, ENEMY[id]!]) {
+    for (const held of itemsHeldBy(state(), player)) {
+      const effect = itemEffect(held.item);
+      if (!effect || !isActiveEffect(effect) || !state().legends[held.legend.id] || state().legends[held.legend.id]!.place.at !== 'player') continue;
+      const alive = attackers.filter((a) => state().units[a]);
+      const odds = battleOdds(state(), WORLD, alive, hex, { items: applied, leaderShift });
+      if (odds.problems.length > 0 || odds.attackers.length === 0 || odds.defenders.length === 0) return { over: true };
+      const own = player === id ? odds.attackers : odds.defenders;
+      const foes = player === id ? odds.defenders : odds.attackers;
+      if (antimagicOf(state(), foes)) continue;
+      const leader = leadersOf(own, player).find((u) => !usedLeaders.has(u.id) && canUse(held.item, { alignment: alignmentOf(player), kind: u.kind as 'lord' | 'wizard' }));
+      if (!leader) continue;
+      if (!send({ type: 'useItem', legendId: held.legend.id, leaderId: leader.id, attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id) }, held.item.name)) continue;
+      usedLeaders.add(leader.id);
+      const used = lastEvents().find((e) => e.type === 'ItemUsed');
+      if (!used) continue;
+      const favors = favoredSide(used.side, itemOutcome(used.die));
+      log(`    ${held.item.name} (${leader.owner}): dado ${used.die}${used.panic !== undefined ? `, pánico ${used.panic}` : ''}${used.negated ? ', anulado' : ''}`);
+      if (favors !== null && ['weaken', 'boost', 'bane', 'shift'].includes(effect.type)) applied.push({ name: held.item.name, effect, favors });
+      if (favors !== null && effect.type === 'stop') return { over: true };
+      if (favors !== null && used.panic === 1) {
+        // Se retiran las fichas del bando al que apunta el pánico, las que pueden retirarse.
+        const panicked = otherSide(favors);
+        const after = battleOdds(state(), WORLD, attackers.filter((a) => state().units[a]), hex);
+        const fleeing = (panicked === 'attacker' ? after.attackers : after.defenders).filter((u) => canTryWithdraw([u]));
+        const byHex = new Map<string, Unit[]>();
+        for (const u of fleeing) byHex.set(hexKey(u.hex), [...(byHex.get(hexKey(u.hex)) ?? []), u]);
+        for (const group of byHex.values()) {
+          const options = [...retreatHexes(state(), WORLD, group.map((u) => u.id), group[0]!.hex)].sort((a, b) => a[1] - b[1]);
+          if (options.length === 0) {
+            send({ type: 'removeUnits', unitIds: group.map((u) => u.id) }, 'sin adónde retirarse');
+            continue;
+          }
+          const [q, r] = options[0]![0].split(',').map(Number) as [number, number];
+          send({ type: 'moveUnits', unitIds: group.map((u) => u.id), to: { q, r }, reason: 'retreat' }, 'retirada por pánico');
+        }
+        return { over: true };
+      }
+    }
+  }
+  return { over: false };
+}
+
+/** Acaba el combate: las fichas arrebatadas por pergaminos se quitan del mapa (regla 21d). */
+function releaseControlled(): void {
+  if (Object.values(state().units).some((u) => u.controlled !== undefined)) send({ type: 'releaseControlled' }, 'fin del combate');
+}
+
 /** Ataca el hex enemigo vecino más débil con todo lo que tiene al lado. */
 function fight(id: string): void {
   const enemy = ENEMY[id]!;
+  void enemy;
   const targets = new Map<string, Hex>();
   for (const u of army(id)) {
     for (const other of Object.values(state().units)) {
@@ -154,65 +332,102 @@ function fight(id: string): void {
   for (const hex of targets.values()) {
     const owner = unitsAt(state(), hex)[0]?.owner;
     if (owner === id) continue;
+    // Al otro lado de un acantilado, o con las fichas sin MP de más, no hay quien ataque.
+    if (possibleAttackers(state(), WORLD, hex, id).length === 0) continue;
     log(`  combate de ${id} en ${hexKey(hex)}`);
-    let attackers = possibleAttackers(state(), WORLD, hex, id).map((u) => u.id);
-    for (let round = 1; round <= 6; round++) {
-      let odds = battleOdds(state(), WORLD, attackers, hex);
-      if (odds.needsDeclaration) {
-        if (!send({ type: 'attackCity', hex, attacker: id })) return;
-        attackers = possibleAttackers(state(), WORLD, hex, id).map((u) => u.id);
-        odds = battleOdds(state(), WORLD, attackers, hex);
+    fightAt(id, hex);
+    releaseControlled();
+  }
+}
+
+function fightAt(id: string, hex: Hex): void {
+  let attackers = possibleAttackers(state(), WORLD, hex, id).map((u) => u.id);
+  let applied: AppliedItem[] = [];
+  let leaderShift = 0;
+  const oddsNow = () => battleOdds(state(), WORLD, attackers, hex, { items: applied, leaderShift });
+  for (let round = 1; round <= 6; round++) {
+    let odds = oddsNow();
+    if (odds.needsDeclaration) {
+      if (!send({ type: 'attackCity', hex, attacker: id })) return;
+      attackers = possibleAttackers(state(), WORLD, hex, id).map((u) => u.id);
+      odds = oddsNow();
+    }
+    if (odds.problems.length > 0) {
+      note(`combate ${hexKey(hex)}: ${odds.problems.join(' ')}`);
+      return;
+    }
+    if (round === 1) {
+      if (withItems) {
+        attackers = readControls(id, hex, attackers);
+        odds = oddsNow();
       }
-      if (odds.problems.length > 0) {
-        note(`combate ${hexKey(hex)}: ${odds.problems.join(' ')}`);
-        return;
-      }
-      if (round === 1) {
-        for (const kind of ['lord', 'wizard'] as const) {
-          // Las bajas de un duelo cambian los bandos: el siguiente se plantea con las fichas que quedan.
-          attackers = attackers.filter((a) => state().units[a]);
-          odds = battleOdds(state(), WORLD, attackers, hex);
-          const try1 = dispatch(game, { type: 'fightLeaders', kind, attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round: 0 });
-          if (try1.ok) {
-            game = try1.game;
-            const e = try1.events[0]!;
-            if (e.type === 'LeadersEngaged') {
-              const fighters = (units: readonly Unit[]) => units.filter((u) => u.kind !== 'lord' && u.kind !== 'wizard');
-              const att = fighters(odds.attackers).sort((a, b) => (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, e.attackerLoss);
-              const def = fighters(odds.defenders).sort((a, b) => (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, e.defenderLoss);
-              if (att.length + def.length > 0) send({ type: 'removeUnits', unitIds: [...att, ...def].map((u) => u.id) });
-            }
-          }
-        }
+      for (const kind of ['lord', 'wizard'] as const) {
+        // Las bajas de un duelo cambian los bandos: el siguiente se plantea con las fichas que quedan.
         attackers = attackers.filter((a) => state().units[a]);
-        odds = battleOdds(state(), WORLD, attackers, hex);
-        // Los duelos pueden dejar un bando sin fichas: la batalla acaba ahí.
+        odds = oddsNow();
+        // Si las bajas de un duelo dejan sin fichas a un bando, no hay más duelos.
         if (odds.attackers.length === 0 || odds.defenders.length === 0) break;
+        const power = withItems ? ringUsers(kind, odds) : [];
+        const try1 = dispatch(game, {
+          type: 'fightLeaders',
+          kind,
+          attacker: id,
+          attackerIds: odds.attackers.map((u) => u.id),
+          defenderIds: odds.defenders.map((u) => u.id),
+          round: 0,
+          ...(power.length > 0 ? { power } : {}),
+        });
+        if (try1.ok) {
+          game = try1.game;
+          const e = try1.events[0]!;
+          if (e.type === 'LeadersEngaged') {
+            if (e.power) log(`    Anillo de Poder en el duelo de ${kind}: ${e.power.join(', ')}`);
+            if (e.kind === 'wizard') leaderShift = e.shift;
+            const fighters = (units: readonly Unit[]) => units.filter((u) => u.kind !== 'lord' && u.kind !== 'wizard');
+            const att = fighters(odds.attackers).sort((a, b) => (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, e.attackerLoss);
+            const def = fighters(odds.defenders).sort((a, b) => (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, e.defenderLoss);
+            if (att.length + def.length > 0) send({ type: 'removeUnits', unitIds: [...att, ...def].map((u) => u.id) });
+          }
+        } else if (withItems && power.length > 0) {
+          note(`fightLeaders con anillo rechazada: ${try1.error}`);
+        }
       }
-      if (!send({ type: 'rollRound', attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round, purpose: `combate ronda ${round}` })) return;
-      const die = state().lastRoll!.values[0]!;
-      const result = lossesFor(crtResult(odds.column, die), odds.attackers.length, odds.defenders.length);
-      // Los líderes se guardan para el final: se pierden las tropas más débiles primero.
-      const isLeader = (u: Unit) => u.kind === 'lord' || u.kind === 'wizard';
-      const att = [...odds.attackers].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, result.attacker).map((u) => u.id);
-      const def = [...odds.defenders].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, result.defender).map((u) => u.id);
-      log(`    ronda ${round}: ${odds.attack} contra ${odds.defense}, columna ${odds.columnLabel}, dado ${die}: pierde ${att.length}/${def.length}`);
-      if (att.length + def.length > 0) send({ type: 'removeUnits', unitIds: [...att, ...def] });
       attackers = attackers.filter((a) => state().units[a]);
-      if (attackers.length === 0 || unitsAt(state(), hex).length === 0) break;
+      odds = oddsNow();
+      // Los duelos pueden dejar un bando sin fichas: la batalla acaba ahí.
+      if (odds.attackers.length === 0 || odds.defenders.length === 0) break;
     }
-    // Si el hex ha quedado libre, se resuelve la leyenda y se avanza.
-    const left = unitsAt(state(), hex);
-    const legend = legendAt(state(), hex);
-    if (left.length === 0 && legend && legend.revealed) {
-      if (legend.counter.kind === 'item') send({ type: 'takeLegendItem', legendId: legend.id, playerId: id });
-      else send({ type: 'removeLegend', legendId: legend.id });
+    if (withItems) {
+      applied = [];
+      const items = useBattleItems(id, hex, attackers, applied, leaderShift);
+      attackers = attackers.filter((a) => state().units[a]);
+      if (items.over) break;
+      odds = oddsNow();
+      if (odds.attackers.length === 0 || odds.defenders.length === 0) break;
     }
-    if (unitsAt(state(), hex).length === 0 && attackers.length > 0) {
-      const from = state().units[attackers[0]!]!.hex;
-      const movers = attackers.filter((a) => state().units[a] && hexKey(state().units[a]!.hex) === hexKey(from));
-      send({ type: 'moveUnits', unitIds: movers, to: hex, reason: 'advance' });
-    }
+    if (!send({ type: 'rollRound', attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round, purpose: `combate ronda ${round}` })) return;
+    const die = state().lastRoll!.values[0]!;
+    const result = lossesFor(crtResult(odds.column, die), odds.attackers.length, odds.defenders.length);
+    // Los líderes se guardan para el final: se pierden las tropas más débiles primero.
+    const isLeader = (u: Unit) => u.kind === 'lord' || u.kind === 'wizard';
+    const att = [...odds.attackers].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, result.attacker).map((u) => u.id);
+    const def = [...odds.defenders].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, result.defender).map((u) => u.id);
+    log(`    ronda ${round}: ${odds.attack} contra ${odds.defense}, columna ${odds.columnLabel}, dado ${die}: pierde ${att.length}/${def.length}`);
+    if (att.length + def.length > 0) send({ type: 'removeUnits', unitIds: [...att, ...def] });
+    attackers = attackers.filter((a) => state().units[a]);
+    if (attackers.length === 0 || unitsAt(state(), hex).length === 0) break;
+  }
+  // Si el hex ha quedado libre, se resuelve la leyenda y se avanza.
+  const left = unitsAt(state(), hex);
+  const legend = legendAt(state(), hex);
+  if (left.length === 0 && legend && legend.revealed) {
+    if (legend.counter.kind === 'item') send({ type: 'takeLegendItem', legendId: legend.id, playerId: id });
+    else send({ type: 'removeLegend', legendId: legend.id });
+  }
+  if (unitsAt(state(), hex).length === 0 && attackers.length > 0) {
+    const from = state().units[attackers[0]!]!.hex;
+    const movers = attackers.filter((a) => state().units[a] && hexKey(state().units[a]!.hex) === hexKey(from) && state().units[a]!.controlled === undefined);
+    if (movers.length > 0) send({ type: 'moveUnits', unitIds: movers, to: hex, reason: 'advance' });
   }
 }
 
@@ -230,6 +445,7 @@ function economy(id: string): void {
 }
 
 function hire(id: string): void {
+  if (withItems) useHireItems(id);
   const info = turnInfo(state().turn);
   if (info.endsMonth && incomeOf(state(), id).total > 0 && state().incomeTurn[id] !== state().turn) send({ type: 'collectIncome', playerId: id });
   const gold = state().players[id]!.gold;
@@ -262,6 +478,7 @@ for (let t = 0; t < turns; t++) {
       // El primer turno se contrata antes de mover (regla 18).
       hire(id);
     }
+    if (withItems) useMoveItems(id);
     moveArmy(id);
     phase(id, 'combat');
     fight(id);
@@ -290,6 +507,7 @@ for (let t = 0; t < turns; t++) {
 
 log('\n== Al final');
 log(standings(state()).map((s) => `${s.playerId}: niveles ${s.levels}, ingresos ${s.income}, objetos ${s.items}, oro ${s.gold}, líderes ${s.leaders}`).join('\n'));
+for (const problem of historyProblems(game)) note(problem);
 const file = JSON.parse(JSON.stringify(toGameFile(game, { name: 'sim', setupSteps })));
 const read = parseGameFile(JSON.stringify(file));
 if (!read.ok) note(`el fichero de la partida simulada no se puede leer: ${read.error}`);
@@ -302,4 +520,61 @@ try {
 log(`\n${issues.length} avisos.`);
 
 return { issues, log: lines, game, turns: played, ended };
+}
+
+
+/**
+ * Recorre el historial evento a evento y comprueba lo que tiene que cumplirse siempre, juegue quien juegue: las
+ * retiradas son de uno a tres hexes y no gastan MP, nadie gasta más movimiento del que tiene, al pasar de turno no queda
+ * ninguna ficha arrebatada ni ningún objeto de movimiento, lo invocado aparece donde está el líder y los pergaminos
+ * se queman.
+ */
+export function historyProblems(game: Game): string[] {
+  const problems: string[] = [];
+  let state: GameState | null = null;
+  for (const [i, entry] of game.history.entries()) {
+    for (const event of entry) {
+      if (event.type === 'GameCreated') {
+        state = applyEventInitial(game);
+        continue;
+      }
+      const before = state!;
+      const where = `orden ${i} (${event.type})`;
+      if (event.type === 'UnitMoved') {
+        const unit = before.units[event.unitId];
+        if (event.reason === 'retreat') {
+          if (event.mp !== undefined) problems.push(`${where}: una retirada gasta MP`);
+          if (unit && hexDistance(unit.hex, event.to) > 3) problems.push(`${where}: una retirada de más de tres hexes`);
+        }
+        if (event.reason === 'advance' && unit && hexDistance(unit.hex, event.to) > 1) problems.push(`${where}: un avance de más de un hex`);
+        if (unit && event.mp !== undefined && unit.mpSpent + event.mp > movePoints(unit).move) problems.push(`${where}: ${unit.id} gasta más MP de los que tiene`);
+        if (unit?.controlled && event.reason === undefined) problems.push(`${where}: se mueve una ficha arrebatada`);
+      }
+      if (event.type === 'TurnAdvanced') {
+        const left = Object.values(before.units).filter((u) => u.controlled !== undefined);
+        if (left.length > 0) problems.push(`${where}: quedan ${left.length} fichas arrebatadas al pasar de turno`);
+      }
+      if (event.type === 'ItemActed' && event.action === 'summon') {
+        const leader = before.units[event.leaderId];
+        for (const placed of entry.filter((e) => e.type === 'UnitPlaced')) {
+          if (!leader || hexDistance(leader.hex, placed.hex) !== 0 || placed.hired !== true) problems.push(`${where}: lo invocado no aparece en el hex del líder, contratado`);
+        }
+      }
+      if (event.type === 'ItemActed') {
+        const legend = before.legends[event.legendId];
+        const scroll = legend?.item?.startsWith('scroll:');
+        if (scroll && !entry.some((e) => e.type === 'LegendRemoved')) problems.push(`${where}: un pergamino leído no se quema`);
+      }
+      state = applyEvent(before, event);
+      if (event.type === 'TurnAdvanced') {
+        const boosted = Object.values(state.units).filter((u) => u.moveBoost !== undefined);
+        if (boosted.length > 0) problems.push(`${where}: quedan objetos de movimiento al pasar de turno`);
+      }
+    }
+  }
+  return problems;
+}
+
+function applyEventInitial(game: Game): GameState {
+  return replay([game.history[0]!]);
 }

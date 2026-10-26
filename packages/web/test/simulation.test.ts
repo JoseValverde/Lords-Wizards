@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { simulate } from './simulation.ts';
+import { createGame, dispatch, type Game, type GameEvent } from '@lw/engine';
+import { historyProblems, simulate } from './simulation.ts';
 
 /**
  * Partidas enteras de la partida de estreno en modo árbitro con dos jugadores sencillos: sirven de
@@ -21,5 +22,45 @@ describe('partida simulada en modo árbitro', () => {
     const sim = simulate('estreno-1', 54, 'march');
     expect(sim.ended).not.toBeNull();
     expect(sim.game.state.ended?.reason).toBe(sim.ended);
+  });
+
+  it('con objetos: invocan, se mueven, leen pergaminos, usan el Anillo y los objetos de combate sin atascos', () => {
+    const total = new Map<string, number>();
+    const games: [string, 'march' | 'explore'][] = [
+      ['items-15', 'explore'], ['items-51', 'explore'], ['items-86', 'explore'], ['items-17', 'explore'], ['items-8', 'explore'],
+      ['items-36', 'march'], ['items-117', 'march'], ['items-76', 'march'],
+    ];
+    for (const [seed, bot] of games) {
+      const sim = simulate(seed, 54, bot, true);
+      expect(sim.issues, `${seed} ${bot}`).toEqual([]);
+      expect(historyProblems(sim.game), `${seed} ${bot}`).toEqual([]);
+      for (const e of sim.game.history.flat()) {
+        const key = e.type === 'ItemActed' ? `acted-${e.action}` : e.type === 'ItemUsed' && e.panic !== undefined ? 'panic' : e.type === 'LeadersEngaged' && e.power ? 'ring' : e.type === 'UnitRemoved' && e.reason === 'control' ? 'released' : e.type;
+        total.set(key, (total.get(key) ?? 0) + 1);
+      }
+    }
+    for (const key of ['acted-summon', 'acted-control', 'MoveItemSet', 'ItemUsed', 'panic', 'ring', 'UnitControlled', 'released']) {
+      expect(total.get(key) ?? 0, key).toBeGreaterThan(0);
+    }
+  });
+
+  it('las comprobaciones del historial detectan una retirada de más de tres hexes y un movimiento de más', () => {
+    let game: Game = createGame('comprobaciones');
+    for (const c of [
+      { type: 'joinPlayer', playerId: 'a', name: 'A', alignment: 'order' },
+      { type: 'placeUnit', owner: 'a', kind: 'man-light-infantry', hex: { q: 0, r: 0 } },
+    ] as const) {
+      const r = dispatch(game, c);
+      if (!r.ok) throw new Error(r.error);
+      game = r.game;
+    }
+    expect(historyProblems(game)).toEqual([]);
+    const forged: (readonly GameEvent[])[] = [
+      ...game.history,
+      [{ type: 'UnitMoved', unitId: 'u1', to: { q: 5, r: 0 }, reason: 'retreat' }],
+      [{ type: 'UnitMoved', unitId: 'u1', to: { q: 6, r: 0 }, mp: 2 }],
+    ];
+    const problems = historyProblems({ ...game, history: forged });
+    expect(problems.some((p) => /más de tres hexes/.test(p))).toBe(true);
   });
 });
