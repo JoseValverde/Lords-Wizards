@@ -5,8 +5,8 @@ import { attritionLoss, attritionPool, incomeOf, SEARCH_GROUND_NAMES, searchSucc
 import { MOVE_REASON_RANGE, type GameEvent } from './events.ts';
 import { applyEvent, isMp, MAX_DICE_PER_ROLL, replay, type Game } from './game.ts';
 import { isHex } from './hex.ts';
-import { levelBonus, replayItemUse } from './items.ts';
-import { duelResult, clampDifference, levelOf, MAX_LEVEL, START_LEVEL } from './leaders.ts';
+import { levelBonus, replayItemUse, ringProblem } from './items.ts';
+import { duelResult, clampDifference, levelOf, MAX_LEVEL, POWER_RING_LEVEL, START_LEVEL } from './leaders.ts';
 import { placeAt } from './places.ts';
 import { legendDefinition, magicItem } from './legends.ts';
 import { rollDice, rollDie, type RngState } from './rng.ts';
@@ -178,20 +178,34 @@ function randomnessMatches(state: GameState, event: GameEvent): boolean {
       const [die, rng] = rollDie(state.rng);
       if (die !== event.die || !same(rng, event.rng)) return false;
       // Los niveles son los de los líderes con lo que suman sus objetos.
+      const involved = event.involved.map((id) => state.units[id]).filter((u): u is NonNullable<typeof u> => u !== undefined);
       const levelOfLeader = (id: string | null): number => {
         if (id === null) return 0;
         const u = state.units[id];
-        return u ? levelOf(u) + levelBonus(state, u, event.kind).total : Number.NaN;
+        if (!u) return Number.NaN;
+        // Un Sombrero Antimagia en el bando contrario anula los niveles de los objetos.
+        if (event.power?.includes(id)) return POWER_RING_LEVEL;
+        const foes = involved.filter((x) => (x.owner === event.attacker) !== (u.owner === event.attacker));
+        return levelOf(u) + levelBonus(state, u, event.kind, foes).total;
       };
+      // Quien cuenta como del otro tipo por su Anillo de Poder tiene que llevarlo, y no sube de nivel.
+      if (event.power) {
+        if (ringProblem(state, event.kind, event.power, involved.filter((x) => x.owner === event.attacker), involved.filter((x) => x.owner !== event.attacker))) return false;
+        if (event.gains.some((id) => event.power!.includes(id))) return false;
+      }
       if (levelOfLeader(event.attackerLeader) !== event.attackerLevel || levelOfLeader(event.defenderLeader) !== event.defenderLevel) return false;
       const result = duelResult(event.kind, clampDifference(event.attackerLevel - event.defenderLevel), die);
       if (result.attackerLoss !== event.attackerLoss || result.defenderLoss !== event.defenderLoss || result.shift !== event.shift) return false;
       // Solo suben de nivel los líderes a quienes el asterisco señala.
       return event.gains.every((id) => (id === event.attackerLeader && result.attackerGains) || (id === event.defenderLeader && result.defenderGains));
     }
+    case 'ItemActed': {
+      const [die, rng] = rollDie(state.rng);
+      return die === event.die && same(rng, event.rng);
+    }
     case 'ItemUsed': {
-      const again = replayItemUse(state.rng, event.rolls);
-      return again.die === event.die && same(again.rolls, event.rolls) && same(again.rng, event.rng);
+      const again = replayItemUse(state.rng, event.rolls, event.panic !== undefined);
+      return again.die === event.die && same(again.rolls, event.rolls) && again.panic === event.panic && same(again.rng, event.rng);
     }
     default:
       return true;
@@ -226,7 +240,7 @@ function eventProblem(e: unknown): string | null {
       if (e.reason !== undefined && !(typeof e.reason === 'string' && e.reason in MOVE_REASON_RANGE)) return 'movimiento mal formado';
       return isId(e.unitId) && isHex(e.to) && (e.mp === undefined || isMp(e.mp)) ? null : 'movimiento mal formado';
     case 'UnitRemoved':
-      return isId(e.unitId) && (e.reason === undefined || e.reason === 'attrition') ? null : 'retirada mal formada';
+      return isId(e.unitId) && (e.reason === undefined || e.reason === 'attrition' || e.reason === 'control') ? null : 'retirada mal formada';
     case 'GoldAdjusted':
       return isId(e.playerId) && isInt(e.amount) && e.amount !== 0 && isText(e.reason) ? null : 'cambio de oro mal formado';
     case 'GoldTransferred':
@@ -236,6 +250,8 @@ function eventProblem(e: unknown): string | null {
       const sides = e.sides;
       if (!isText(e.purpose) || !isInt(sides) || sides < 2 || !isRngState(e.rng)) return 'tirada mal formada';
       if (!Array.isArray(values) || values.length < 1 || values.length > MAX_DICE_PER_ROLL) return 'tirada mal formada';
+      const round = e.round;
+      if (round !== undefined && !(isObject(round) && isHex(round.hex) && isId(round.attacker) && isInt(round.number) && round.number >= 1)) return 'ronda de combate mal formada';
       return values.every((v) => isInt(v) && v >= 1 && v <= sides) ? null : 'valores de dado imposibles';
     }
     case 'TurnAdvanced':
@@ -302,6 +318,7 @@ function eventProblem(e: unknown): string | null {
       const okLeaders = (e.attackerLeader === null || isId(e.attackerLeader)) && (e.defenderLeader === null || isId(e.defenderLeader));
       const okLevels = isInt(e.attackerLevel) && e.attackerLevel >= 0 && e.attackerLevel <= MAX_LEVEL && isInt(e.defenderLevel) && e.defenderLevel >= 0 && e.defenderLevel <= MAX_LEVEL;
       const okLosses = isInt(e.attackerLoss) && e.attackerLoss >= 0 && isInt(e.defenderLoss) && e.defenderLoss >= 0 && isInt(e.shift) && Math.abs(e.shift) <= 4;
+      if (!(e.power === undefined || idList(e.power))) return 'duelo de líderes mal formado';
       return (e.kind === 'lord' || e.kind === 'wizard') && isId(e.attacker) && isHex(e.hex) && okLeaders && okLevels && okLosses && isInt(e.die) && e.die >= 1 && e.die <= 6 && idList(e.gains) && idList(e.involved) && isRngState(e.rng)
         ? null
         : 'duelo de líderes mal formado';
@@ -309,9 +326,16 @@ function eventProblem(e: unknown): string | null {
     case 'LevelChanged':
       return isId(e.unitId) && isInt(e.level) && e.level >= START_LEVEL && e.level <= MAX_LEVEL && (e.reason === 'experience' || e.reason === 'study' || e.reason === 'manual') ? null : 'cambio de nivel mal formado';
     case 'ItemUsed':
+      if (!(e.panic === undefined || (isInt(e.panic) && e.panic >= 1 && e.panic <= 6)) || !(e.negated === undefined || e.negated === true)) return 'uso de un objeto mal formado';
       return isLegendId(e.legendId) && isId(e.leaderId) && (e.side === 'attacker' || e.side === 'defender') && isHex(e.hex) && isInt(e.die) && e.die >= 1 && e.die <= 6 && Array.isArray(e.rolls) && e.rolls.every((r) => isObject(r) && isId(r.unitId) && isInt(r.die) && r.die >= 1 && r.die <= 6) && isRngState(e.rng)
         ? null
         : 'uso de un objeto mal formado';
+    case 'ItemActed':
+      return isLegendId(e.legendId) && isId(e.leaderId) && (e.action === 'summon' || e.action === 'build' || e.action === 'control') && isInt(e.die) && e.die >= 1 && e.die <= 6 && isRngState(e.rng) ? null : 'uso de un objeto mal formado';
+    case 'UnitControlled':
+      return isId(e.unitId) && isId(e.by) && isHex(e.to) ? null : 'ficha arrebatada mal formada';
+    case 'MoveItemSet':
+      return isLegendId(e.legendId) && isId(e.leaderId) && isInt(e.mp) && e.mp > 0 && e.mp <= 40 && (e.mode === 'land' || e.mode === 'air' || e.mode === 'sea') ? null : 'objeto de movimiento mal formado';
     case 'ModeSet':
       return e.mode === 'council' || e.mode === 'referee' ? null : 'modo mal formado';
     case 'PhaseSet':

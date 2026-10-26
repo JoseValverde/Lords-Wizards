@@ -1,6 +1,6 @@
-import { cityDefenseLossProblem, CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals, isLeaderUnit, isUnconqueredCity, leaderName, levelOf, possibleAttackers, weakestDefenses, type Duel, type DuelSide, type GameState, type Hex, type LeaderKind, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
+import { cityDefenseLossProblem, CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals, isLeaderUnit, isUnconqueredCity, leaderName, levelOf, possibleAttackers, unitType, weakestDefenses, type Duel, type DuelSide, type GameState, type Hex, type LeaderKind, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
-import type { BattleControls, DuelOutcome, Side } from '../battleFlow.ts';
+import type { BattleControls, ControlChoice, DuelOutcome, Side } from '../battleFlow.ts';
 import { ALIGNMENT_COLORS, UNOWNED_COLOR } from '../Counter.tsx';
 import { duelCellText } from '../Tables.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
@@ -201,8 +201,19 @@ function Duels({ controls, nameOfPlayer }: DuelsProps) {
   return (
     <div className="duels" aria-label="Duelos de líderes">
       <h3 className="add-unit__title">Duelos de líderes</h3>
-      {controls.duels.map(({ kind, duel, done }) => (
-        <DuelBox key={kind} kind={kind} duel={duel} done={done} turn={controls.nextDuel === kind} onFight={() => controls.fightDuel(kind)} nameOfPlayer={nameOfPlayer} />
+      {controls.duels.map(({ kind, duel, done, ring, chosen }) => (
+        <DuelBox
+          key={kind}
+          kind={kind}
+          duel={duel}
+          done={done}
+          turn={controls.nextDuel === kind}
+          onFight={() => controls.fightDuel(kind)}
+          nameOfPlayer={nameOfPlayer}
+          ring={ring}
+          chosen={chosen}
+          onRing={(id) => controls.toggleRing(kind, id)}
+        />
       ))}
       <p className="panel__hint">Cada bando cuenta su líder de más nivel; sin líder de ese tipo, cuenta 0. El asterisco sube un nivel solo si enfrente hay algún líder.</p>
     </div>
@@ -211,15 +222,23 @@ function Duels({ controls, nameOfPlayer }: DuelsProps) {
 
 /** Objetos mágicos que cada bando puede usar antes de la ronda (reglas 8i y 21c). */
 function Items({ controls }: { readonly controls: BattleControls }) {
-  const { battle, itemChoices } = controls;
-  if (!battle || (itemChoices.length === 0 && battle.itemLog.length === 0)) return null;
+  const { battle, itemChoices, hats, controlChoices } = controls;
+  if (!battle || (itemChoices.length === 0 && battle.itemLog.length === 0 && hats.length === 0 && controlChoices.length === 0)) return null;
   return (
     <div className="duels" aria-label="Objetos mágicos">
       <h3 className="add-unit__title">Objetos mágicos</h3>
+      {hats.map(({ side, item }) => (
+        <p key={side} className="panel__hint">
+          {item.name} ({side === 'attacker' ? 'atacante' : 'defensor'}): anula los objetos mágicos {side === 'attacker' ? 'del defensor' : 'del atacante'} en toda la batalla, pero no el combate mágico.
+        </p>
+      ))}
       {battle.itemLog.map((line, i) => (
         <p key={i} className="panel__hint">
           {line}
         </p>
+      ))}
+      {controlChoices.map((choice) => (
+        <ControlRow key={`${choice.side}-${choice.held.legend.id}`} choice={choice} onRead={controls.readControl} />
       ))}
       {itemChoices.map(({ side, held, leaders }) => (
         <div key={`${side}-${held.legend.id}`} className="duel">
@@ -240,6 +259,40 @@ function Items({ controls }: { readonly controls: BattleControls }) {
   );
 }
 
+/** Un pergamino de control que se puede leer antes de la primera ronda (regla 21d). */
+function ControlRow({ choice, onRead }: { readonly choice: ControlChoice; readonly onRead: (legendId: string, leaderId: UnitId, targetId: UnitId) => void }) {
+  const { side, held, leaders, targets } = choice;
+  const [leaderId, setLeaderId] = useState<UnitId>(leaders[0]!.id);
+  const [targetId, setTargetId] = useState<UnitId>(targets[0]!.id);
+  return (
+    <div className="duel">
+      <p>
+        <strong>{held.item.name}</strong> ({side === 'attacker' ? 'atacante' : 'defensor'}): {held.item.effect} Se lee una sola vez, antes de la primera ronda: con 1 a 3 arrebata la ficha hasta el final del combate; con 4 o 5 no pasa nada; con 6 se vuelve contra quien lo lee.
+      </p>
+      <div className="combat__choice">
+        <select value={leaderId} onChange={(e) => setLeaderId(e.target.value)} aria-label="Líder que lee el pergamino">
+          {leaders.map((u) => (
+            <option key={u.id} value={u.id}>
+              {leaderName(u)} (nivel {levelOf(u)})
+            </option>
+          ))}
+        </select>
+        <select value={targetId} onChange={(e) => setTargetId(e.target.value)} aria-label="Ficha que se arrebata">
+          {targets.map((u) => (
+            <option key={u.id} value={u.id}>
+              {unitType(u.kind)?.name ?? u.kind}
+              {u.owner ? '' : ' (de la ciudad)'}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="button button--small" onClick={() => onRead(held.legend.id, leaderId, targetId)}>
+          Leer el pergamino
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface DuelBoxProps {
   readonly kind: LeaderKind;
   readonly duel: Duel;
@@ -248,12 +301,21 @@ interface DuelBoxProps {
   readonly turn: boolean;
   readonly onFight: () => void;
   readonly nameOfPlayer: (id: string | null) => string;
+  /** Líderes que pueden usar su Anillo de Poder para contar como líder de este tipo, y los que lo han marcado. */
+  readonly ring: readonly Unit[];
+  readonly chosen: readonly UnitId[];
+  readonly onRing: (id: UnitId) => void;
 }
 
-function DuelBox({ kind, duel, done, turn, onFight, nameOfPlayer }: DuelBoxProps) {
+function DuelBox({ kind, duel, done, turn, onFight, nameOfPlayer, ring, chosen, onRing }: DuelBoxProps) {
   const name = kind === 'lord' ? 'Lord' : 'Wizard';
-  const who = (side: DuelSide) => (side.leader ? `${leaderName(side.leader)}${side.leader.owner ? ` de ${nameOfPlayer(side.leader.owner)}` : ''}, nivel ${levelOf(side.leader)}${side.bonus > 0 ? ` + ${side.bonus} por ${side.bonusItems.join(' y ')}` : ''}` : `sin ${name} (cuenta 0)`);
-  const gains = (side: DuelSide, can: boolean) => (side.leader && !can ? ' (sin líder enfrente, no sube)' : '');
+  const who = (side: DuelSide) =>
+    side.leader
+      ? side.byRing
+        ? `${leaderName(side.leader)}${side.leader.owner ? ` de ${nameOfPlayer(side.leader.owner)}` : ''}, que cuenta como ${name} de nivel ${side.level} por su Anillo de Poder`
+        : `${leaderName(side.leader)}${side.leader.owner ? ` de ${nameOfPlayer(side.leader.owner)}` : ''}, nivel ${levelOf(side.leader)}${side.bonus > 0 ? ` + ${side.bonus} por ${side.bonusItems.join(' y ')}` : ''}`
+      : `sin ${name} (cuenta 0)`;
+  const gains = (side: DuelSide, can: boolean) => (side.leader && !can ? (side.byRing ? ' (por el anillo, no sube)' : ' (sin líder enfrente, no sube)') : '');
   return (
     <div className="duel">
       <p>
@@ -272,6 +334,13 @@ function DuelBox({ kind, duel, done, turn, onFight, nameOfPlayer }: DuelBoxProps
           </li>
         ))}
       </ol>
+      {!done &&
+        ring.map((u) => (
+          <label key={u.id} className="field--check">
+            <input type="checkbox" checked={chosen.includes(u.id)} onChange={() => onRing(u.id)} />
+            Anillo de Poder: {leaderName(u)} de {nameOfPlayer(u.owner)} cuenta como {name} de nivel 3{u.kind === 'wizard' ? ' y no hace el duelo de Wizards' : ''}
+          </label>
+        ))}
       {done ? (
         <p className="panel__hint">
           Dado {done.die}: el atacante {done.attackerLoss === 0 ? 'no pierde nada' : `pierde ${done.attackerLoss}`} y el defensor {done.defenderLoss === 0 ? 'no pierde nada' : `pierde ${done.defenderLoss}`}

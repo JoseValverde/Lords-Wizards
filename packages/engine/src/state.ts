@@ -1,5 +1,6 @@
 import type { EndReason, GameMode, PhaseId } from './flow.ts';
 import type { Hex } from './hex.ts';
+import type { LeaderKind } from './leaders.ts';
 import type { LegendCounter } from './legends.ts';
 import type { RngState } from './rng.ts';
 
@@ -43,6 +44,10 @@ export interface Unit {
   readonly carrier?: UnitId;
   /** Turno en que un Wizard empezó a estudiar magia en su hex (regla 23i); moverse o combatir lo interrumpe. */
   readonly studySince?: number;
+  /** Ficha arrebatada por un pergamino de control (regla 21d): de quién era. Se quita al acabar el combate. */
+  readonly controlled?: { readonly from: PlayerId | null };
+  /** Un objeto de movimiento de este turno (reglas 21d y hoja MIT): sus MP y cómo se mueve el líder. Vale hasta el turno siguiente. */
+  readonly moveBoost?: { readonly mp: number; readonly mode: 'land' | 'air' | 'sea'; readonly legendId: LegendId };
 }
 
 /** La tirada de atrición de un jugador en un turno (regla 14). */
@@ -65,6 +70,21 @@ export interface SpecialSearch {
   /** GT que pide un dragón, una vez tirado el dado (10 por el dado); null si no se ha tirado o no es un dragón. */
   readonly price: number | null;
   readonly hired: boolean;
+}
+
+/**
+ * Lo que la mesa sabe de la batalla en curso contra un hex (reglas 8f y 8g): cuántas rondas se han tirado y qué
+ * duelos de líderes se han hecho. Sirve al árbitro para exigir los duelos antes de la primera ronda.
+ */
+export interface BattleRecord {
+  readonly turn: number;
+  readonly attacker: PlayerId;
+  /** Rondas de combate tiradas; con 0, la batalla aún no ha empezado y los duelos van ahora. */
+  readonly rounds: number;
+  /** Duelos de líderes ya hechos en esta batalla. */
+  readonly duels: readonly LeaderKind[];
+  /** Wizards que usaron su Anillo de Poder para contar como Lord: ya no hacen el duelo de Wizard contra Wizard (hoja MIT). */
+  readonly asLord: readonly UnitId[];
 }
 
 export type CastleId = string;
@@ -97,6 +117,8 @@ export interface Legend {
   readonly item: string | null;
   /** Si es un líder local, lo que salió con los dados: Lord o Wizard y su nivel (regla 22). */
   readonly leader?: { readonly kind: 'lord' | 'wizard'; readonly level: number };
+  /** Último turno en que se usó fuera de una batalla (invocar, construir, moverse): una vez por turno. */
+  readonly usedTurn?: number;
 }
 
 export interface DiceRoll {
@@ -139,4 +161,6 @@ export interface GameState {
   readonly phase: PhaseId;
   /** Cómo y cuándo acabó la partida, si ha acabado (regla 16). */
   readonly ended?: { readonly reason: EndReason; readonly winners: readonly PlayerId[] };
+  /** La última batalla contra cada hex, por clave de hex (reglas 8f y 8g). */
+  readonly battles: Readonly<Record<string, BattleRecord>>;
 }

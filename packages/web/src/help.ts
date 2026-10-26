@@ -67,7 +67,7 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     title: 'Objetos mágicos',
     body: [
       'Los objetos que tiene cada jugador. Boca abajo solo se sabe la categoría; al identificarlo, una tirada en la tabla de objetos dice cuál es.',
-      'Se pueden pasar a otro jugador: venta, regalo o préstamo. Los que cambian una batalla se usan desde el panel de combate; los que suman niveles valen por sí solos en los duelos.',
+      'Se pueden pasar a otro jugador: venta, regalo o préstamo. Los que cambian una batalla se usan desde el panel de combate; los que suman niveles valen por sí solos en los duelos; los de invocar, construir y moverse se usan aquí mismo.',
     ],
     rules: ['21', '12', 'mit'],
   },

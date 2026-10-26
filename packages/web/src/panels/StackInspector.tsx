@@ -263,6 +263,8 @@ export function StackInspector({
                       {u.studySince !== undefined && <span className="stack-list__level"> · estudiando, turno {Math.min(STUDY_TURNS, turn - u.studySince + 1)} de {STUDY_TURNS}</span>}
                       {u.inCastle && <span className="stack-list__castle"> · en el castillo</span>}
                       {u.carrier !== undefined && <span className="stack-list__castle"> · embarcada</span>}
+                      {u.controlled !== undefined && <span className="stack-list__castle"> · arrebatada con un pergamino: se quita al acabar el combate</span>}
+                      {u.moveBoost !== undefined && <span className="stack-list__castle"> · {u.moveBoost.mode === 'air' ? 'vuela' : u.moveBoost.mode === 'sea' ? 'viaja por agua' : 'va más rápido'} este turno</span>}
                       {unitType(u.kind)?.symbol === 'fleet' && units.some((p) => p.carrier === u.id) && <span className="stack-list__castle"> · lleva {units.filter((p) => p.carrier === u.id).length}</span>}
                       {mp.move > 0 && (
                         <span className={mp.left === 0 ? 'stack-list__mp stack-list__mp--out' : 'stack-list__mp'}>

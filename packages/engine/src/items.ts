@@ -1,20 +1,22 @@
 /**
  * Objetos mágicos en combate (reglas 8i, 21 y hoja MIT).
  *
- * Solo los efectos que cambian una batalla: niveles de líder, fuerza de las
- * fichas, perdiciones, desplazamientos de columna, bajas por dado, el Bastón
- * de Golpear y el Laúd de las Tormentas. Lo demás (invocar, controlar, volar,
- * mover más, castillos, oro…) sigue a mano.
+ * Los efectos que cambian una batalla: niveles de líder, fuerza de las fichas,
+ * perdiciones, desplazamientos de columna, bajas por dado, el Bastón de
+ * Golpear, el Laúd de las Tormentas, el Cuerno del Pánico y el Sombrero
+ * Antimagia. Invocar, controlar, construir y moverse con objetos van aparte.
  *
  * Los objetos son del jugador, no de una ficha: los usa cualquiera de sus
  * líderes que combata y pueda usarlos (regla 20a).
  */
 
+import { neighbors, type Hex } from './hex.ts';
 import { canUse, magicItem, type MagicItem } from './legends.ts';
-import { isLeaderUnit, leaderKindOf, levelOf, type LeaderKind } from './leaders.ts';
+import type { MapTerrain } from './movement.ts';
+import { isLeaderUnit, LEADER_KIND_NAMES, leaderKindOf, levelOf, type LeaderKind } from './leaders.ts';
 import { rollDie, type RngState } from './rng.ts';
-import type { GameState, Legend, LegendId, PlayerId, Unit, UnitId } from './state.ts';
-import { unitType } from './units.ts';
+import type { GameState, Legend, LegendId, Player, PlayerId, Unit, UnitId } from './state.ts';
+import { UNIT_TYPES, unitType, type UnitType } from './units.ts';
 
 export type ItemEffect =
   /** Suma niveles al líder de ese tipo, siempre que lo lleve el jugador. Un Lord y un Wizard cuentan por separado. */
@@ -34,7 +36,11 @@ export type ItemEffect =
   /** Con un 1, el líder enemigo de más nivel baja a nivel 1. */
   | { readonly type: 'mind' }
   /** Detiene la batalla en el acto. */
-  | { readonly type: 'stop' };
+  | { readonly type: 'stop' }
+  /** Cuerno del Pánico: con un 1 en un dado, las fichas enemigas se retiran de uno a tres hexes (lo anula un Cuerno de la Inspiración). */
+  | { readonly type: 'panic' }
+  /** Sombrero Antimagia: anula los objetos del enemigo en toda la batalla; actúa solo, sin tirar la eficacia. */
+  | { readonly type: 'antimagic' };
 
 const DRAGONS = ['dragon-gold', 'dragon-silver', 'dragon-red', 'dragon-green', 'dragon-purple', 'dragon-black'];
 const ELVES = ['elf-infantry', 'elf-bow', 'elf-light-horse'];
@@ -66,6 +72,7 @@ const EFFECTS: Readonly<Record<string, ItemEffect>> = {
   'sword:ENB': bane('ent'),
   // Cuernos y tambores.
   'horn:HI': { type: 'boost', attack: 2 },
+  'horn:HP': { type: 'panic' },
   'horn:HBR': { type: 'boost', attack: 2 },
   'horn:HD': { type: 'kill', upTo: 2 },
   'horn:DD': { type: 'kill', upTo: 2 },
@@ -87,6 +94,7 @@ const EFFECTS: Readonly<Record<string, ItemEffect>> = {
   'robe:CS': { type: 'shift', columns: 2 },
   'robe:RST': { type: 'shift', columns: 1 },
   'robe:RD': bane(...DRAGONS),
+  'robe:HM': { type: 'antimagic' },
   // Anillos y joyas.
   'ring:RWIS': { type: 'level', lord: 3 },
   'ring:RI': { type: 'level', wizard: 2 },
@@ -113,8 +121,8 @@ export const POWER_LEVELS = 4;
 /** El efecto en combate de un objeto, o undefined si no cambia una batalla. */
 export const itemEffect = (item: MagicItem): ItemEffect | undefined => EFFECTS[`${item.category}:${item.code}`];
 
-/** Un efecto que se usa en la ronda, con su tirada de eficacia, y no un bono fijo. */
-export const isActiveEffect = (e: ItemEffect): boolean => e.type !== 'level' && e.type !== 'power';
+/** Un efecto que se usa en la ronda, con su tirada de eficacia, y no un bono fijo ni algo que actúa solo. */
+export const isActiveEffect = (e: ItemEffect): boolean => e.type !== 'level' && e.type !== 'power' && e.type !== 'antimagic';
 
 /** Un objeto de un jugador, ya identificado. */
 export interface HeldItem {
@@ -139,14 +147,38 @@ export interface LevelBonus {
   readonly items: readonly string[];
 }
 
+/** Los objetos del jugador que un líder de estas fichas puede usar y que cumplen una condición. */
+function usableHeld(state: GameState, units: readonly Unit[], wanted: (item: MagicItem) => boolean): MagicItem[] {
+  const found = new Map<string, MagicItem>();
+  for (const unit of units) {
+    const kind = isLeaderUnit(unit) && (unit.kind === 'lord' || unit.kind === 'wizard') ? unit.kind : null;
+    const player = unit.owner ? state.players[unit.owner] : undefined;
+    if (!kind || !player) continue;
+    for (const { item, legend } of itemsHeldBy(state, player.id)) {
+      if (wanted(item) && canUse(item, { alignment: player.alignment, kind })) found.set(legend.id, item);
+    }
+  }
+  return [...found.values()];
+}
+
+/** El Sombrero Antimagia de un bando: lo lleva un líder de esas fichas que puede usarlo (hoja MIT, HM). */
+export const antimagicOf = (state: GameState, units: readonly Unit[]): MagicItem | undefined =>
+  usableHeld(state, units, (item) => itemEffect(item)?.type === 'antimagic')[0];
+
+/** Si un bando tiene el Cuerno de la Inspiración, que anula el Cuerno del Pánico del enemigo (hoja MIT, HI). */
+export const hasInspiration = (state: GameState, units: readonly Unit[]): boolean =>
+  usableHeld(state, units, (item) => item.category === 'horn' && item.code === 'HI').length > 0;
+
 /**
  * Niveles que suman a un líder los objetos de su jugador que puede usar (reglas 20a y 21):
- * en un duelo de ese tipo, y solo si el líder es de ese tipo.
+ * en un duelo de ese tipo, y solo si el líder es de ese tipo. Con `foes`, las fichas del bando contrario:
+ * si llevan un Sombrero Antimagia, los objetos no suman nada.
  */
-export function levelBonus(state: GameState, unit: Unit, kind: LeaderKind): LevelBonus {
+export function levelBonus(state: GameState, unit: Unit, kind: LeaderKind, foes: readonly Unit[] = []): LevelBonus {
   const none: LevelBonus = { total: 0, items: [] };
   const player = unit.owner ? state.players[unit.owner] : undefined;
   if (!player || !isLeaderUnit(unit) || leaderKindOf(unit) !== kind) return none;
+  if (antimagicOf(state, foes)) return none;
   let total = 0;
   const items: string[] = [];
   for (const { item } of itemsHeldBy(state, player.id)) {
@@ -159,6 +191,36 @@ export function levelBonus(state: GameState, unit: Unit, kind: LeaderKind): Leve
     }
   }
   return { total, items };
+}
+
+/** El Anillo de Poder identificado de un jugador que su líder puede usar (hoja MIT), o undefined. */
+export function ringOfPowerFor(state: GameState, unit: Unit): MagicItem | undefined {
+  const player = unit.owner ? state.players[unit.owner] : undefined;
+  if (!player || (unit.kind !== 'lord' && unit.kind !== 'wizard')) return undefined;
+  const kind = unit.kind;
+  return itemsHeldBy(state, player.id).find(({ item }) => item.category === 'ring-of-power' && canUse(item, { alignment: player.alignment, kind }))?.item;
+}
+
+/**
+ * Por qué unos líderes no pueden contar como líder del otro tipo con su Anillo de Poder en un duelo de `kind`
+ * (hoja MIT), o null si pueden: el Lord cuenta como Wizard de nivel 3 en el duelo de Wizards, y el Wizard como Lord
+ * de nivel 3 en el de Lords. Solo un líder por jugador, que lleve el anillo, y no si el enemigo tiene un Sombrero Antimagia.
+ */
+export function ringProblem(state: GameState, kind: LeaderKind, ids: readonly UnitId[], attackers: readonly Unit[], defenders: readonly Unit[]): string | null {
+  const everyone = [...attackers, ...defenders];
+  const owners = new Set<string>();
+  for (const id of ids) {
+    const unit = everyone.find((u) => u.id === id);
+    if (!unit) return 'El líder que usa el Anillo de Poder tiene que estar en la batalla.';
+    if (unit.kind !== 'lord' && unit.kind !== 'wizard') return 'Solo un Lord o un Wizard usa el Anillo de Poder.';
+    if (unit.kind === kind) return `Un ${LEADER_KIND_NAMES[kind]} ya cuenta como ${LEADER_KIND_NAMES[kind]} en este duelo: el Anillo de Poder sirve para contar como el otro tipo.`;
+    if (!ringOfPowerFor(state, unit)) return 'Ese jugador no tiene un Anillo de Poder identificado que su líder pueda usar.';
+    if (owners.has(unit.owner!)) return 'Solo un líder de cada jugador usa el Anillo de Poder.';
+    owners.add(unit.owner!);
+    const hat = antimagicOf(state, attackers.includes(unit) ? defenders : attackers);
+    if (hat) return `${hat.name} del enemigo anula el Anillo de Poder en esta batalla.`;
+  }
+  return null;
 }
 
 // --- Usar un objeto en una ronda ----------------------------------------------
@@ -193,6 +255,10 @@ export interface ItemDice {
   readonly die: number;
   readonly outcome: ItemOutcome;
   readonly rolls: readonly ItemRoll[];
+  /** El dado del Cuerno del Pánico: con un 1, las fichas a las que apunta se retiran. */
+  readonly panic?: number;
+  /** El Cuerno del Pánico no hace nada porque el bando al que apunta tiene un Cuerno de la Inspiración. */
+  readonly negated?: true;
   readonly rng: RngState;
 }
 
@@ -217,8 +283,14 @@ export function bestLeader(units: readonly Unit[]): Unit | undefined {
  * Las tiradas de usar un objeto: primero el dado de eficacia y, si funciona o se pervierte, un dado por
  * cada ficha afectada. `victims` son las fichas por las que se tira si funciona (las enemigas) y las por
  * las que se tira si se pervierte (las propias). Con `everyone`, se tira por todas en cualquier caso.
+ * El Cuerno del Pánico tira un solo dado por el bando al que apunta, salvo que ese bando lo anule (`inspired`).
  */
-export function rollItemUse(rng: RngState, effect: ItemEffect, victims: { readonly enemy: readonly UnitId[]; readonly own: readonly UnitId[] }): ItemDice {
+export function rollItemUse(
+  rng: RngState,
+  effect: ItemEffect,
+  victims: { readonly enemy: readonly UnitId[]; readonly own: readonly UnitId[] },
+  inspired: { readonly enemy: boolean; readonly own: boolean } = { enemy: false, own: false },
+): ItemDice {
   const [die, afterDie] = rollDie(rng);
   const outcome = itemOutcome(die);
   let next = afterDie;
@@ -231,11 +303,23 @@ export function rollItemUse(rng: RngState, effect: ItemEffect, victims: { readon
       next = after;
     }
   }
+  if (outcome !== 'nothing' && effect.type === 'panic') {
+    if (outcome === 'works' ? inspired.enemy : inspired.own) return { die, outcome, rolls, negated: true, rng: next };
+    const [panic, after] = rollDie(next);
+    return { die, outcome, rolls, panic, rng: after };
+  }
   return { die, outcome, rolls, rng: next };
 }
 
-/** Rehace los dados de un uso ya hecho con las mismas fichas, para comprobar un fichero. */
-export function replayItemUse(rng: RngState, rolled: readonly ItemRoll[]): { die: number; outcome: ItemOutcome; rolls: ItemRoll[]; rng: RngState } {
+/**
+ * Rehace los dados de un uso ya hecho con las mismas fichas, para comprobar un fichero. `panic` dice si el uso
+ * lleva el dado del Cuerno del Pánico.
+ */
+export function replayItemUse(
+  rng: RngState,
+  rolled: readonly ItemRoll[],
+  panic = false,
+): { die: number; outcome: ItemOutcome; rolls: ItemRoll[]; panic?: number; rng: RngState } {
   const [die, afterDie] = rollDie(rng);
   let next = afterDie;
   const rolls = rolled.map((r) => {
@@ -243,7 +327,9 @@ export function replayItemUse(rng: RngState, rolled: readonly ItemRoll[]): { die
     next = after;
     return { unitId: r.unitId, die: d };
   });
-  return { die, outcome: itemOutcome(die), rolls, rng: next };
+  if (!panic) return { die, outcome: itemOutcome(die), rolls, rng: next };
+  const [dice, after] = rollDie(next);
+  return { die, outcome: itemOutcome(die), rolls, panic: dice, rng: after };
 }
 
 /** Fichas que caen por un uso: las que sacan hasta `upTo` en su dado. */
@@ -252,18 +338,158 @@ export function itemEliminated(effect: ItemEffect, rolls: readonly ItemRoll[]): 
   return rolls.filter((r) => r.die <= effect.upTo).map((r) => r.unitId);
 }
 
-/** Por qué un líder no puede usar un objeto ahora, o null si puede. */
-export function itemUseProblem(state: GameState, legendId: LegendId, leader: Unit | undefined): string | null {
+/**
+ * Por qué un líder no puede usar un objeto ahora, o null si puede. `foes` son las fichas del bando contrario:
+ * si llevan un Sombrero Antimagia, ningún objeto funciona.
+ */
+export function itemUseProblem(state: GameState, legendId: LegendId, leader: Unit | undefined, foes: readonly Unit[] = []): string | null {
   const legend = state.legends[legendId];
   if (!legend || legend.place.at !== 'player') return 'Ese objeto no lo tiene ningún jugador.';
   if (!legend.item) return 'Primero hay que identificar el objeto.';
   const item = magicItem(legend.item);
   const effect = item ? itemEffect(item) : undefined;
   if (!item || !effect) return 'Ese objeto no cambia una batalla: se usa a mano.';
+  if (effect.type === 'antimagic') return `${item.name} actúa solo mientras su líder esté en la batalla: no hay que usarlo.`;
   if (!isActiveEffect(effect)) return `${item.name} suma niveles por sí solo: no hay que usarlo.`;
   if (!leader || !leader.owner || (leader.kind !== 'lord' && leader.kind !== 'wizard')) return 'Solo un Lord o un Wizard usa objetos mágicos.';
   if (leader.owner !== legend.place.playerId) return 'El líder y el objeto tienen que ser del mismo jugador.';
   const player = state.players[leader.owner];
   if (!player || !canUse(item, { alignment: player.alignment, kind: leader.kind })) return `${item.name} no lo puede usar un ${leader.kind === 'lord' ? 'Lord' : 'Wizard'} de ese alineamiento (regla 20a).`;
+  const hat = antimagicOf(state, foes);
+  if (hat) return `${hat.name} del enemigo anula los objetos mágicos de esta batalla (hoja MIT).`;
   return null;
+}
+
+
+// --- Usar un objeto fuera de una batalla (reglas 21c y 21d) ----------------------
+
+/** De dónde salen las fichas que se invocan: hombres, del alineamiento del líder, o de cualquier tipo. */
+export type SummonFrom = 'men' | 'alignment' | 'any';
+
+/**
+ * Lo que hace un objeto fuera de una batalla. `once`: un pergamino, que se quema al leerlo (hoja MIT). Invocar, construir y
+ * controlar tiran la eficacia; moverse más, volar o viajar por mar no (valen todo el turno del líder).
+ */
+export type ItemAction =
+  | { readonly type: 'summon'; readonly count: number; readonly from: SummonFrom; readonly once?: true }
+  | { readonly type: 'build'; readonly once: true }
+  | { readonly type: 'control'; readonly kinds: readonly string[]; readonly once: true }
+  /** El líder se mueve 20 MP en vez de 10. */
+  | { readonly type: 'speed' }
+  /** El líder vuela `mp` MP; en la Bota de Emyaj, además, puede moverse 20 por tierra (`speed`). */
+  | { readonly type: 'fly'; readonly mp: number; readonly speed?: true }
+  /** El líder viaja `mp` MP por agua, saliendo de un puerto, el mar, un lago, la costa o un río (Anillo de las Olas). */
+  | { readonly type: 'sail'; readonly mp: number };
+
+/** Un pergamino de control: los tipos de ficha que arrebata (hoja MIT). */
+const controlOf = (...kinds: string[]): ItemAction => ({ type: 'control', kinds, once: true });
+
+const ACTIONS: Readonly<Record<string, ItemAction>> = {
+  // Invocar.
+  'horn:HSU': { type: 'summon', count: 1, from: 'men' },
+  'horn:DSU': { type: 'summon', count: 1, from: 'men' },
+  'horn:K': { type: 'summon', count: 1, from: 'alignment' },
+  'scroll:SUS': { type: 'summon', count: 2, from: 'any', once: true },
+  'ring:RD': { type: 'summon', count: 2, from: 'any' },
+  // Construir.
+  'scroll:SCB': { type: 'build', once: true },
+  // Controlar: el tipo de ficha y, si los hay, los monstruos de leyenda de ese tipo.
+  'scroll:SKC': controlOf('skorre'),
+  'scroll:DC': controlOf(...DWARVES),
+  'scroll:ROC': controlOf('roc'),
+  'scroll:TC': controlOf('troll', 'monster-E'),
+  'scroll:GIC': controlOf('giant', 'monster-G'),
+  'scroll:ENC': controlOf('ent'),
+  'scroll:REC': controlOf('dragon-red', 'monster-A', 'monster-B'),
+  'scroll:ELC': controlOf(...ELVES),
+  'scroll:GOC': controlOf('dragon-gold'),
+  'scroll:GRC': controlOf('dragon-green', 'monster-T'),
+  'scroll:OC': controlOf(...ORCS),
+  'scroll:SIC': controlOf('dragon-silver'),
+  'scroll:PC': controlOf('dragon-purple', 'monster-J', 'monster-P'),
+  'scroll:NC': controlOf('narque'),
+  'scroll:BLAC': controlOf('dragon-black'),
+  // Moverse más, volar y viajar por mar.
+  'horn:FS': { type: 'speed' },
+  'robe:SS': { type: 'speed' },
+  'ring:RS': { type: 'speed' },
+  'robe:BE': { type: 'fly', mp: 10, speed: true },
+  'horn:HH': { type: 'fly', mp: 10 },
+  'ring:RWIN': { type: 'fly', mp: 12 },
+  'robe:REA': { type: 'fly', mp: 16 },
+  'robe:RH': { type: 'fly', mp: 16 },
+  'ring:RWA': { type: 'sail', mp: 16 },
+};
+
+/** Lo que hace un objeto fuera de una batalla, o undefined si no hace nada de esto. */
+export const itemAction = (item: MagicItem): ItemAction | undefined => ACTIONS[`${item.category}:${item.code}`];
+
+/** MP de un líder con un objeto de velocidad (hoja MIT): 20 en vez de 10. */
+export const SPEED_MP = 20;
+
+/** Por qué una ficha no se puede invocar con un objeto de ese tipo, o null si se puede. */
+export function summonProblem(kind: string, from: SummonFrom, alignment: GameState['players'][string]['alignment']): string | null {
+  const type: UnitType | undefined = unitType(kind);
+  if (!type) return `Tipo de ficha desconocido: "${kind}".`;
+  if (type.alignments.length === 0 || type.race === 'leader') return `${type.name} no se invoca.`;
+  if (type.symbol === 'fleet') return 'Una flota no se invoca: aparecería en tierra.';
+  if (from === 'men' && type.race !== 'man') return `${type.name} no es una unidad de hombres: este objeto invoca una ficha de hombres.`;
+  if (from !== 'any' && !type.alignments.includes(alignment)) return `${type.name} no es de tu alineamiento: este objeto invoca fichas de tu alineamiento.`;
+  return null;
+}
+
+/** Los tipos de ficha que se pueden invocar con un objeto, para elegir. */
+export const summonableKinds = (from: SummonFrom, alignment: GameState['players'][string]['alignment']): UnitType[] =>
+  UNIT_TYPES.filter((t) => summonProblem(t.id, from, alignment) === null);
+
+/**
+ * Si una ficha es del tipo que arrebata un pergamino de control, y se puede controlar: los monstruos de leyenda que no
+ * son dragones, trolls o gigantes no se controlan, ni tampoco los líderes ni las defensas de ciudad (hoja MIT).
+ */
+export const controllableBy = (action: Extract<ItemAction, { type: 'control' }>, unit: Pick<Unit, 'kind' | 'controlled'>): boolean => unit.controlled === undefined && action.kinds.includes(unit.kind);
+
+/** Un objeto que da a un líder un movimiento nuevo: cuántos MP y cómo (hoja MIT). */
+export function moveBoostOf(action: ItemAction, mode?: 'speed' | 'fly'): { readonly mp: number; readonly mode: 'land' | 'air' | 'sea' } | null {
+  if (action.type === 'speed') return { mp: SPEED_MP, mode: 'land' };
+  if (action.type === 'sail') return { mp: action.mp, mode: 'sea' };
+  if (action.type === 'fly') {
+    if (action.speed && mode === 'speed') return { mp: SPEED_MP, mode: 'land' };
+    return { mp: action.mp, mode: 'air' };
+  }
+  return null;
+}
+
+/** Un objeto de un jugador que hace algo fuera de una batalla, y el líder que lo usa. */
+export interface ActionContext {
+  readonly legend: Legend;
+  readonly item: MagicItem;
+  readonly action: ItemAction;
+  readonly leader: Unit;
+  readonly player: Player;
+}
+
+/**
+ * El objeto y el líder de una orden de usar un objeto fuera de una batalla, o por qué no valen: el objeto tiene que ser de un
+ * jugador, estar identificado y hacer una de las cosas pedidas; el líder, un Lord o un Wizard suyo que lo pueda usar (regla 20a).
+ */
+export function actionContext(state: GameState, legendId: LegendId, leaderId: UnitId, wanted: readonly ItemAction['type'][]): ActionContext | string {
+  const legend = state.legends[legendId];
+  if (!legend || legend.place.at !== 'player') return 'Ese objeto no lo tiene ningún jugador.';
+  if (!legend.item) return 'Primero hay que identificar el objeto.';
+  const item = magicItem(legend.item);
+  const action = item ? itemAction(item) : undefined;
+  if (!item || !action || !wanted.includes(action.type)) return `${item?.name ?? 'Ese objeto'} no sirve para eso.`;
+  const leader = state.units[leaderId];
+  if (!leader || !leader.owner || (leader.kind !== 'lord' && leader.kind !== 'wizard')) return 'Solo un Lord o un Wizard usa objetos mágicos.';
+  if (leader.owner !== legend.place.playerId) return 'El líder y el objeto tienen que ser del mismo jugador.';
+  const player = state.players[leader.owner];
+  if (!player || !canUse(item, { alignment: player.alignment, kind: leader.kind })) return `${item.name} no lo puede usar un ${leader.kind === 'lord' ? 'Lord' : 'Wizard'} de ese alineamiento (regla 20a).`;
+  return { legend, item, action, leader, player };
+}
+
+/** Si un hex vale para salir de él por agua con el Anillo de las Olas: un puerto, el mar, un lago, la costa o un río (hoja MIT). */
+export function isWaterStart(map: MapTerrain, hex: Hex): boolean {
+  const terrain = map.terrainAt(hex);
+  if (terrain === 'sea' || terrain === 'lake' || map.isCoast(hex)) return true;
+  return neighbors(hex).some((n) => map.side(hex, n).river);
 }

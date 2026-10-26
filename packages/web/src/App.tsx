@@ -609,8 +609,25 @@ export function App() {
             }
           />
           <ItemsPanel
+            state={state}
             players={players}
             items={heldItems}
+            onSummon={(legendId, leaderId, kinds) =>
+              run({ type: 'summon', legendId, leaderId, kinds }, (ev) => {
+                const e = ev.find((x) => x.type === 'ItemActed');
+                const made = ev.filter((x) => x.type === 'UnitPlaced').length;
+                return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${made > 0 ? ` y aparece${made === 1 ? ' una ficha' : `n ${made} fichas`}` : ' y no aparece nada'}.` : '';
+              })
+            }
+            onBuild={(legendId, leaderId) =>
+              run({ type: 'buildCastle', legendId, leaderId }, (ev) => {
+                const e = ev.find((x) => x.type === 'ItemActed');
+                return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${ev.some((x) => x.type === 'CastlePlaced') ? ' y se construye el castillo' : ' y no se construye nada'}.` : '';
+              })
+            }
+            onMoveItem={(legendId, leaderId, mode) =>
+              run({ type: 'setMoveItem', legendId, leaderId, ...(mode ? { mode } : {}) }, () => `${legendName(legendId)}: el líder se mueve con el objeto este turno.`)
+            }
             onOpenRule={openRule}
             onIdentify={(legendId) =>
               run({ type: 'identifyItem', legendId }, (ev) => {

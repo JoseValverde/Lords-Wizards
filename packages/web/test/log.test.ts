@@ -359,3 +359,100 @@ describe('registro de las ciudades', () => {
     void delvor;
   });
 });
+
+describe('registro de los objetos fuera de una batalla y de las opciones nuevas', () => {
+  const keyOf = (category: string, code: string, alignment: string | null) => MAGIC_ITEMS.find((i) => i.category === category && i.code === code && i.alignment === alignment)!.key;
+
+  /** Caos en Lavidian y Orden al lado, con los objetos ya identificados, sin pasar por el reparto. */
+  function withItems(...items: { playerId: string; key: string }[]): { game: Game; steps: number } {
+    const start = run(
+      setup(),
+      { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' },
+      { type: 'placeUnit', owner: 'orden', kind: 'lord', hex: LAVIDIAN },
+      { type: 'placeUnit', owner: 'orden', kind: 'wizard', hex: LAVIDIAN },
+      { type: 'placeUnit', owner: 'caos', kind: 'wizard', hex: LAVIDIAN },
+      { type: 'placeUnit', owner: 'caos', kind: 'troll', hex: LAVIDIAN },
+    );
+    const ids = items.map((_, i) => `ley${String(i + 1).padStart(2, '0')}`);
+    const given: GameEvent[] = [
+      { type: 'LegendsSetUp', deals: [], spots: [], dealt: items.map((it, i) => ({ legendId: ids[i]!, playerId: it.playerId })), discarded: [], placed: [], rng: start.state.rng },
+      ...items.map((it, i): GameEvent => ({ type: 'ItemIdentified', legendId: ids[i]!, rolls: [1], item: it.key, rng: start.state.rng })),
+    ];
+    return { game: { history: [...start.history, given], state: given.reduce(applyEvent, start.state) }, steps: undoableSteps(start) };
+  }
+  const unit = (game: Game, owner: string, kind: string) => Object.values(game.state.units).find((u) => u.owner === owner && u.kind === kind)!;
+  /** Prueba dados distintos hasta que el resultado del mando sea el que se busca. */
+  function dice(game: Game, command: (g: Game) => Command, accept: (events: readonly GameEvent[]) => boolean): Game {
+    for (let i = 0; i < 400; i++) {
+      const tried = { ...game, state: { ...game.state, rng: [i + 1, 7, 11, 13] as const } };
+      const result = dispatch(tried, command(tried));
+      if (result.ok && accept(result.events)) return result.game;
+    }
+    throw new Error('Ninguna tirada dio lo que se buscaba');
+  }
+
+  it('invocar cuenta la eficacia, las fichas que aparecen y que no sufren la atrición', () => {
+    const { game, steps } = withItems({ playerId: 'caos', key: keyOf('horn', 'DSU', 'chaos') });
+    const after = dice(
+      game,
+      (g) => ({ type: 'summon', legendId: 'ley01', leaderId: unit(g, 'caos', 'lord').id, kinds: ['man-light-infantry'] }),
+      (ev) => ev.some((e) => e.type === 'UnitPlaced'),
+    );
+    const [entry] = buildLog(after.history, steps, nameOf);
+    expect(entry!.text).toMatch(/^Lord de Caos usa Tambor de la Invocación en Lavidian \(8, 1\): invoca infantería ligera\.$/);
+    expect(entry!.details[0]).toMatch(/^Eficacia: [123]\. Funciona\.$/);
+    expect(entry!.details.join(' ')).toMatch(/no sufren la atrición de este turno/);
+    expect(entry!.rules).toEqual(['21', 'mit']);
+  });
+
+  it('un objeto de movimiento cuenta cómo se mueve el líder este turno', () => {
+    const { game, steps } = withItems({ playerId: 'caos', key: keyOf('ring', 'RS', 'chaos') });
+    const after = run(game, { type: 'setMoveItem', legendId: 'ley01', leaderId: unit(game, 'caos', 'lord').id });
+    const [entry] = buildLog(after.history, steps, nameOf);
+    expect(entry!.text).toBe('Lord de Caos usa Anillo de la Velocidad: este turno se mueve 20 MP por tierra.');
+    expect(entry!.rules).toEqual(['21', 'mit', '7']);
+  });
+
+  it('un pergamino de control cuenta la ficha arrebatada, y al acabar el combate se quita', () => {
+    const { game, steps } = withItems({ playerId: 'orden', key: keyOf('scroll', 'TC', 'order') });
+    const troll = unit(game, 'caos', 'troll');
+    const command = (g: Game): Command => ({
+      type: 'controlUnit',
+      legendId: 'ley01',
+      leaderId: unit(g, 'orden', 'lord').id,
+      targetId: troll.id,
+      attacker: 'orden',
+      attackerIds: [unit(g, 'orden', 'lord').id, unit(g, 'orden', 'wizard').id],
+      defenderIds: Object.values(g.state.units).filter((u) => u.owner === 'caos').map((u) => u.id),
+    });
+    // Orden y Caos están en el mismo hex: se separa a Orden para que el pergamino tenga a quién atacar.
+    const apart = run(game, { type: 'moveUnits', unitIds: [unit(game, 'orden', 'lord').id, unit(game, 'orden', 'wizard').id], to: fromMapCoord(9, 1) });
+    const after = dice(apart, command, (ev) => ev.some((e) => e.type === 'UnitControlled'));
+    const [read] = buildLog(after.history, steps, nameOf);
+    expect(read!.text).toMatch(/^Lord de Orden lee Pergamino de control de trolls en .*: arrebata trolls de Caos\.$/);
+    expect(read!.details.join(' ')).toMatch(/Un pergamino se lee una sola vez/);
+    const released = run(after, { type: 'releaseControlled' });
+    const [end] = buildLog(released.history, steps, nameOf);
+    expect(end!.text).toBe('Acaba el combate y se quitan del mapa las fichas arrebatadas: trolls.');
+    expect(end!.rules).toEqual(['21']);
+  });
+
+  it('el Anillo de Poder en un duelo y el pánico de un cuerno se cuentan', () => {
+    const { game, steps } = withItems({ playerId: 'orden', key: 'ring-of-power:order' }, { playerId: 'caos', key: keyOf('horn', 'HP', 'chaos') });
+    const apart = run(game, { type: 'moveUnits', unitIds: [unit(game, 'orden', 'lord').id, unit(game, 'orden', 'wizard').id], to: fromMapCoord(9, 1) });
+    const sides = (g: Game) => ({ attacker: 'orden', attackerIds: [unit(g, 'orden', 'lord').id], defenderIds: Object.values(g.state.units).filter((u) => u.owner === 'caos').map((u) => u.id) });
+    const duel = run(apart, { type: 'fightLeaders', kind: 'wizard', ...sides(apart), power: [unit(apart, 'orden', 'lord').id] });
+    const [fight] = buildLog(duel.history, steps, nameOf);
+    expect(fight!.text).toMatch(/^Wizard contra Wizard en .*: Lord de Orden \(nivel 3\) contra Wizard de Caos \(nivel 1\)\.$/);
+    expect(fight!.details.join(' ')).toMatch(/Lord de Orden usa su Anillo de Poder y cuenta como Wizard de nivel 3; no sube de nivel/);
+    // El Cuerno del Pánico: la tirada de un dado por todo el bando.
+    const panic = dice(
+      apart,
+      (g) => ({ type: 'useItem', legendId: 'ley02', leaderId: unit(g, 'caos', 'lord').id, attacker: 'orden', ...{ attackerIds: sides(g).attackerIds, defenderIds: sides(g).defenderIds } }),
+      (ev) => ev.some((e) => e.type === 'ItemUsed' && e.panic === 1 && e.die <= 3),
+    );
+    const [horn] = buildLog(panic.history, steps, nameOf);
+    expect(horn!.text).toMatch(/^Lord de Caos usa Cuerno del Pánico en .*: funciona; las fichas se retiran\.$/);
+    expect(horn!.details.join(' ')).toMatch(/Tira un dado por todo el bando: sale un 1 y sus fichas se retiran de uno a tres hexes/);
+  });
+});

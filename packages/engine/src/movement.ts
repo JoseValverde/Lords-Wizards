@@ -101,6 +101,9 @@ export const isCavalry = (t: UnitType): boolean => HORSE_SYMBOLS.has(t.symbol);
 
 export const moveMode = (t: UnitType): MoveMode => (t.air ? 'air' : t.symbol === 'fleet' ? 'sea' : isCavalry(t) ? 'cavalry' : 'land');
 
+/** Cómo se mueve una ficha este turno: como su tipo, o como dice el objeto de movimiento de su líder (hoja MIT). */
+export const unitMoveMode = (unit: Pick<Unit, 'kind' | 'moveBoost'>, type: UnitType): MoveMode => unit.moveBoost?.mode ?? moveMode(type);
+
 /**
  * El paso de a a su vecino b por tierra, o null si no se puede. Las
  * carreteras y caminos cuentan si unen los dos hexes; un río con carretera o
@@ -205,7 +208,8 @@ export function reachableHexes(start: Hex, { map, mode, mp, blocked, firstMove =
 
 /** Movimiento de una ficha este turno: el de su tipo, lo gastado y lo que le queda. */
 export function movePoints(unit: Unit): { readonly move: number; readonly spent: number; readonly left: number } {
-  const move = unitType(unit.kind)?.move ?? 0;
+  // Un objeto de movimiento (Flauta de la Velocidad, Arpa del Cielo…) cambia los MP del líder este turno.
+  const move = unit.moveBoost?.mp ?? unitType(unit.kind)?.move ?? 0;
   return { move, spent: unit.mpSpent, left: Math.max(0, move - unit.mpSpent) };
 }
 
@@ -260,7 +264,7 @@ export interface StackReach {
 function unitReach(state: GameState, map: MapTerrain, unit: Unit, blocked: (h: Hex) => boolean, maxMp = Infinity): Map<string, ReachedHex> | null {
   const type = unitType(unit.kind);
   if (!type) return null;
-  const mode = moveMode(type);
+  const mode = unitMoveMode(unit, type);
   const { spent, left } = movePoints(unit);
   const closed = mode === 'sea' ? closedToFleets(state, unit.owner) : null;
   return reachableHexes(unit.hex, {
@@ -307,7 +311,7 @@ export function stackReach(state: GameState, map: MapTerrain, unitIds: readonly 
     const type = unitType(unit.kind);
     if (!reach || !type) continue;
     const points = movePoints(unit);
-    modes.add(moveMode(type));
+    modes.add(unitMoveMode(unit, type));
     mp = Math.min(mp, points.move);
     left = Math.min(left, points.left);
     const mine = new Map<string, Left>();

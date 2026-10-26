@@ -1,13 +1,19 @@
-import { canUse, counterLabel, isActiveEffect, itemEffect, magicItem, type Legend, type MagicItem, type LegendId, type Player, type PlayerId } from '@lw/engine';
+import { canUse, counterLabel, isActiveEffect, itemAction, itemEffect, leaderName, levelOf, magicItem, summonableKinds, unitType, type GameState, type ItemAction, type Legend, type MagicItem, type LegendId, type Player, type PlayerId, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
 import { ALIGNMENT_COLORS } from '../Counter.tsx';
 
 interface ItemsPanelProps {
+  readonly state: GameState;
   readonly players: readonly Player[];
   /** Objetos en manos de los jugadores. */
   readonly items: readonly Legend[];
   readonly onIdentify: (legendId: LegendId) => void;
   readonly onTransfer: (legendId: LegendId, to: PlayerId) => void;
+  /** Invocar con un objeto: el líder que lo usa y los tipos de ficha elegidos (reglas 21c y hoja MIT). */
+  readonly onSummon: (legendId: LegendId, leaderId: UnitId, kinds: readonly string[]) => void;
+  readonly onBuild: (legendId: LegendId, leaderId: UnitId) => void;
+  /** Un objeto de movimiento para un líder este turno; `mode`, en la Bota de Emyaj. */
+  readonly onMoveItem: (legendId: LegendId, leaderId: UnitId, mode?: 'speed' | 'fly') => void;
   readonly onOpenRule: (id: string) => void;
 }
 
@@ -25,11 +31,100 @@ function usableBy(item: Legend, player: Player): string {
 /** Qué hace la mesa con el objeto en una batalla. */
 function combatHint(item: MagicItem): string {
   const effect = itemEffect(item);
-  if (!effect) return 'No cambia una batalla: se usa a mano.';
-  return isActiveEffect(effect) ? 'Se usa en el panel de combate, antes de cada ronda.' : 'Suma niveles por sí solo en los duelos de su líder.';
+  if (effect?.type === 'antimagic') return 'Actúa solo en una batalla: anula los objetos del enemigo, pero no el combate mágico.';
+  if (effect) return isActiveEffect(effect) ? 'Se usa en el panel de combate, antes de cada ronda.' : 'Suma niveles por sí solo en los duelos de su líder.';
+  const action = itemAction(item);
+  if (!action) return 'No cambia una batalla ni se usa aquí: se lleva a mano.';
+  if (action.type === 'control') return 'Se lee en el panel de combate, antes de la primera ronda.';
+  if (action.type === 'summon' || action.type === 'build') return 'Se usa aquí, en la fase de contratación.';
+  return 'Se usa aquí, en la fase de movimiento, antes de mover al líder.';
 }
 
-export function ItemsPanel({ players, items, onIdentify, onTransfer, onOpenRule }: ItemsPanelProps) {
+const leaderLabel = (u: Unit) => `${leaderName(u)} (nivel ${levelOf(u)})`;
+
+interface ActionBoxProps {
+  readonly state: GameState;
+  readonly legend: Legend;
+  readonly item: MagicItem;
+  readonly action: ItemAction;
+  readonly player: Player;
+  readonly onSummon: ItemsPanelProps['onSummon'];
+  readonly onBuild: ItemsPanelProps['onBuild'];
+  readonly onMoveItem: ItemsPanelProps['onMoveItem'];
+}
+
+/** Usar un objeto fuera de una batalla: invocar, construir un castillo o moverse más (hoja MIT). */
+function ActionBox({ state, legend, item, action, player, onSummon, onBuild, onMoveItem }: ActionBoxProps) {
+  const leaders = Object.values(state.units).filter(
+    (u) => u.owner === player.id && (u.kind === 'lord' || u.kind === 'wizard') && canUse(item, { alignment: player.alignment, kind: u.kind }),
+  );
+  const [leaderId, setLeaderId] = useState<UnitId>('');
+  const [kinds, setKinds] = useState<readonly string[]>([]);
+  const [mode, setMode] = useState<'speed' | 'fly'>('fly');
+  if (action.type === 'control') return null;
+  if (leaders.length === 0) return <span className="items__meta">Ninguno de sus líderes puede usarlo.</span>;
+  const chosen = leaders.find((u) => u.id === leaderId) ?? leaders[0]!;
+  const usedToday = legend.usedTurn === state.turn;
+  if (usedToday) return <span className="items__meta">Ya se ha usado en este turno.</span>;
+  const picker = (
+    <select value={chosen.id} onChange={(e) => setLeaderId(e.target.value)} aria-label={`Líder que usa ${item.name}`}>
+      {leaders.map((u) => (
+        <option key={u.id} value={u.id}>
+          {leaderLabel(u)}
+        </option>
+      ))}
+    </select>
+  );
+  if (action.type === 'summon') {
+    const options = summonableKinds(action.from, player.alignment);
+    const pick = (i: number, kind: string) => setKinds((k) => Array.from({ length: action.count }, (_, j) => (j === i ? kind : (k[j] ?? options[0]?.id ?? ''))));
+    const picked = Array.from({ length: action.count }, (_, i) => kinds[i] ?? options[0]?.id ?? '');
+    return (
+      <span className="items__actions">
+        {picker}
+        {picked.map((kind, i) => (
+          <select key={i} value={kind} onChange={(e) => pick(i, e.target.value)} aria-label={`Ficha ${i + 1} que se invoca`}>
+            {options.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        ))}
+        <button type="button" className="button button--small" onClick={() => onSummon(legend.id, chosen.id, picked)}>
+          Invocar {action.count === 1 ? 'una ficha' : `${action.count} fichas`}
+        </button>
+      </span>
+    );
+  }
+  if (action.type === 'build') {
+    return (
+      <span className="items__actions">
+        {picker}
+        <button type="button" className="button button--small" onClick={() => onBuild(legend.id, chosen.id)}>
+          Construir un castillo aquí
+        </button>
+      </span>
+    );
+  }
+  const movesLike = action.type === 'speed' ? '20 MP por tierra' : action.type === 'sail' ? `${action.mp} MP por agua` : `vuela ${action.mp} MP`;
+  return (
+    <span className="items__actions">
+      {picker}
+      {action.type === 'fly' && action.speed && (
+        <select value={mode} onChange={(e) => setMode(e.target.value as 'speed' | 'fly')} aria-label="Cómo usarlo">
+          <option value="fly">Volar 10 MP</option>
+          <option value="speed">20 MP por tierra</option>
+        </select>
+      )}
+      <button type="button" className="button button--small" onClick={() => onMoveItem(legend.id, chosen.id, action.type === 'fly' && action.speed ? mode : undefined)}>
+        Usar este turno ({action.type === 'fly' && action.speed ? (mode === 'fly' ? 'vuela 10 MP' : '20 MP por tierra') : movesLike})
+      </button>
+    </span>
+  );
+}
+
+export function ItemsPanel({ state, players, items, onIdentify, onTransfer, onSummon, onBuild, onMoveItem, onOpenRule }: ItemsPanelProps) {
   const [targets, setTargets] = useState<Record<LegendId, PlayerId>>({});
 
   return (
@@ -64,6 +159,9 @@ export function ItemsPanel({ players, items, onIdentify, onTransfer, onOpenRule 
                       <span className="items__meta">{known ? known.effect : 'Sin identificar: un dado en la tabla de objetos dice cuál es.'}</span>
                       <span className="items__meta">{usableBy(legend, player)}</span>
                       {known && <span className="items__meta">{combatHint(known)}</span>}
+                      {known && itemAction(known) && (
+                        <ActionBox state={state} legend={legend} item={known} action={itemAction(known)!} player={player} onSummon={onSummon} onBuild={onBuild} onMoveItem={onMoveItem} />
+                      )}
                       <span className="items__actions">
                         {!known && (
                           <button type="button" className="button button--small" onClick={() => onIdentify(legend.id)}>

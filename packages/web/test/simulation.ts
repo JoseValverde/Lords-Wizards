@@ -169,7 +169,10 @@ function fight(id: string): void {
       }
       if (round === 1) {
         for (const kind of ['lord', 'wizard'] as const) {
-          const try1 = dispatch(game, { type: 'fightLeaders', kind, attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id) });
+          // Las bajas de un duelo cambian los bandos: el siguiente se plantea con las fichas que quedan.
+          attackers = attackers.filter((a) => state().units[a]);
+          odds = battleOdds(state(), WORLD, attackers, hex);
+          const try1 = dispatch(game, { type: 'fightLeaders', kind, attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round: 0 });
           if (try1.ok) {
             game = try1.game;
             const e = try1.events[0]!;
@@ -183,8 +186,10 @@ function fight(id: string): void {
         }
         attackers = attackers.filter((a) => state().units[a]);
         odds = battleOdds(state(), WORLD, attackers, hex);
+        // Los duelos pueden dejar un bando sin fichas: la batalla acaba ahí.
+        if (odds.attackers.length === 0 || odds.defenders.length === 0) break;
       }
-      if (!send({ type: 'rollDice', count: 1, purpose: `combate ronda ${round}` })) return;
+      if (!send({ type: 'rollRound', attacker: id, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round, purpose: `combate ronda ${round}` })) return;
       const die = state().lastRoll!.values[0]!;
       const result = lossesFor(crtResult(odds.column, die), odds.attackers.length, odds.defenders.length);
       // Los líderes se guardan para el final: se pierden las tropas más débiles primero.

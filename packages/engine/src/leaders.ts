@@ -144,6 +144,19 @@ export interface DuelSide {
   readonly bonusItems: readonly string[];
   /** Todos los líderes del bando, de cualquier tipo. */
   readonly leaders: readonly Unit[];
+  /** El líder cuenta como del otro tipo por su Anillo de Poder (hoja MIT): de nivel 3 y sin subir de nivel. */
+  readonly byRing: boolean;
+}
+
+/** Nivel con el que cuenta un líder que usa su Anillo de Poder como líder del otro tipo (hoja MIT). */
+export const POWER_RING_LEVEL = 3;
+
+/** Opciones de un duelo: quién usa el Anillo de Poder para contar como líder del otro tipo, y quién no combate en él. */
+export interface DuelOptions {
+  /** Líderes que usan su Anillo de Poder: en este duelo cuentan como del otro tipo, con nivel 3. */
+  readonly ring?: ReadonlySet<UnitId>;
+  /** Líderes que ya no cuentan como de su tipo en esta batalla porque usaron el anillo para ser del otro. */
+  readonly benched?: ReadonlySet<UnitId>;
 }
 
 export interface Duel {
@@ -159,20 +172,25 @@ export interface Duel {
   readonly problem: string | null;
 }
 
-function side(kind: LeaderKind, units: readonly Unit[], bonusOf: LevelBonusOf): DuelSide {
+function side(kind: LeaderKind, units: readonly Unit[], bonusOf: LevelBonusOf, options: DuelOptions): DuelSide {
   const leaders = units.filter(isLeaderUnit);
   // De los líderes de su tipo, el de nivel más alto contando sus objetos; con empate, el de arriba de la pila.
+  // Quien usa el Anillo de Poder cuenta como del otro tipo con nivel 3, y deja de contar en el suyo.
   const ranked = leaders
-    .filter((u) => leaderKindOf(u) === kind)
-    .map((u) => ({ unit: u, bonus: bonusOf(u) }))
-    .sort((a, b) => levelOf(b.unit) + b.bonus.total - (levelOf(a.unit) + a.bonus.total) || b.unit.z - a.unit.z);
+    .flatMap((u) => {
+      if (options.ring?.has(u.id)) return leaderKindOf(u) !== kind ? [{ unit: u, base: POWER_RING_LEVEL, bonus: { total: 0, items: [] as readonly string[] }, byRing: true }] : [];
+      if (options.benched?.has(u.id) || leaderKindOf(u) !== kind) return [];
+      return [{ unit: u, base: levelOf(u), bonus: bonusOf(u), byRing: false }];
+    })
+    .sort((a, b) => b.base + b.bonus.total - (a.base + a.bonus.total) || b.unit.z - a.unit.z);
   const best = ranked[0];
   return {
     leader: best?.unit ?? null,
-    level: best ? levelOf(best.unit) + best.bonus.total : 0,
+    level: best ? best.base + best.bonus.total : 0,
     bonus: best?.bonus.total ?? 0,
     bonusItems: best?.bonus.items ?? [],
     leaders,
+    byRing: best?.byRing ?? false,
   };
 }
 
@@ -181,20 +199,27 @@ function side(kind: LeaderKind, units: readonly Unit[], bonusOf: LevelBonusOf): 
  * bandos y qué fila de la tabla toca. Un Lord contra unidades sin líder, o con
  * un Wizard, usa su nivel como diferencia; un Wizard contra un Lord, igual.
  */
-export function duelBetween(kind: LeaderKind, attackers: readonly Unit[], defenders: readonly Unit[], bonusOf: LevelBonusOf = NO_BONUS): Duel {
-  const attacker = side(kind, attackers, bonusOf);
-  const defender = side(kind, defenders, bonusOf);
+export function duelBetween(kind: LeaderKind, attackers: readonly Unit[], defenders: readonly Unit[], bonusOf: LevelBonusOf = NO_BONUS, options: DuelOptions = {}): Duel {
+  const attacker = side(kind, attackers, bonusOf, options);
+  const defender = side(kind, defenders, bonusOf, options);
   const none = attacker.leader === null && defender.leader === null;
   return {
     kind,
     attacker,
     defender,
     difference: clampDifference(attacker.level - defender.level),
-    attackerCanGain: attacker.leader !== null && defender.leaders.length > 0,
-    defenderCanGain: defender.leader !== null && attacker.leaders.length > 0,
+    attackerCanGain: attacker.leader !== null && !attacker.byRing && defender.leaders.length > 0,
+    defenderCanGain: defender.leader !== null && !defender.byRing && attacker.leaders.length > 0,
     problem: none ? `No hay ningún ${LEADER_KIND_NAMES[kind]} en la batalla.` : null,
   };
 }
+
+/** Los duelos de una batalla, en orden: primero Lord contra Lord y luego Wizard contra Wizard (regla 8f). */
+export const DUEL_ORDER: readonly LeaderKind[] = ['lord', 'wizard'];
+
+/** Los duelos que aún faltan en una batalla: los de los tipos de líder que hay en ella y no se han hecho todavía. */
+export const pendingDuels = (done: readonly LeaderKind[], attackers: readonly Unit[], defenders: readonly Unit[], benched: ReadonlySet<UnitId> = new Set()): LeaderKind[] =>
+  DUEL_ORDER.filter((kind) => !done.includes(kind) && duelBetween(kind, attackers, defenders, undefined, { benched }).problem === null);
 
 /** Niveles que suben con un resultado: solo si hay líder de ese tipo y un líder enfrente (regla 8h). */
 export function duelGains(duel: Duel, result: DuelResult): UnitId[] {

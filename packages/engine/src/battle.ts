@@ -11,7 +11,7 @@ import { castleAt, legendAt } from './cities.ts';
 import { otherSide, type ItemEffect, type Side } from './items.ts';
 import { CRT, CRT_COLUMNS, crtColumnIndex, shiftColumn, type CombatResult } from './combat.ts';
 import { hexEquals, hexKey, neighbors, type Hex } from './hex.ts';
-import { blockedFor, moveMode, type MapTerrain } from './movement.ts';
+import { blockedFor, type MapTerrain, unitMoveMode } from './movement.ts';
 import { placeAt } from './places.ts';
 import { unitsAt } from './stacks.ts';
 import { isFleet } from './transport.ts';
@@ -293,11 +293,11 @@ export function retreatHexes(state: GameState, map: MapTerrain, unitIds: readonl
   const blocked = blockedFor(state, map, units[0]!.owner);
   const cavalry = units.some((u) => {
     const t = unitType(u.kind);
-    return t ? moveMode(t) === 'cavalry' : false;
+    return t ? unitMoveMode(u, t) === 'cavalry' : false;
   });
   const air = units.every((u) => {
     const t = unitType(u.kind);
-    return t ? moveMode(t) === 'air' : false;
+    return t ? unitMoveMode(u, t) === 'air' : false;
   });
 
   const passable = (a: Hex, b: Hex): boolean => {

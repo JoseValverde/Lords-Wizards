@@ -67,6 +67,12 @@ export function attritionPending(state: GameState, player: PlayerId): string | n
   return `${playerName(state, player)} todavía tiene pendiente la atrición de este turno (regla 14): tira el dado y quita las fichas.`;
 }
 
+/** Si quedan fichas arrebatadas por un pergamino de control, que se quitan al acabar el combate (regla 21d). */
+export function controlledPending(state: GameState): string | null {
+  const n = Object.values(state.units).filter((u) => u.controlled !== undefined).length;
+  return n === 0 ? null : `${n === 1 ? 'Queda una ficha arrebatada' : `Quedan ${n} fichas arrebatadas`} por un pergamino de control: se quita${n === 1 ? '' : 'n'} del mapa al acabar el combate (regla 21d).`;
+}
+
 /** Si el jugador aún no ha cobrado los ingresos del mes, que se pierden si no se cobran ahora (reglas 17 y 18). */
 export function incomePending(state: GameState, player: PlayerId): string | null {
   if (!turnInfo(state.turn).endsMonth || incomeOf(state, player).total === 0 || state.incomeTurn[player] === state.turn) return null;
@@ -84,8 +90,10 @@ export function leaveProblem(state: GameState, player: PlayerId | null, scope: '
   const index = order.indexOf(state.phase);
   const attritionIndex = order.indexOf('attrition');
   const passesAttrition = attritionIndex >= 0 && (scope === 'turn' ? index <= attritionIndex : index === attritionIndex);
+  const combatIndex = order.indexOf('combat');
+  const passesCombat = scope === 'turn' ? index <= combatIndex : index === combatIndex;
   const endsTurn = scope === 'turn' || index === order.length - 1;
-  return (passesAttrition ? attritionPending(state, player) : null) ?? (endsTurn ? incomePending(state, player) : null);
+  return (passesCombat ? controlledPending(state) : null) ?? (passesAttrition ? attritionPending(state, player) : null) ?? (endsTurn ? incomePending(state, player) : null);
 }
 
 /** La posición que sigue a una fase del jugador al que le toca: la fase siguiente, o su turno acabado y el del siguiente jugador. */
@@ -141,8 +149,19 @@ export function phaseProblem(state: GameState, command: Command): string | null 
       return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: atacar es de la fase de combate.`;
     case 'fightLeaders':
       return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los duelos de líderes son de la fase de combate.`;
+    case 'rollRound':
+      return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: las rondas de combate son de la fase de combate.`;
     case 'useItem':
       return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los objetos mágicos se usan en la batalla, en la fase de combate.`;
+    case 'summon':
+    case 'buildCastle':
+      return inPhase('hire') || turnOne ? wrongPlayer(ownerOf(command.leaderId), command.type === 'summon' ? 'invocar' : 'construir') : `${now}: invocar y construir con objetos son de la fase de contratación.`;
+    case 'controlUnit':
+      return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los pergaminos de control se leen en la fase de combate, antes de todo combate.`;
+    case 'releaseControlled':
+      return inPhase('combat') ? null : `${now}: las fichas arrebatadas se quitan al acabar el combate.`;
+    case 'setMoveItem':
+      return inPhase('move') ? wrongPlayer(ownerOf(command.leaderId), 'mover') : `${now}: los objetos de movimiento se usan en la fase de movimiento.`;
     case 'rollAttrition':
     case 'applyAttrition':
       return inPhase('attrition') ? wrongPlayer(command.playerId, 'la atrición') : `${now}: la atrición tiene su fase, después del combate y antes de contratar.`;
@@ -162,7 +181,7 @@ export function phaseProblem(state: GameState, command: Command): string | null 
 
 /** Órdenes que dependen de la fase: cuando todos han acabado su turno ya no se hacen. */
 function isPhased(command: Command): boolean {
-  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'useItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
+  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
 }
 
 // --- Cómo se gana (regla 16) -------------------------------------------------------

@@ -199,6 +199,13 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         .filter((e) => e.type === 'UnitRemoved')
         .map((e) => before.units[e.unitId])
         .filter((u) => u !== undefined);
+      if (first.reason === 'control') {
+        return {
+          text: `Acaba el combate y se quitan del mapa las fichas arrebatadas: ${listUnits(removed.map((u) => u.kind))}.`,
+          details: ['Ninguna ficha controlada con un pergamino puede existir una vez resuelto todo el combate (regla 21d).'],
+          rules: ['21'],
+        };
+      }
       if (first.reason === 'attrition') {
         const owner = removed[0]?.owner ?? null;
         const record = owner ? after.attrition[owner] : undefined;
@@ -305,6 +312,9 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         const n = Math.abs(first.shift);
         details.push(`La tabla de combate normal se desplaza ${n === 1 ? '1 columna' : `${n} columnas`} a la ${first.shift > 0 ? 'derecha, a favor del atacante' : 'izquierda, a favor del defensor'}.`);
       }
+      if (first.power && first.power.length > 0) {
+        details.push(`${first.power.map((id) => leaderLabel(before, id)).join(' y ')} usa${first.power.length > 1 ? 'n' : ''} su Anillo de Poder y cuenta${first.power.length > 1 ? 'n' : ''} como ${kindName} de nivel 3${first.kind === 'lord' && first.power.some((id) => before.units[id]?.kind === 'wizard') ? ' (ese Wizard no hace el duelo de Wizards)' : ''}; no sube${first.power.length > 1 ? 'n' : ''} de nivel.`);
+      }
       if (first.gains.length > 0) details.push(`Sube de nivel: ${first.gains.map((id) => `${leaderLabel(before, id)} (a ${levelOf(before.units[id]!) + 1})`).join(' y ')}.`);
       else details.push('Ningún líder sube de nivel.');
       const studying = first.involved.filter((id) => before.units[id]?.studySince !== undefined);
@@ -343,10 +353,63 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
             : `Tira un dado por cada ficha afectada (${first.rolls.length}): ${fallen.length === 0 ? 'no cae ninguna' : `caen ${listUnits(kinds)}`}.`,
         );
       }
+      if (first.negated) details.push('El bando al que apuntaba tiene un Cuerno de la Inspiración, que anula el Cuerno del Pánico: no se tira el dado.');
+      else if (first.panic !== undefined) details.push(`Tira un dado por todo el bando: sale un ${first.panic}${first.panic === 1 ? ' y sus fichas se retiran de uno a tres hexes' : ' y no pasa nada'}.`);
       return {
-        text: `${leaderLabel(before, first.leaderId)} usa ${name} ${place(first.hex, nameOf, 'en')}: ${OUTCOME_NAMES[outcome]}${fallen.length > 0 ? `; ${fallen.length === 1 ? 'cae 1 ficha' : `caen ${fallen.length} fichas`}` : ''}.`,
+        text: `${leaderLabel(before, first.leaderId)} usa ${name} ${place(first.hex, nameOf, 'en')}: ${OUTCOME_NAMES[outcome]}${fallen.length > 0 ? `; ${fallen.length === 1 ? 'cae 1 ficha' : `caen ${fallen.length} fichas`}` : ''}${first.panic === 1 ? '; las fichas se retiran' : ''}.`,
         details,
         rules: ['21', 'mit'],
+      };
+    }
+
+    case 'ItemActed': {
+      const legend = before.legends[first.legendId];
+      const item = legend?.item ? magicItem(legend.item) : undefined;
+      const name = item?.name ?? 'un objeto mágico';
+      const outcome = itemOutcome(first.die);
+      const leader = leaderLabel(before, first.leaderId);
+      const at = before.units[first.leaderId]?.hex;
+      const where = at ? ` ${place(at, nameOf, 'en')}` : '';
+      const details = [`Eficacia: ${first.die}. ${{ works: 'Funciona.', nothing: 'No hace nada (4 o 5).', perverts: 'Se vuelve contra quien lo usa (6).' }[outcome]}`];
+      if (item) details.push(item.effect);
+      if (events.some((e) => e.type === 'LegendRemoved')) details.push('Un pergamino se lee una sola vez: se quita del mapa.');
+      if (first.action === 'summon') {
+        const kinds = events.filter((e) => e.type === 'UnitPlaced').map((e) => e.kind);
+        if (kinds.length > 0) details.push('Las fichas invocadas aparecen en el hex del líder y, como las contratadas, no sufren la atrición de este turno.');
+        else if (outcome === 'perverts') details.push('Al volverse contra quien lo usa, no aparece ninguna ficha.');
+        return { text: `${leader} usa ${name}${where}: ${kinds.length > 0 ? `invoca ${listUnits(kinds)}` : OUTCOME_NAMES[outcome]}.`, details, rules: ['21', 'mit'] };
+      }
+      if (first.action === 'build') {
+        const built = events.some((e) => e.type === 'CastlePlaced');
+        return { text: `${leader} lee ${name}${where}: ${built ? 'construye un castillo' : OUTCOME_NAMES[outcome]}.`, details, rules: ['21', 'mit', '9'] };
+      }
+      const grabbed = events.find((e) => e.type === 'UnitControlled');
+      const unit = grabbed ? before.units[grabbed.unitId] : undefined;
+      if (grabbed && unit) {
+        const mine = grabbed.by === before.units[first.leaderId]?.owner;
+        details.push(mine ? 'La ficha pasa a su bando hasta el final del combate: después se quita del mapa (regla 21d).' : 'Se vuelve contra él: el enemigo arrebata su ficha más fuerte de ese tipo hasta el final del combate (regla 21d).');
+        return { text: `${leader} lee ${name}${where}: ${mine ? `arrebata ${listUnits([unit.kind])}${unit.owner ? ` de ${playerName(before, unit.owner)}` : ''}` : `${playerName(before, grabbed.by)} le arrebata ${listUnits([unit.kind])}`}.`, details, rules: ['21', 'mit'] };
+      }
+      return { text: `${leader} lee ${name}${where}: ${OUTCOME_NAMES[outcome]}.`, details, rules: ['21', 'mit'] };
+    }
+
+    case 'UnitControlled': {
+      const unit = before.units[first.unitId];
+      return {
+        text: `${unit ? listUnits([unit.kind]) : 'Una ficha'} pasa a ${playerName(before, first.by)} ${place(first.to, nameOf, 'en')}.`,
+        details: ['Arrebatada por un pergamino de control: se quita del mapa al acabar el combate (regla 21d).'],
+        rules: ['21'],
+      };
+    }
+
+    case 'MoveItemSet': {
+      const legend = before.legends[first.legendId];
+      const item = legend?.item ? magicItem(legend.item) : undefined;
+      const how = { land: `se mueve ${first.mp} MP por tierra`, air: `vuela ${first.mp} MP`, sea: `viaja ${first.mp} MP por agua` }[first.mode];
+      return {
+        text: `${leaderLabel(before, first.leaderId)} usa ${item?.name ?? 'un objeto mágico'}: este turno ${how}.`,
+        details: ['Se usa en lugar del movimiento normal y vale hasta que acabe el turno (regla 21d). Las reglas de movimiento no cambian.'],
+        rules: ['21', 'mit', '7'],
       };
     }
 

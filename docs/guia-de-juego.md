@@ -8,7 +8,7 @@ La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Invocar, controlar, volar o construir con objetos mágicos:** todavía a mano. Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado. Los objetos que cambian una batalla sí los lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate)).
+- **Algunos objetos mágicos:** la Jarra de los Elementales, la Poción de Poder, el Anillo de la Riqueza, los Anillos del Constructor de Puentes y de Murallas, las Túnicas de los Barcos y de los Ojos, la guardia de roc o halcón de las Túnicas de las Águilas y los Halcones, y crear objetos o regatear. Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado. Los objetos que cambian una batalla, y los de invocar, construir, controlar y moverse más, sí los lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
@@ -61,6 +61,8 @@ Arriba del panel eliges cómo trabaja la mesa. Se puede cambiar en cualquier mom
 - **Consejo** (el de siempre): la mesa calcula, sugiere y **avisa**, pero deja hacer cualquier cosa en cualquier momento. Si haces algo que no toca ahora (mover en la fase de combate, contratar antes de tiempo, jugar fuera de tu turno), lo hace igual y añade un aviso. Las fases se marcan a mano tocándolas.
 - **Árbitro**: la mesa **hace cumplir** el orden.
   - Cada orden se hace en su fase y la hace el jugador al que le toca: mover y embarcar, en el movimiento; atacar, los duelos, los objetos, la retirada y el avance, en el combate; la atrición, en su fase; cobrar y contratar, en la contratación. El **primer turno** se contrata antes de mover (regla 18).
+  - La **primera ronda de una batalla no se tira** sin los duelos de líderes que toquen: primero el de Lord contra Lord y luego el de Wizard contra Wizard, cada uno una sola vez y antes de que empiece el combate.
+  - Los objetos tienen su fase: **invocar y construir** con ellos, en la contratación; **moverse más o volar**, en el movimiento, antes de mover al líder; **leer un pergamino de control**, en el combate y antes de la primera ronda. No se sale del combate mientras queden fichas arrebatadas por un pergamino (se quitan al cerrar la batalla).
   - Las leyendas se investigan en su fase o en el combate. Lo que no depende de la fase (oro, dados, niveles a mano, pasar objetos, quitar las bajas) se hace siempre.
   - No se sale de la fase de atrición sin haber tirado y quitado las fichas, ni se acaba el turno de un jugador sin haber cobrado los ingresos del mes: se perderían.
   - No se pasa de turno hasta que han acabado todos, y el turno no vuelve atrás. Con la partida acabada, no se toca nada más.
@@ -172,7 +174,7 @@ Se ataca después de mover, a hexes vecinos con fichas de otro jugador.
    - Un río entre el defensor y **todos** los atacantes: una columna más, aunque haya puente. Si alguno ataca sin río de por medio, no cuenta.
 
    Debajo verás los seis resultados posibles, uno por cara del dado.
-4. **Duelos de líderes.** Si en la batalla hay líderes, antes de la primera ronda hay que resolver los duelos (ver [Líderes](#líderes-y-niveles)). Primero Lord contra Lord y luego Wizard contra Wizard; hasta que están hechos, *Tirar la ronda 1* no se activa.
+4. **Duelos de líderes.** Si en la batalla hay líderes, antes de la primera ronda hay que resolver los duelos (ver [Líderes](#líderes-y-niveles)). Primero Lord contra Lord y luego Wizard contra Wizard; hasta que están hechos, *Tirar la ronda 1* no se activa, y en modo árbitro la mesa tampoco la acepta por otra vía.
 5. **Tirar.** *Tirar la ronda 1* tira el dado; el resultado queda marcado y en el registro.
 6. **Bajas.** El panel dice cuántas fichas pierde cada bando. Cada uno marca las suyas (el atacante primero) y pulsa *Quitar las bajas*. Si toca perder más de las que hay, caen todas. Tras las bajas, la fuerza se recalcula.
 7. **Seguir o retirarse.** Si quedan los dos bandos, el atacante dice primero si sigue o intenta retirarse (lo consigue con 1 o 2); después, el defensor. Las fichas dentro de un castillo, las defensas de ciudad y su monstruo no pueden retirarse. Si los dos quieren irse, *Los dos se retiran* acaba la batalla sin tirar.
@@ -289,6 +291,7 @@ Cada Lord y cada Wizard tiene un **nivel**, que empieza en 1 y se ve en la esqui
   - **Wizard contra Wizard:** igual, y además los resultados **R** y **L** desplazan la tabla de combate de la batalla entera a la derecha (a favor del atacante) o a la izquierda (a favor del defensor). El panel lo explica entre las razones de la columna.
   - Un asterisco sube un nivel al líder de ese lado, pero solo si enfrente hay algún líder. Un Lord contra unidades sin líder, o contra un Wizard, usa su nivel como diferencia.
 - **El líder local de una ciudad con leyenda** entra en los duelos con el tipo y el nivel que salieron en sus dados.
+- **El Anillo de Poder** tiene una opción en los duelos: un Lord puede contar como **Wizard de nivel 3** en el duelo de Wizards, y un Wizard como **Lord de nivel 3** en el de Lords. Se marca con la casilla *Anillo de Poder* del duelo, antes de tirarlo. Un solo líder por jugador, no suma sus 4 niveles ni sube de nivel por el asterisco, y el Wizard que cuenta como Lord ya no hace el duelo de Wizards. Un Sombrero Antimagia del enemigo la anula.
 - **Corregir a mano:** los botones − y + del inspector cambian el nivel de un líder, para arreglar un error o preparar una partida empezada. Queda en el registro.
 
 ## Objetos mágicos en combate
@@ -305,7 +308,21 @@ Los objetos son **del jugador**, no de una ficha: los usa cualquiera de sus líd
   - *Cuernos, tambores y varitas de bajas:* la mesa tira un dado por cada ficha enemiga (los monstruos no caen) y caen las que saquen el número que pide el objeto, en el acto. El Tambor del Terremoto tira también por los líderes de los dos bandos.
   - *Bastón de Golpear:* con un 1, el líder enemigo de más nivel baja a nivel 1.
   - *Laúd de las Tormentas:* detiene la batalla.
-- **Lo que sigue a mano:** invocar, controlar unidades con pergaminos, volar, mover más, construir castillos, el Sombrero Antimagia, el Cuerno del Pánico y la opción del Anillo de Poder de contar como líder del otro tipo.
+  - *Sombrero Antimagia:* actúa solo mientras su líder esté en la batalla. **Anula todos los objetos del enemigo** (no los deja usar y sus niveles no suman), pero no el combate mágico: los duelos se tiran igual.
+  - *Cuerno del Pánico:* la mesa tira un dado por todo el bando al que apunta; con un 1, sus fichas **se retiran** de uno a tres hexes (arrastras las pilas como en cualquier retirada). Las del castillo, las defensas de ciudad y los monstruos no se retiran y el combate sigue con ellas. Un **Cuerno de la Inspiración** en el bando al que apunta lo anula, sin dado.
+  - *Anillo de Poder:* suma 4 niveles por sí solo; su opción de contar como líder del otro tipo se marca en el duelo (ver [Líderes](#líderes-y-niveles)).
+- **Pergaminos de control:** antes de la primera ronda, el panel de combate muestra cada pergamino que un líder tuyo en la batalla puede leer y las fichas enemigas del tipo que arrebata. *Leer el pergamino* tira la eficacia: con 1 a 3, esa ficha **pasa a tu bando hasta el final del combate** y combate con él; con 4 o 5 no pasa nada; con 6 se vuelve contra ti y el enemigo se queda con tu ficha más fuerte de ese tipo. El pergamino se quema siempre. **Al cerrar el combate**, las fichas arrebatadas se quitan del mapa (regla 21d). Se puede leer por el atacante o por el defensor.
+
+## Objetos mágicos fuera de una batalla
+
+En el panel *Objetos mágicos*, cada objeto identificado que hace algo fuera de una batalla tiene sus botones. Se elige el **líder** que lo usa (uno de tu jugador que pueda usarlo) y, si hace falta, qué fichas. Cada objeto se usa **una vez por turno**, y los pergaminos se queman al leerlos (la eficacia la tira la mesa, como en combate).
+
+- **Invocar:** el *Cuerno* y el *Tambor de la Invocación* llaman una ficha de hombres; el *Katare*, una ficha de tu alineamiento; el *Pergamino de la Invocación* y el *Anillo del Djinn*, dos fichas de cualquier tipo. Con 1 a 3, las fichas aparecen en el hex del líder y, como las contratadas, no sufren la atrición de ese turno. Con un 4, 5 o 6 no aparece nada. Es de la fase de contratación (en árbitro).
+- **Construir:** el *Pergamino de construir castillos* levanta un castillo en el hex de tierra donde está el líder, si no hay otro. Con un 4, 5 o 6 no se construye nada y el pergamino se quema igual.
+- **Moverse más:** la *Flauta de la Velocidad*, las *Sandalias de la Velocidad* y el *Anillo de la Velocidad* dan 20 MP al líder este turno. La *Bota de Emyaj* da 20 MP por tierra o vuelo de 10, a elegir.
+- **Volar:** el *Arpa del Cielo* (10 MP), el *Anillo de los Vientos* (12) y las *Túnicas de las Águilas y de los Halcones* (16) hacen que el líder se mueva por aire: pasa por encima de fichas enemigas y no acaba en el agua. La guardia de roc o halcón de esas túnicas se pone a mano.
+- **Navegar:** el *Anillo de las Olas* da 16 MP por agua al líder, si empieza en un puerto, el mar, un lago, la costa o un río.
+- Los objetos de movimiento se usan **en lugar del movimiento normal**, antes de mover al líder, y valen hasta que acabe el turno. Dan MP al líder, no a la pila: si quiere ir con tropas, llegan donde llegue la ficha más justa.
 
 ## Cómo se gana
 
@@ -362,6 +379,13 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **Los líderes no cuentan como fichas de baja** en los duelos; si no hay tantas fichas como pide la tabla, caen todas (regla 8c.3).
 - **La Bola de Cristal suma 2 niveles de combate mágico a su Wizard.** La hoja dice que desplaza dos columnas la tabla de combate mágico, y en esa tabla las columnas son el dado; la mesa lo lee como una ventaja de dos niveles.
 - **Un objeto no se usa dos veces en una ronda,** aunque lo puedan usar dos líderes.
+- **El Sombrero Antimagia anula todo lo que hacen los objetos del enemigo** en esa batalla, también los niveles de túnicas y anillos, y actúa solo, sin tirar la eficacia. La hoja dice "anula los efectos de cualquier objeto mágico enemigo, pero no el combate mágico": la mesa lo lee así.
+- **El Cuerno del Pánico tira un solo dado para todo el bando,** no uno por ficha (la hoja no lo pide, como sí hace con los demás cuernos). Las fichas que no se pueden retirar se quedan y el combate sigue.
+- **El Anillo de Poder, con su opción,** hace contar a un líder como del otro tipo con nivel 3 sin sumar sus 4 niveles; como los objetos son del jugador y no de una ficha, el anillo suma sus 4 niveles a la vez a su Lord y a su Wizard.
+- **La eficacia de la hoja MIT vale para invocar, construir y leer pergaminos.** Con un 6 el efecto "se vuelve contra quien lo usa" no tiene sentido al invocar o construir: no pasa nada. Con un pergamino de control, el enemigo se queda con la ficha más fuerte de ese tipo de quien lo lee.
+- **Invocar tiene un límite de una vez por turno por objeto** (el reglamento solo dice que el pergamino se lee una vez), y el *Pergamino de la Invocación* y el *Anillo del Djinn* invocan fichas de cualquier tipo, sin el límite de alineamiento del Katare. Una flota no se invoca: aparecería en tierra.
+- **Un objeto de movimiento se asigna a un líder cada turno,** porque la mesa lleva los objetos del jugador y no de la ficha que los lleva. Si el líder ya se ha movido ese turno, el objeto no se usa. La guardia de roc o halcón de las túnicas se pone a mano.
+- **Los pergaminos de control se leen antes de la primera ronda,** y la ficha arrebatada combate con su nuevo bando hasta el final y se quita del mapa al acabar (regla 21d). Se pone con las fichas de quien la arrebata.
 - **Los asteriscos de Wizard contra Wizard sí suben nivel.** La hoja de Lord contra Lord dice al final que un Wizard que usa magia no sube de nivel, aunque la tabla lo marque, lo que choca con la regla 5b.1 b. La mesa da el nivel que marca la tabla.
 - **El río en combate desplaza una columna, y solo si todos los atacantes lo cruzan,** como dice la regla 8e.2. La tabla de terreno dice "+3".
 

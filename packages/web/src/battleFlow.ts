@@ -1,16 +1,20 @@
 import {
+  antimagicOf,
   battleOdds,
   castleEntryProblem,
+  controllableBy,
   canTryWithdraw,
   counterLabel,
   crtResult,
   canUse,
+  DUEL_ORDER,
   duelBetween,
   favoredSide,
   hexEquals,
   hexKey,
   isActiveEffect,
   isLeaderUnit,
+  itemAction,
   itemEffect,
   itemEliminated,
   itemOutcome,
@@ -21,8 +25,10 @@ import {
   isUnconqueredCity,
   legendAt,
   lossesFor,
+  otherSide,
   possibleAttackers,
   retreatHexes,
+  ringProblem,
   unitsAt,
   withdrawSucceeds,
   type BattleOdds,
@@ -36,6 +42,7 @@ import {
   type Hex,
   type HeldItem,
   type LeaderKind,
+  type MagicItem,
   type MapTerrain,
   type PlayerId,
   type Side as ItemSide,
@@ -66,9 +73,6 @@ export interface DuelOutcome {
   readonly gains: readonly UnitId[];
 }
 
-/** Los duelos de líderes que se libran al empezar, por tipo: Lord contra Lord y luego Wizard contra Wizard. */
-export const DUEL_ORDER: readonly LeaderKind[] = ['lord', 'wizard'];
-
 /** Lo que ha dicho cada bando sobre retirarse tras la ronda (regla 8c2.1). */
 export type Declaration = 'stay' | 'failed' | null;
 
@@ -86,12 +90,19 @@ export interface Battle {
   readonly step: BattleStep;
   readonly roll: { readonly die: number; readonly columnLabel: string; readonly result: CombatResult } | null;
   readonly declared: { readonly attacker: Declaration; readonly defender: Declaration };
-  /** Quién se retira, en orden (el defensor primero si se van los dos), y desde dónde. */
-  readonly retreat: { readonly queue: readonly Side[]; readonly origins: Readonly<Record<UnitId, Hex>>; readonly mutual: boolean } | null;
+  /**
+   * Quién se retira, en orden (el defensor primero si se van los dos), y desde dónde. `panic`: lo manda un Cuerno del
+   * Pánico, y las fichas que no se retiran (las del castillo, las defensas) se quedan y la batalla sigue.
+   */
+  readonly retreat: { readonly queue: readonly Side[]; readonly origins: Readonly<Record<UnitId, Hex>>; readonly mutual: boolean; readonly panic?: true } | null;
   /** Quién puede avanzar un hex, y adónde. */
   readonly advance: { readonly side: Side; readonly into: readonly Hex[] } | null;
   /** Duelos de líderes ya hechos en esta batalla (una sola vez, antes de la primera ronda). */
   readonly duels: Readonly<Record<LeaderKind, DuelOutcome | null>>;
+  /** Líderes que usarán su Anillo de Poder para contar como líder del otro tipo en el duelo de cada tipo (hoja MIT). */
+  readonly ring: Readonly<Record<LeaderKind, readonly UnitId[]>>;
+  /** Wizards que ya contaron como Lord por su Anillo de Poder: no hacen el duelo de Wizards. */
+  readonly asLord: readonly UnitId[];
   /** Las bajas de un duelo, mientras se eligen. */
   readonly duelLosses: { readonly kind: LeaderKind; readonly attackerLoss: number; readonly defenderLoss: number } | null;
   /** Objetos usados en la ronda que viene, con el bando al que favorecen: cambian la fuerza y la columna (regla 21c). */
@@ -103,6 +114,14 @@ export interface Battle {
   /** Qué ha pasado con los objetos de esta ronda, en frases. */
   readonly itemLog: readonly string[];
   readonly note: string;
+}
+
+/** Un pergamino de control que un bando puede leer ahora, los líderes que lo leen y las fichas enemigas que arrebata (regla 21d). */
+export interface ControlChoice {
+  readonly side: ItemSide;
+  readonly held: HeldItem;
+  readonly leaders: readonly Unit[];
+  readonly targets: readonly Unit[];
 }
 
 /** Un objeto que un bando puede usar ahora, y los líderes que lo pueden usar. */
@@ -139,12 +158,26 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
   /** A quienes se ataca: las fichas del hex, o solo las de la ciudad si el atacante lo elige así. */
   const defenders = odds?.defenders ?? [];
   /** Duelos que tocan en esta batalla: hay líder de ese tipo y aún no se ha hecho; solo antes de la primera ronda (reglas 8f y 8g). */
-  const duels: { kind: LeaderKind; duel: Duel; done: DuelOutcome | null }[] =
+  /** Los Sombreros Antimagia de la batalla: el de un bando anula los objetos del otro (hoja MIT, HM). */
+  const hats: { readonly side: ItemSide; readonly item: MagicItem }[] = battle && odds ? (['attacker', 'defender'] as const).flatMap((side) => {
+    const item = antimagicOf(state, side === 'attacker' ? odds.attackers : defenders);
+    return item ? [{ side, item }] : [];
+  }) : [];
+  /** Líderes que pueden usar su Anillo de Poder en el duelo de ese tipo para contar como líder del otro. */
+  const ringCandidates = (kind: LeaderKind): Unit[] =>
+    odds ? [...odds.attackers, ...defenders].filter((u) => isLeaderUnit(u) && ringProblem(state, kind, [u.id], odds.attackers, defenders) === null) : [];
+  const duels: { kind: LeaderKind; duel: Duel; done: DuelOutcome | null; ring: Unit[]; chosen: readonly UnitId[] }[] =
     battle && odds && !odds.needsDeclaration && battle.round === 0
-      ? DUEL_ORDER.map((kind) => ({ kind, duel: duelBetween(kind, odds.attackers, defenders, (u) => levelBonus(state, u, kind)), done: battle.duels[kind] })).filter((d) => d.duel.problem === null)
+      ? DUEL_ORDER.map((kind) => ({
+          kind,
+          duel: duelBetween(kind, odds.attackers, defenders, (u) => levelBonus(state, u, kind, odds.attackers.includes(u) ? defenders : odds.attackers), { ring: new Set(battle.ring[kind]), benched: new Set(battle.asLord) }),
+          done: battle.duels[kind],
+          ring: battle.duels[kind] ? [] : ringCandidates(kind),
+          chosen: battle.ring[kind],
+        })).filter((d) => d.duel.problem === null || d.ring.length > 0)
       : [];
   /** El siguiente duelo por hacer: Lord contra Lord va antes que Wizard contra Wizard. */
-  const nextDuel = duels.find((d) => d.done === null)?.kind ?? null;
+  const nextDuel = duels.find((d) => d.done === null && d.duel.problem === null)?.kind ?? null;
   /**
    * Objetos que cada bando puede usar antes de una ronda (reglas 8i y 21c): los identificados de su
    * jugador con un efecto que se usa en la ronda, que algún líder suyo en la batalla pueda usar y no haya usado ya uno.
@@ -153,6 +186,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     battle && odds && !odds.needsDeclaration && (battle.step === 'setup' || battle.step === 'between')
       ? (['attacker', 'defender'] as const).flatMap((side) => {
           const units = side === 'attacker' ? odds.attackers : defenders;
+          // El Sombrero Antimagia del bando contrario anula los objetos de este.
+          if (hats.some((h) => h.side !== side)) return [];
           const owner = units.find((u) => u.owner !== null)?.owner ?? null;
           const player = owner ? state.players[owner] : undefined;
           if (!player) return [];
@@ -163,6 +198,29 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
             if (!effect || !isActiveEffect(effect)) return [];
             const usable = leaders.filter((u) => canUse(held.item, { alignment: player.alignment, kind: u.kind as LeaderKind }));
             return usable.length > 0 ? [{ side, held, leaders: usable }] : [];
+          });
+        })
+      : [];
+
+  /**
+   * Pergaminos de control que cada bando puede leer, antes de todo combate (regla 21d): los identificados de su jugador,
+   * con un líder suyo en la batalla que los pueda usar y alguna ficha enemiga del tipo que arrebatan.
+   */
+  const controlChoices: ControlChoice[] =
+    battle && odds && !odds.needsDeclaration && battle.round === 0 && battle.step === 'setup'
+      ? (['attacker', 'defender'] as const).flatMap((side) => {
+          const units = side === 'attacker' ? odds.attackers : defenders;
+          const foes = side === 'attacker' ? defenders : odds.attackers;
+          if (hats.some((h) => h.side !== side)) return [];
+          const owner = units.find((u) => u.owner !== null)?.owner ?? null;
+          const player = owner ? state.players[owner] : undefined;
+          if (!player) return [];
+          return itemsHeldBy(state, player.id).flatMap((held) => {
+            const action = itemAction(held.item);
+            if (action?.type !== 'control') return [];
+            const leaders = units.filter((u) => (u.kind === 'lord' || u.kind === 'wizard') && u.owner === owner && canUse(held.item, { alignment: player.alignment, kind: u.kind as LeaderKind }));
+            const targets = foes.filter((u) => controllableBy(action, u));
+            return leaders.length > 0 && targets.length > 0 ? [{ side, held, leaders, targets }] : [];
           });
         })
       : [];
@@ -185,6 +243,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       retreat: null,
       advance: null,
       duels: { lord: null, wizard: null },
+      ring: { lord: [], wizard: [] },
+      asLord: [],
       duelLosses: null,
       applied: [],
       itemsUsed: [],
@@ -225,7 +285,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
   const rollRound = () => {
     if (!battle || !odds || odds.problems.length > 0 || nextDuel !== null) return;
     const round = battle.round + 1;
-    const events = run({ type: 'rollDice', count: 1, purpose: `combate ${placeName(battle.defenderHex)}, ronda ${round}` }, (ev) => {
+    const events = run({ type: 'rollRound', attacker: battle.attacker, attackerIds: odds.attackers.map((u) => u.id), defenderIds: defenders.map((u) => u.id), round, purpose: `combate ${placeName(battle.defenderHex)}, ronda ${round}` }, (ev) => {
       const e = ev[0];
       if (e?.type !== 'DiceRolled') return '';
       const r = crtResult(odds.column, e.values[0]!);
@@ -276,12 +336,20 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     if (!battle || !odds || nextDuel !== kind) return;
     const name = kind === 'lord' ? 'Lord' : 'Wizard';
     const events = run(
-      { type: 'fightLeaders', kind, attacker: battle.attacker, attackerIds: odds.attackers.map((u) => u.id), defenderIds: defenders.map((u) => u.id) },
+      {
+        type: 'fightLeaders',
+        kind,
+        attacker: battle.attacker,
+        attackerIds: odds.attackers.map((u) => u.id),
+        defenderIds: defenders.map((u) => u.id),
+        round: battle.round,
+        ...(battle.ring[kind].length > 0 ? { power: battle.ring[kind] } : {}),
+      },
       (ev) => {
         const e = ev[0];
         if (e?.type !== 'LeadersEngaged') return '';
         const loses = (n: number) => (n === 0 ? 'no pierde nada' : `pierde ${n}`);
-        return `${name} contra ${name}, dado ${e.die}: el atacante ${loses(e.attackerLoss)} y el defensor ${loses(e.defenderLoss)}${e.shift === 0 ? '' : `; la tabla se desplaza ${Math.abs(e.shift)} a la ${e.shift > 0 ? 'derecha' : 'izquierda'}`}${e.gains.length > 0 ? '; sube un nivel' : ''}.`;
+        return `${name} contra ${name}, dado ${e.die}: el atacante ${loses(e.attackerLoss)} y el defensor ${loses(e.defenderLoss)}${e.shift === 0 ? '' : `; la tabla se desplaza ${Math.abs(e.shift)} a la ${e.shift > 0 ? 'derecha' : 'izquierda'}`}${e.gains.length > 0 ? '; sube un nivel' : ''}${e.power ? '; con el Anillo de Poder' : ''}.`;
       },
     );
     const e = events?.[0];
@@ -296,11 +364,22 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       gains: e.gains,
     };
     const duelsDone = { ...battle.duels, [kind]: outcome };
+    // Un Wizard que cuenta como Lord por su anillo no hace el duelo de Wizards (hoja MIT).
+    const asLord = kind === 'lord' ? [...battle.asLord, ...battle.ring.lord.filter((id) => state.units[id]?.kind === 'wizard')] : battle.asLord;
     if (outcome.attackerLoss + outcome.defenderLoss === 0) {
-      update({ duels: duelsDone, note: '' });
+      update({ duels: duelsDone, asLord, note: '' });
     } else {
-      update({ duels: duelsDone, step: 'duel', duelLosses: { kind, attackerLoss: outcome.attackerLoss, defenderLoss: outcome.defenderLoss }, note: '' });
+      update({ duels: duelsDone, asLord, step: 'duel', duelLosses: { kind, attackerLoss: outcome.attackerLoss, defenderLoss: outcome.defenderLoss }, note: '' });
     }
+  };
+
+  /** Marca o desmarca a un líder para que use su Anillo de Poder en el duelo de ese tipo; un solo líder por jugador. */
+  const toggleRing = (kind: LeaderKind, id: UnitId) => {
+    if (!battle) return;
+    const chosen = battle.ring[kind];
+    const owner = state.units[id]?.owner;
+    const next = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen.filter((x) => state.units[x]?.owner !== owner), id];
+    update({ ring: { ...battle.ring, [kind]: next } });
   };
 
   /**
@@ -326,7 +405,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     const favors = favoredSide(e.side, outcome);
     const eliminated = outcome === 'nothing' ? [] : itemEliminated(effect, e.rolls);
     const owner = choice.side === 'attacker' ? 'el atacante' : 'el defensor';
-    const sentence = `${item.name} (${owner}): sale un ${e.die} y ${OUTCOME_NAMES[outcome]}${eliminated.length > 0 ? `; ${eliminated.length === 1 ? 'cae 1 ficha' : `caen ${eliminated.length} fichas`}` : e.rolls.length > 0 ? '; no cae ninguna ficha' : ''}.`;
+    const panicText = e.negated ? '; el Cuerno de la Inspiración lo anula' : e.panic !== undefined ? `; dado ${e.panic}: ${e.panic === 1 ? 'las fichas se retiran' : 'no se retiran'}` : '';
+    const sentence = `${item.name} (${owner}): sale un ${e.die} y ${OUTCOME_NAMES[outcome]}${eliminated.length > 0 ? `; ${eliminated.length === 1 ? 'cae 1 ficha' : `caen ${eliminated.length} fichas`}` : e.rolls.length > 0 ? '; no cae ninguna ficha' : ''}${panicText}.`;
     const applies = favors !== null && ['weaken', 'boost', 'bane', 'shift'].includes(effect.type);
     update({
       itemsUsed: [...battle.itemsUsed, leaderId],
@@ -338,6 +418,18 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       update({ step: 'over', note: `${item.name} detiene la batalla: no hay más combate en este ataque.` });
       return;
     }
+    // Pánico: con un 1 se retiran las fichas del bando al que apunta (el contrario a quien se favorece), salvo las que no se retiran.
+    if (e.panic === 1 && favors !== null) {
+      const panicked = otherSide(favors);
+      const units = panicked === 'attacker' ? odds.attackers : defenders;
+      const leaving = units.filter((u) => canTryWithdraw([u])).map((u) => u.id);
+      if (leaving.length === 0) {
+        update({ itemLog: [...battle.itemLog, sentence, 'Ninguna ficha se retira: las del castillo, las defensas de ciudad y los monstruos no se retiran (reglas 9g y 10b).'] });
+        return;
+      }
+      beginRetreat([panicked], `${item.name}: ${panicked === 'attacker' ? 'el atacante' : 'el defensor'} se retira. Toca cada pila y arrástrala de uno a tres hexes.`, leaving);
+      return;
+    }
     if (eliminated.length > 0) {
       const attackerIds = new Set(odds.attackers.map((u) => u.id));
       takeLosses(
@@ -346,6 +438,36 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
         'item',
       );
     }
+  };
+
+  /**
+   * Un líder lee un pergamino de control antes de la primera ronda (regla 21d): si funciona, la ficha elegida pasa a su
+   * bando hasta el final del combate. Cuenta ya entre los que atacan, o deja de contar.
+   */
+  const readControl = (legendId: string, leaderId: UnitId, targetId: UnitId) => {
+    if (!battle || !odds) return;
+    const choice = controlChoices.find((c) => c.held.legend.id === legendId && c.leaders.some((u) => u.id === leaderId) && c.targets.some((u) => u.id === targetId));
+    if (!choice) return;
+    const { item } = choice.held;
+    const events = run(
+      { type: 'controlUnit', legendId, leaderId, targetId, attacker: battle.attacker, attackerIds: odds.attackers.map((u) => u.id), defenderIds: defenders.map((u) => u.id), round: battle.round },
+      (ev) => {
+        const e = ev.find((x) => x.type === 'ItemActed');
+        return e?.type === 'ItemActed' ? `${item.name}: sale un ${e.die} y ${OUTCOME_NAMES[itemOutcome(e.die)]}.` : '';
+      },
+    );
+    const e = events?.find((x) => x.type === 'ItemActed');
+    if (e?.type !== 'ItemActed') return;
+    const outcome = itemOutcome(e.die);
+    const grab = events?.find((x) => x.type === 'UnitControlled');
+    const owner = choice.side === 'attacker' ? 'el atacante' : 'el defensor';
+    const mine = grab && grab.by === state.units[leaderId]?.owner;
+    const sentence = `${item.name} (${owner}): sale un ${e.die} y ${OUTCOME_NAMES[outcome]}${grab ? (mine ? '; arrebata la ficha, que combate con su bando' : '; el enemigo arrebata su ficha más fuerte de ese tipo') : ''}.`;
+    const current = odds.attackers.map((u) => u.id);
+    update({
+      itemLog: [...battle.itemLog, sentence],
+      ...(grab ? { attackerIds: grab.by === battle.attacker ? [...current.filter((id) => id !== grab.unitId), grab.unitId] : current.filter((id) => id !== grab.unitId) } : {}),
+    });
   };
 
   /** Líderes que defienden solos, sin ninguna ficha con ellos: en el Básico caen si les atacan (regla 5a.3). */
@@ -394,14 +516,14 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
   };
 
   /** Empieza la retirada del primer bando de la cola. */
-  const beginRetreat = (queue: Side[], note: string) => {
+  const beginRetreat = (queue: Side[], note: string, only?: readonly UnitId[]) => {
     if (!battle) return;
     const origins: Record<UnitId, Hex> = {};
     for (const side of queue) {
-      const ids = side === 'attacker' ? alive(battle.attackerIds) : defenders.map((u) => u.id);
+      const ids = (side === 'attacker' ? alive(battle.attackerIds) : defenders.map((u) => u.id)).filter((id) => only === undefined || only.includes(id));
       for (const id of ids) origins[id] = state.units[id]!.hex;
     }
-    update({ step: 'retreat', retreat: { queue, origins, mutual: queue.length > 1 }, note });
+    update({ step: 'retreat', retreat: { queue, origins, mutual: queue.length > 1, ...(only ? { panic: true as const } : {}) }, note });
   };
 
   /** Un bando intenta retirarse: 1 o 2 en un dado (regla 8c2.1). El atacante declara primero. */
@@ -472,6 +594,24 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     }
     if (stranded.length > 0) {
       run({ type: 'removeUnits', unitIds: stranded }, () => `${stranded.length === 1 ? 'Una ficha no tenía' : `${stranded.length} fichas no tenían`} adónde retirarse y cae${stranded.length === 1 ? '' : 'n'}.`);
+    }
+    // Tras un pánico, las fichas que no se retiran (las del castillo, las defensas) siguen combatiendo.
+    if (battle.retreat.panic) {
+      const origins = battle.retreat.origins;
+      const stayed =
+        retreatingSide === 'attacker'
+          ? alive(battle.attackerIds).filter((id) => !(id in origins))
+          : unitsAt(state, battle.defenderHex).filter((u) => u.owner !== battle.attacker && u.carrier === undefined && !(u.id in origins)).map((u) => u.id);
+      if (stayed.length > 0) {
+        update({
+          step: 'between',
+          retreat: null,
+          declared: { attacker: null, defender: null },
+          ...(retreatingSide === 'attacker' ? { attackerIds: stayed } : {}),
+          note: `${capital(sideName(retreatingSide))} se ha retirado salvo ${stayed.length === 1 ? 'una ficha, que no se retira' : `${stayed.length} fichas, que no se retiran`}: el combate sigue.`,
+        });
+        return;
+      }
     }
     const [, ...rest] = battle.retreat.queue;
     if (rest.length > 0) {
@@ -561,6 +701,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     duels,
     nextDuel,
     fightDuel,
+    toggleRing,
+    hats,
     itemChoices,
     useItem,
     loneLeaders,
@@ -575,7 +717,13 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     finishRetreat,
     advanceTo,
     skipAdvance,
-    close: () => setBattle(null),
+    controlChoices,
+    readControl,
+    /** Acaba el combate: se quitan del mapa las fichas arrebatadas por pergaminos de control (regla 21d). */
+    close: () => {
+      if (Object.values(state.units).some((u) => u.controlled !== undefined)) run({ type: 'releaseControlled' }, () => 'Acaba el combate: se quitan del mapa las fichas arrebatadas por pergaminos (regla 21d).');
+      setBattle(null);
+    },
     retreatReach,
     retreatMove,
   };

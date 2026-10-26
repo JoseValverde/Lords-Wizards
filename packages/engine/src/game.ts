@@ -18,20 +18,30 @@ import {
   SPECIAL_FINDS,
   specialCost,
 } from './economy.ts';
-import { hexDistance, hexEquals, hexKey, isHex } from './hex.ts';
+import { hexDistance, hexEquals, hexKey, isHex, type Hex } from './hex.ts';
 import { airLiftPair, AIR_LIFT_RANGE, debarkProblem, EMBARK_COST, embarkProblem, isFleet, passengersOf } from './transport.ts';
+import { movePoints } from './movement.ts';
 import { WORLD } from './world.ts';
 import { activePlayer, afterTurn, endCondition, followingPosition, leaveProblem, MODE_NAMES, PHASE_NAMES, phaseProblem, phasesFor, winnersOf, type PhaseId } from './flow.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
 import {
+  actionContext,
+  antimagicOf,
   bestLeader,
+  controllableBy,
+  hasInspiration,
+  isWaterStart,
   itemEffect,
   itemEliminated,
   itemOutcome,
   itemUseProblem,
   killVictims,
   levelBonus,
+  moveBoostOf,
+  ringProblem,
   rollItemUse,
+  summonProblem,
+  type ItemAction,
 } from './items.ts';
 import {
   duelBetween,
@@ -39,9 +49,12 @@ import {
   duelResult,
   isLeaderMonsterKind,
   isLeaderUnit,
+  LEADER_KIND_NAMES,
   levelOf,
+  type LeaderKind,
   lordsGainExperience,
   MAX_LEVEL,
+  pendingDuels,
   START_LEVEL,
   studyProblem,
   STUDY_TURNS,
@@ -49,7 +62,7 @@ import {
 } from './leaders.ts';
 import { isIncomePlace, placeAt } from './places.ts';
 import { rollDice, rollDie, seedRng } from './rng.ts';
-import { ALIGNMENTS, type GameState, type Legend, type Player, type Unit } from './state.ts';
+import { ALIGNMENTS, type BattleRecord, type GameState, type Legend, type Player, type Unit } from './state.ts';
 import { isUnitKind, unitType } from './units.ts';
 
 /** Máximo de jugadores del reglamento (regla 23c). */
@@ -139,6 +152,7 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (units.some((u) => !hexEquals(u.hex, from))) return fail('Las fichas no están en el mismo hex.');
       if (units.some((u) => u.owner !== units[0]!.owner)) return fail('Las fichas son de jugadores distintos: se mueven por separado.');
       if (hexEquals(from, command.to)) return fail(units.length === 1 ? 'La ficha ya está en ese hex.' : 'Las fichas ya están en ese hex.');
+      if (command.reason === undefined && units.some((u) => u.controlled !== undefined)) return fail('Una ficha arrebatada por un pergamino no se mueve: se quita al acabar el combate (regla 21d).');
       // Una ficha embarcada solo se mueve con su flota (regla 7c.1): sola, tiene que desembarcar antes.
       const chosen = new Set(command.unitIds);
       const stranded = units.find((u) => u.carrier !== undefined && !chosen.has(u.carrier));
@@ -163,7 +177,7 @@ export function decide(state: GameState, command: Command): DecideResult {
         if (mp.some((n) => !isMp(n))) return fail('MP no válidos.');
         // Nunca se gasta más movimiento del que tiene la ficha en el turno (regla 7a).
         for (const [i, u] of units.entries()) {
-          const move = unitType(u.kind)?.move ?? 0;
+          const move = movePoints(u).move;
           if (u.mpSpent + mp[i]! > move) {
             return fail(`${unitType(u.kind)?.name ?? 'La ficha'} no tiene MP para eso: le quedan ${Math.max(0, move - u.mpSpent)} y harían falta ${mp[i]}.`);
           }
@@ -517,8 +531,21 @@ export function decide(state: GameState, command: Command): DecideResult {
       const sides = battleSides(state, command.attacker, command.attackerIds, command.defenderIds);
       if (typeof sides === 'string') return fail(sides);
       const { attackers, defenders } = sides;
-      const duel = duelBetween(command.kind, attackers, defenders, (u) => levelBonus(state, u, command.kind));
+      // Un líder con Anillo de Poder puede contar como del otro tipo, de nivel 3 (hoja MIT).
+      const power = command.power ?? [];
+      const ringError = power.length > 0 ? ringProblem(state, command.kind, power, attackers, defenders) : null;
+      if (ringError) return fail(ringError);
+      const current = battleOf(state, defenders[0]!.hex, command.attacker);
+      const benched = new Set(command.kind === 'wizard' && current?.rounds === 0 ? current.asLord : []);
+      const duel = duelBetween(command.kind, attackers, defenders, (u) => levelBonus(state, u, command.kind, attackers.includes(u) ? defenders : attackers), { ring: new Set(power), benched });
       if (duel.problem) return fail(duel.problem);
+      // En árbitro los duelos van antes de la primera ronda, una sola vez cada uno y Lord contra Lord antes que Wizard contra Wizard (reglas 8f y 8g).
+      if (state.mode === 'referee') {
+        if ((command.round ?? 0) > 0) return fail('Los duelos de líderes van antes de la primera ronda (reglas 8f y 8g).');
+        const done = duelsDone(battleOf(state, defenders[0]!.hex, command.attacker));
+        if (done.includes(command.kind)) return fail(`El duelo de ${LEADER_KIND_NAMES[command.kind]} contra ${LEADER_KIND_NAMES[command.kind]} ya se ha hecho en esta batalla.`);
+        if (command.kind === 'wizard' && pendingDuels(done, attackers, defenders, benched).includes('lord')) return fail('Primero el duelo de Lord contra Lord, y después el de Wizard contra Wizard (regla 8f).');
+      }
       const [die, rng] = rollDie(state.rng);
       const result = duelResult(command.kind, duel.difference, die);
       return ok({
@@ -536,8 +563,24 @@ export function decide(state: GameState, command: Command): DecideResult {
         shift: result.shift,
         gains: duelGains(duel, result),
         involved: [...duel.attacker.leaders, ...duel.defender.leaders].map((u) => u.id),
+        ...(power.length > 0 ? { power: [...power] } : {}),
         rng,
       });
+    }
+
+    case 'rollRound': {
+      const sides = battleSides(state, command.attacker, command.attackerIds, command.defenderIds);
+      if (typeof sides === 'string') return fail(sides);
+      if (!Number.isInteger(command.round) || command.round < 1) return fail('La ronda empieza en 1.');
+      const { attackers, defenders } = sides;
+      const hex = defenders[0]!.hex;
+      if (state.mode === 'referee' && command.round === 1) {
+        const record = battleOf(state, hex, command.attacker);
+        const pending = pendingDuels(duelsDone(record), attackers, defenders, new Set(record?.rounds === 0 ? record.asLord : []));
+        if (pending.length > 0) return fail(`Antes de la primera ronda hay que resolver el duelo de ${pending.map((k) => `${LEADER_KIND_NAMES[k]} contra ${LEADER_KIND_NAMES[k]}`).join(' y el de ')} (reglas 8f y 8g).`);
+      }
+      const [values, rng] = rollDice(state.rng, 1, 6);
+      return ok({ type: 'DiceRolled', purpose: command.purpose?.trim() ?? '', sides: 6, values, rng, round: { hex: { q: hex.q, r: hex.r }, attacker: command.attacker, number: command.round } });
     }
 
     case 'useItem': {
@@ -549,13 +592,16 @@ export function decide(state: GameState, command: Command): DecideResult {
       const { attackers, defenders } = sides;
       const side = attackers.some((u) => u.id === leader!.id) ? 'attacker' : defenders.some((u) => u.id === leader!.id) ? 'defender' : null;
       if (side === null) return fail('El líder tiene que estar en la batalla para usar el objeto.');
+      // Un Sombrero Antimagia en el bando contrario anula los objetos de esta batalla.
+      const hatProblem = itemUseProblem(state, command.legendId, leader, side === 'attacker' ? defenders : attackers);
+      if (hatProblem) return fail(hatProblem);
       const legend = state.legends[command.legendId]!;
       const effect = itemEffect(magicItem(legend.item!)!)!;
       const own = side === 'attacker' ? attackers : defenders;
       const enemy = side === 'attacker' ? defenders : attackers;
       // El Bastón de Golpear apunta al líder de más nivel de cada bando; los demás efectos con dado, a las fichas.
       const pick = (units: readonly Unit[]): string[] => (effect.type === 'mind' ? [bestLeader(units)?.id].filter((id): id is string => id !== undefined) : killVictims(effect, units).map((u) => u.id));
-      const dice = rollItemUse(state.rng, effect, { enemy: pick(enemy), own: pick(own) });
+      const dice = rollItemUse(state.rng, effect, { enemy: pick(enemy), own: pick(own) }, { enemy: hasInspiration(state, enemy), own: hasInspiration(state, own) });
       return ok({
         type: 'ItemUsed',
         legendId: legend.id,
@@ -564,8 +610,105 @@ export function decide(state: GameState, command: Command): DecideResult {
         hex: { q: defenders[0]!.hex.q, r: defenders[0]!.hex.r },
         die: dice.die,
         rolls: dice.rolls.map((r) => ({ unitId: r.unitId, die: r.die })),
+        ...(dice.panic !== undefined ? { panic: dice.panic } : {}),
+        ...(dice.negated ? { negated: true as const } : {}),
         rng: dice.rng,
       });
+    }
+
+    case 'summon': {
+      const ctx = actionContext(state, command.legendId, command.leaderId, ['summon']);
+      if (typeof ctx === 'string') return fail(ctx);
+      const action = ctx.action as Extract<ItemAction, { type: 'summon' }>;
+      if (ctx.legend.usedTurn === state.turn) return fail(`${ctx.item.name} ya se ha usado en este turno.`);
+      if (command.kinds.length !== action.count) {
+        const count = action.count === 1 ? 'una ficha' : action.count === 2 ? 'dos fichas' : `${action.count} fichas`;
+        return fail(`${ctx.item.name} invoca ${count}: hay que elegir ${action.count === 1 ? 'una' : action.count === 2 ? 'dos' : action.count}.`);
+      }
+      for (const kind of command.kinds) {
+        const problem = summonProblem(kind, action.from, ctx.player.alignment);
+        if (problem) return fail(problem);
+      }
+      const [die, rng] = rollDie(state.rng);
+      const hex = { q: ctx.leader.hex.q, r: ctx.leader.hex.r };
+      const placed = itemOutcome(die) === 'works' ? command.kinds.map((kind, i): GameEvent => ({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber + i}`, owner: ctx.player.id, kind, hex, hired: true })) : [];
+      return ok({ type: 'ItemActed', legendId: ctx.legend.id, leaderId: ctx.leader.id, action: 'summon', die, rng }, ...placed, ...(action.once ? [{ type: 'LegendRemoved', legendId: ctx.legend.id } satisfies GameEvent] : []));
+    }
+
+    case 'buildCastle': {
+      const ctx = actionContext(state, command.legendId, command.leaderId, ['build']);
+      if (typeof ctx === 'string') return fail(ctx);
+      const terrain = WORLD.terrainAt(ctx.leader.hex);
+      if (terrain === null || terrain === 'sea' || terrain === 'lake') return fail('Un castillo se construye en tierra, en el hex donde está el líder.');
+      if (castleAt(state, ctx.leader.hex)) return fail('Ya hay un castillo en ese hex.');
+      const [die, rng] = rollDie(state.rng);
+      const hex = { q: ctx.leader.hex.q, r: ctx.leader.hex.r };
+      const built: GameEvent[] = itemOutcome(die) === 'works' ? [{ type: 'CastlePlaced', castleId: `c${state.nextCastleNumber}`, hex, owner: ctx.player.id }] : [];
+      return ok({ type: 'ItemActed', legendId: ctx.legend.id, leaderId: ctx.leader.id, action: 'build', die, rng }, ...built, { type: 'LegendRemoved', legendId: ctx.legend.id });
+    }
+
+    case 'controlUnit': {
+      const ctx = actionContext(state, command.legendId, command.leaderId, ['control']);
+      if (typeof ctx === 'string') return fail(ctx);
+      const action = ctx.action as Extract<ItemAction, { type: 'control' }>;
+      const sides = battleSides(state, command.attacker, command.attackerIds, command.defenderIds);
+      if (typeof sides === 'string') return fail(sides);
+      const { attackers, defenders } = sides;
+      const side = attackers.some((u) => u.id === ctx.leader.id) ? 'attacker' : defenders.some((u) => u.id === ctx.leader.id) ? 'defender' : null;
+      if (side === null) return fail('El líder tiene que estar en la batalla para leer el pergamino.');
+      if (state.mode === 'referee' && (command.round ?? 0) > 0) return fail('Los pergaminos de control se leen antes de todo combate, antes de la primera ronda (regla 21d).');
+      const own = side === 'attacker' ? attackers : defenders;
+      const foes = side === 'attacker' ? defenders : attackers;
+      const hat = antimagicOf(state, foes);
+      if (hat) return fail(`${hat.name} del enemigo anula los objetos mágicos de esta batalla (hoja MIT).`);
+      const target = foes.find((u) => u.id === command.targetId);
+      if (!target) return fail('La ficha que se quiere arrebatar tiene que ser del enemigo y estar en la batalla.');
+      if (!controllableBy(action, target)) return fail(`${unitType(target.kind)?.name ?? 'Esa ficha'} no es de un tipo que ${ctx.item.name} arrebate.`);
+      const joinHex = (units: readonly Unit[], wanted: Hex | undefined): Hex | string => {
+        const hex = wanted ?? units[0]!.hex;
+        return units.some((u) => hexEquals(u.hex, hex)) ? { q: hex.q, r: hex.r } : 'La ficha arrebatada se pone con las fichas del bando que la lee.';
+      };
+      const [die, rng] = rollDie(state.rng);
+      const outcome = itemOutcome(die);
+      const burned: GameEvent = { type: 'LegendRemoved', legendId: ctx.legend.id };
+      const acted: GameEvent = { type: 'ItemActed', legendId: ctx.legend.id, leaderId: ctx.leader.id, action: 'control', die, rng };
+      if (outcome === 'works') {
+        const to = side === 'defender' ? { q: defenders[0]!.hex.q, r: defenders[0]!.hex.r } : joinHex(attackers, command.to);
+        if (typeof to === 'string') return fail(to);
+        return ok(acted, { type: 'UnitControlled', unitId: target.id, by: ctx.player.id, to }, burned);
+      }
+      if (outcome === 'perverts' && target.owner !== null) {
+        // Se vuelve contra quien lo lee: el enemigo arrebata su ficha más fuerte de ese tipo.
+        const loss = own.filter((u) => controllableBy(action, u)).sort((a, b) => (unitType(b.kind)?.attack ?? 0) + (unitType(b.kind)?.defense ?? 0) - ((unitType(a.kind)?.attack ?? 0) + (unitType(a.kind)?.defense ?? 0)) || b.z - a.z)[0];
+        if (loss) {
+          const to = side === 'attacker' ? { q: defenders[0]!.hex.q, r: defenders[0]!.hex.r } : joinHex(attackers, undefined);
+          if (typeof to === 'string') return fail(to);
+          return ok(acted, { type: 'UnitControlled', unitId: loss.id, by: target.owner, to }, burned);
+        }
+      }
+      return ok(acted, burned);
+    }
+
+    case 'releaseControlled': {
+      const grabbed = Object.values(state.units).filter((u) => u.controlled !== undefined);
+      if (grabbed.length === 0) return fail('No hay ninguna ficha arrebatada por un pergamino.');
+      return ok(...grabbed.map((u): GameEvent => ({ type: 'UnitRemoved', unitId: u.id, reason: 'control' })));
+    }
+
+    case 'setMoveItem': {
+      const ctx = actionContext(state, command.legendId, command.leaderId, ['speed', 'fly', 'sail']);
+      if (typeof ctx === 'string') return fail(ctx);
+      if (ctx.legend.usedTurn === state.turn) return fail(`${ctx.item.name} ya se ha usado en este turno.`);
+      if (command.mode !== undefined && (command.mode !== 'speed' && command.mode !== 'fly')) return fail('El objeto da más movimiento o vuelo.');
+      if (command.mode === 'speed' && !(ctx.action.type === 'speed' || (ctx.action.type === 'fly' && ctx.action.speed))) return fail(`${ctx.item.name} no da más movimiento por tierra.`);
+      if (command.mode === 'fly' && ctx.action.type !== 'fly') return fail(`${ctx.item.name} no deja volar.`);
+      const boost = moveBoostOf(ctx.action, command.mode);
+      if (!boost) return fail(`${ctx.item.name} no da movimiento.`);
+      if (ctx.leader.carrier !== undefined) return fail('Un líder que va en una flota se mueve con ella.');
+      if (ctx.leader.moveBoost) return fail('Este líder ya usa un objeto de movimiento en este turno.');
+      if (ctx.leader.mpSpent > 0) return fail('El líder ya se ha movido en este turno: el objeto se usa en lugar del movimiento normal (hoja MIT).');
+      if (boost.mode === 'sea' && !isWaterStart(WORLD, ctx.leader.hex)) return fail('El líder tiene que salir de un puerto, el mar, un lago, la costa o un río (hoja MIT, RWA).');
+      return ok({ type: 'MoveItemSet', legendId: ctx.legend.id, leaderId: ctx.leader.id, mp: boost.mp, mode: boost.mode });
     }
 
     case 'setMode': {
@@ -714,7 +857,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
     case 'UnitMoved': {
       const unit = requireUnit(state, event.unitId);
       // Un fichero retocado no puede dar a una ficha más movimiento del que tiene.
-      const move = unitType(unit.kind)?.move ?? 0;
+      const move = movePoints(unit).move;
       // Una ficha embarcada solo se mueve a donde está su flota (regla 7c.1).
       if (unit.carrier !== undefined && !hexEquals(requireUnit(state, unit.carrier).hex, event.to)) throw new Error(`Una ficha embarcada no se mueve sola: ${unit.id}`);
       if (event.mp !== undefined && unit.mpSpent + event.mp > move) throw new Error(`Movimiento de más: ${unit.id} gasta ${unit.mpSpent + event.mp} de ${move} MP`);
@@ -733,6 +876,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       // Si cae una flota, caen con ella las fichas que lleva (regla 7c.1).
       const sunk = new Set([event.unitId, ...(isFleet(unit) ? passengersOf(state, unit.id).map((u) => u.id) : [])]);
       const units = Object.fromEntries(Object.entries(state.units).filter(([id]) => !sunk.has(id)));
+      if (event.reason === 'control' && unit.controlled === undefined) throw new Error(`Esa ficha no estaba arrebatada: ${unit.id}`);
       if (event.reason !== 'attrition') return { ...state, units };
       // Una baja por atrición cuenta contra lo que dijo el dado: un fichero retocado no puede quitar más.
       const record = unit.owner === null ? undefined : state.attrition[unit.owner];
@@ -746,8 +890,12 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
     case 'GoldTransferred':
       return withGold(withGold(state, event.from, -event.amount), event.to, event.amount);
 
-    case 'DiceRolled':
-      return { ...state, rng: event.rng, lastRoll: { purpose: event.purpose, sides: event.sides, values: event.values } };
+    case 'DiceRolled': {
+      const rolled = { ...state, rng: event.rng, lastRoll: { purpose: event.purpose, sides: event.sides, values: event.values } };
+      const round = event.round;
+      // La ronda 1 empieza una batalla; las demás cuentan sobre la que sigue.
+      return round ? withBattle(rolled, round.hex, round.attacker, (b) => ({ ...b, rounds: round.number === 1 ? 1 : b.rounds + 1 })) : rolled;
+    }
 
     case 'TurnAdvanced':
       if (event.turn !== state.turn + 1) throw new Error(`Salto de turno: del ${state.turn} al ${event.turn}`);
@@ -758,7 +906,13 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         // Empieza un turno nuevo: otra vez el primer jugador, en su movimiento.
         turnPlayer: 0,
         phase: 'move',
-        units: Object.fromEntries(Object.entries(state.units).map(([id, u]) => [id, u.mpSpent ? { ...u, mpSpent: 0 } : u])),
+        units: Object.fromEntries(
+          Object.entries(state.units).map(([id, u]) => {
+            // Un objeto de movimiento vale un turno: el líder vuelve a moverse como siempre.
+            const { moveBoost: _spent, ...rest } = u;
+            return [id, u.mpSpent || u.moveBoost ? { ...rest, mpSpent: 0 } : u];
+          }),
+        ),
       };
 
     case 'CastlePlaced': {
@@ -887,7 +1041,11 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         const { studySince: _stopped, ...rest } = units[id]!;
         units = { ...units, [id]: rest };
       }
-      return { ...state, rng: event.rng, units };
+      // Con la batalla sin empezar, el duelo se suma a los de antes; si ya hubo rondas, es una batalla nueva.
+      const turnedLord = event.kind === 'lord' ? (event.power ?? []).filter((id) => units[id]?.kind === 'wizard') : [];
+      return withBattle({ ...state, rng: event.rng, units }, event.hex, event.attacker, (b) =>
+        b.rounds === 0 ? { ...b, duels: [...b.duels, event.kind], asLord: [...b.asLord, ...turnedLord] } : { ...b, rounds: 0, duels: [event.kind], asLord: turnedLord },
+      );
     }
 
     case 'ModeSet':
@@ -913,7 +1071,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       const fleet = requireUnit(state, event.fleetId);
       if (!isFleet(fleet) || isFleet(unit) || unit.carrier !== undefined || !hexEquals(unit.hex, fleet.hex)) throw new Error(`Embarque que no toca: ${unit.id}`);
       // Embarcar gasta todo el movimiento de la ficha y de la flota (regla 7c.2:4).
-      const spend = (u: Unit): Unit => ({ ...u, mpSpent: unitType(u.kind)?.move ?? u.mpSpent });
+      const spend = (u: Unit): Unit => ({ ...u, mpSpent: movePoints(u).move || u.mpSpent });
       return { ...state, units: { ...state.units, [unit.id]: { ...spend(unit), carrier: fleet.id }, [fleet.id]: spend(fleet) } };
     }
 
@@ -922,7 +1080,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       const fleet = unit.carrier !== undefined ? requireUnit(state, unit.carrier) : undefined;
       if (!fleet) throw new Error(`Desembarque que no toca: ${unit.id}`);
       const { carrier: _off, ...free } = unit;
-      const spend = (u: Unit): Unit => ({ ...u, mpSpent: unitType(u.kind)?.move ?? u.mpSpent });
+      const spend = (u: Unit): Unit => ({ ...u, mpSpent: movePoints(u).move || u.mpSpent });
       return { ...state, units: { ...state.units, [unit.id]: spend(free as Unit), [fleet.id]: spend(fleet) } };
     }
 
@@ -933,12 +1091,36 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       // Los dos gastan todo su movimiento (regla 7d.21).
       const arrive = (u: Unit, z: number): Unit => {
         const { inCastle: _left, studySince: _studying, ...rest } = u;
-        return { ...rest, hex: event.to, z, mpSpent: unitType(u.kind)?.move ?? u.mpSpent };
+        return { ...rest, hex: event.to, z, mpSpent: movePoints(u).move || u.mpSpent };
       };
       return {
         ...state,
         units: { ...state.units, [carrier.id]: arrive(carrier, state.nextZ), [passenger.id]: arrive(passenger, state.nextZ + 1) },
         nextZ: state.nextZ + 2,
+      };
+    }
+
+    case 'ItemActed': {
+      requireUnit(state, event.leaderId);
+      const legend = state.legends[event.legendId];
+      if (!legend || legend.place.at !== 'player') throw new Error(`Objeto que no se puede usar: ${event.legendId}`);
+      if (legend.usedTurn === state.turn && event.action === 'summon') throw new Error(`Objeto usado dos veces en el turno: ${event.legendId}`);
+      return { ...withLegend(state, event.legendId, (l) => ({ ...l, usedTurn: state.turn })), rng: event.rng };
+    }
+
+    case 'UnitControlled': {
+      const unit = requireUnit(state, event.unitId);
+      if (unit.controlled !== undefined || !state.players[event.by]) throw new Error(`Control que no toca: ${unit.id}`);
+      const { inCastle: _out, studySince: _studying, ...rest } = unit;
+      return { ...state, units: { ...state.units, [unit.id]: { ...rest, owner: event.by, hex: event.to, z: state.nextZ, controlled: { from: unit.owner } } }, nextZ: state.nextZ + 1 };
+    }
+
+    case 'MoveItemSet': {
+      const unit = requireUnit(state, event.leaderId);
+      if (!isLeaderUnit(unit) || unit.mpSpent > 0 || unit.moveBoost) throw new Error(`Objeto de movimiento que no toca: ${unit.id}`);
+      return {
+        ...withLegend(state, event.legendId, (l) => ({ ...l, usedTurn: state.turn })),
+        units: { ...state.units, [unit.id]: { ...unit, moveBoost: { mp: event.mp, mode: event.mode, legendId: event.legendId } } },
       };
     }
 
@@ -950,6 +1132,9 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       requireUnit(state, event.leaderId);
       const outcome = itemOutcome(event.die);
       if (outcome === 'nothing' && event.rolls.length > 0) throw new Error(`Un objeto que no hace nada no tira por fichas: ${event.legendId}`);
+      if ((event.panic !== undefined || event.negated) && (effect.type !== 'panic' || outcome === 'nothing' || (event.panic !== undefined && event.negated))) {
+        throw new Error(`Pánico que no toca: ${event.legendId}`);
+      }
       let units = state.units;
       if (outcome !== 'nothing' && effect.type === 'kill') {
         for (const id of itemEliminated(effect, event.rolls)) {
@@ -1025,6 +1210,22 @@ function battleSides(state: GameState, attacker: string, attackerIds: readonly s
   return { attackers, defenders };
 }
 
+/** La batalla en curso contra un hex, si es de este turno y de este atacante; null si no se ha empezado ninguna. */
+function battleOf(state: GameState, hex: Hex, attacker: string): BattleRecord | null {
+  const record = state.battles[hexKey(hex)];
+  return record && record.turn === state.turn && record.attacker === attacker ? record : null;
+}
+
+/** Los duelos hechos en la batalla que aún no ha tirado ninguna ronda: son los que cuentan para la primera. */
+const duelsDone = (record: BattleRecord | null): readonly LeaderKind[] => (record && record.rounds === 0 ? record.duels : []);
+
+/** Cambia el registro de la batalla contra un hex; si el que había es de otro turno u otro atacante, parte de uno nuevo. */
+function withBattle(state: GameState, hex: Hex, attacker: string, change: (b: BattleRecord) => BattleRecord): GameState {
+  const current = battleOf(state, hex, attacker);
+  const base: BattleRecord = current ?? { turn: state.turn, attacker, rounds: 0, duels: [], asLord: [] };
+  return { ...state, battles: { ...state.battles, [hexKey(hex)]: change(base) } };
+}
+
 function newLegend(id: string, place: Legend['place'], revealed: boolean): Legend {
   const def = legendDefinition(id);
   if (!def) throw new Error(`Leyenda desconocida: ${id}`);
@@ -1090,6 +1291,7 @@ function initialState(seed: string): GameState {
     mode: 'council',
     turnPlayer: 0,
     phase: 'move',
+    battles: {},
   };
 }
 

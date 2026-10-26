@@ -35,8 +35,8 @@ export type GameEvent =
    * reason: si es una retirada o un avance tras el combate (regla 8c), que no gastan MP.
    */
   | { readonly type: 'UnitMoved'; readonly unitId: UnitId; readonly to: Hex; readonly mp?: number; readonly reason?: MoveReason }
-  /** reason: se quita por la atrición (regla 14); sin él, por bajas en combate o a mano. */
-  | { readonly type: 'UnitRemoved'; readonly unitId: UnitId; readonly reason?: 'attrition' }
+  /** reason: se quita por la atrición (regla 14) o por acabar el combate si estaba arrebatada por un pergamino (regla 21d); sin él, por bajas en combate o a mano. */
+  | { readonly type: 'UnitRemoved'; readonly unitId: UnitId; readonly reason?: 'attrition' | 'control' }
   | { readonly type: 'GoldAdjusted'; readonly playerId: PlayerId; readonly amount: number; readonly reason: string }
   | { readonly type: 'GoldTransferred'; readonly from: PlayerId; readonly to: PlayerId; readonly amount: number }
   | {
@@ -46,6 +46,8 @@ export type GameEvent =
       readonly values: readonly number[];
       /** Estado del dado después de tirar: la repetición no vuelve a tirar. */
       readonly rng: RngState;
+      /** Si es la ronda de una batalla (rollRound): contra qué hex, quién ataca y el número de ronda. */
+      readonly round?: { readonly hex: Hex; readonly attacker: PlayerId; readonly number: number };
     }
   | { readonly type: 'TurnAdvanced'; readonly turn: number }
   | { readonly type: 'CastlePlaced'; readonly castleId: CastleId; readonly hex: Hex; readonly owner: PlayerId | null }
@@ -127,6 +129,8 @@ export type GameEvent =
       readonly shift: number;
       readonly gains: readonly UnitId[];
       readonly involved: readonly UnitId[];
+      /** Líderes que usaron su Anillo de Poder para contar como líder del otro tipo (hoja MIT). */
+      readonly power?: readonly UnitId[];
       readonly rng: RngState;
     }
   /** Un líder cambia de nivel por la experiencia (regla 23h), el estudio (23i) o a mano; el duelo lo hace en LeadersEngaged. */
@@ -151,6 +155,11 @@ export type GameEvent =
    * (1 a 3 funciona, 4 y 5 nada, 6 se vuelve contra quien lo usa) y, en los objetos que lo piden, un dado por
    * ficha afectada. Las fichas que caen se deducen de las tiradas y el efecto del objeto.
    */
+  | ItemActedEvent
+  /** Una ficha pasa a otro jugador por un pergamino de control y se pone en `to`, con su nuevo bando (regla 21d). */
+  | { readonly type: 'UnitControlled'; readonly unitId: UnitId; readonly by: PlayerId; readonly to: Hex }
+  /** Un objeto de movimiento da a un líder más MP, vuelo o viaje por mar este turno (hoja MIT). */
+  | { readonly type: 'MoveItemSet'; readonly legendId: LegendId; readonly leaderId: UnitId; readonly mp: number; readonly mode: 'land' | 'air' | 'sea' }
   | {
       readonly type: 'ItemUsed';
       readonly legendId: LegendId;
@@ -159,8 +168,26 @@ export type GameEvent =
       readonly hex: Hex;
       readonly die: number;
       readonly rolls: readonly { readonly unitId: UnitId; readonly die: number }[];
+      /** Cuerno del Pánico: el dado que decide si las fichas a las que apunta se retiran (con un 1). */
+      readonly panic?: number;
+      /** Cuerno del Pánico anulado por un Cuerno de la Inspiración del bando al que apuntaba: no hay dado. */
+      readonly negated?: true;
       readonly rng: RngState;
     };
+
+/**
+ * Lo que hace un líder con un objeto fuera de una batalla (reglas 21c y 21d). `die` es la eficacia de la hoja MIT
+ * (1 a 3 funciona, 4 y 5 nada, 6 se vuelve contra quien lo usa); lo que resulta va en los eventos que le siguen
+ * (UnitPlaced, CastlePlaced, UnitControlled, LegendRemoved).
+ */
+export type ItemActedEvent = {
+  readonly type: 'ItemActed';
+  readonly legendId: LegendId;
+  readonly leaderId: UnitId;
+  readonly action: 'summon' | 'build' | 'control';
+  readonly die: number;
+  readonly rng: RngState;
+};
 
 /** Por qué cambia el nivel de un líder: la experiencia de un Lord, el estudio de un Wizard, o una corrección a mano. */
 export type LevelReason = 'experience' | 'study' | 'manual';
@@ -220,7 +247,30 @@ export type Command =
    * Duelo de líderes de una batalla (reglas 8f y 8g), antes de la primera ronda: tira el dado de la
    * tabla de Lord contra Lord o de Wizard contra Wizard con los líderes de cada bando.
    */
-  | { readonly type: 'fightLeaders'; readonly kind: LeaderKind; readonly attacker: PlayerId; readonly attackerIds: readonly UnitId[]; readonly defenderIds: readonly UnitId[] }
+  | {
+      readonly type: 'fightLeaders';
+      readonly kind: LeaderKind;
+      readonly attacker: PlayerId;
+      readonly attackerIds: readonly UnitId[];
+      readonly defenderIds: readonly UnitId[];
+      /** Rondas que lleva la batalla (0, antes de la primera): en árbitro el duelo solo se hace con 0. */
+      readonly round?: number;
+      /** Líderes que usan su Anillo de Poder para contar como líder del otro tipo, con nivel 3 (hoja MIT). */
+      readonly power?: readonly UnitId[];
+    }
+  /**
+   * Tira una ronda de combate (regla 8): un dado, como rollDice, pero la mesa sabe que es de una batalla. En árbitro
+   * la primera ronda (round 1) no se tira sin los duelos de líderes que toquen (reglas 8f y 8g).
+   */
+  | {
+      readonly type: 'rollRound';
+      readonly attacker: PlayerId;
+      readonly attackerIds: readonly UnitId[];
+      readonly defenderIds: readonly UnitId[];
+      /** Número de la ronda que se tira, desde 1. */
+      readonly round: number;
+      readonly purpose?: string;
+    }
   /** Un Wizard empieza a estudiar magia en una ciudad o unas ruinas; a los cuatro turnos seguidos, sube un nivel (regla 23i). */
   | { readonly type: 'startStudy'; readonly leaderId: UnitId }
   | { readonly type: 'stopStudy'; readonly leaderId: UnitId }
@@ -236,6 +286,29 @@ export type Command =
       readonly attackerIds: readonly UnitId[];
       readonly defenderIds: readonly UnitId[];
     }
+  /** Un líder invoca con un objeto (reglas 21c y hoja MIT): tira la eficacia y, si funciona, aparecen las fichas elegidas en su hex. */
+  | { readonly type: 'summon'; readonly legendId: LegendId; readonly leaderId: UnitId; readonly kinds: readonly string[] }
+  /** Un líder construye un castillo con un Pergamino de construir castillos en el hex donde está (hoja MIT, SCB). */
+  | { readonly type: 'buildCastle'; readonly legendId: LegendId; readonly leaderId: UnitId }
+  /**
+   * Un líder lee un pergamino de control en una batalla, antes de la primera ronda (regla 21d): si funciona, arrebata la
+   * ficha `targetId` del enemigo y se pone en `to` (por defecto, con su nuevo bando). El pergamino se quema.
+   */
+  | {
+      readonly type: 'controlUnit';
+      readonly legendId: LegendId;
+      readonly leaderId: UnitId;
+      readonly targetId: UnitId;
+      readonly attacker: PlayerId;
+      readonly attackerIds: readonly UnitId[];
+      readonly defenderIds: readonly UnitId[];
+      readonly to?: Hex;
+      readonly round?: number;
+    }
+  /** Acaba el combate: se quitan del mapa las fichas arrebatadas por pergaminos de control (regla 21d). */
+  | { readonly type: 'releaseControlled' }
+  /** Un objeto de movimiento da a un líder 20 MP, vuelo o viaje por mar este turno (hoja MIT). `mode`: en la Bota de Emyaj, 'speed' o 'fly'. */
+  | { readonly type: 'setMoveItem'; readonly legendId: LegendId; readonly leaderId: UnitId; readonly mode?: 'speed' | 'fly' }
   /** Elige cómo funciona la mesa: consejo (avisa) o árbitro (hace cumplir). */
   | { readonly type: 'setMode'; readonly mode: GameMode }
   /** Pasa a la fase siguiente del jugador al que le toca (reglas 15a y 15b). */
