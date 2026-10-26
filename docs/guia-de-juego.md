@@ -9,7 +9,6 @@ La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
 - **Invocar, controlar, volar o construir con objetos mágicos:** todavía a mano. Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado. Los objetos que cambian una batalla sí los lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate)).
-- **Dos jugadores en una misma ciudad** (uno en el castillo y otro en la ciudad), el ataque «en rosquilla» y retirarse hacia el castillo: todavía no. Mientras haya fichas enemigas en un hex, no se entra.
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
@@ -182,7 +181,7 @@ Se ataca después de mover, a hexes vecinos con fichas de otro jugador.
 
 Cada paso es una acción normal: queda en el registro y se puede deshacer. La ✕ del panel lo cierra cuando queráis.
 
-Lo que el panel aún no hace: el ataque "en rosquilla" desde el castillo y desde fuera a la vez.
+
 
 Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar, sale lo mismo. Así nadie puede repetir una tirada que no le gusta.
 
@@ -249,7 +248,7 @@ Una ciudad que conserva su leyenda no se atraviesa ni se ocupa: solo se ataca. T
 2. *Declarar el ataque y ver las defensas* tira un dado: el número por el valor de la ciudad es la fuerza de sus defensas. Aparecen como fichas sin dueño de 4, de 2 y de 1, siempre las mayores posibles (con 30, siete de 4 y una de 2). Y se descubre la leyenda.
 3. Si era un **monstruo**, aparece como una ficha más, con su fuerza impresa. Defiende junto a las defensas, pero no recibe el +1 de la ciudad, y su ataque no cuenta en el Básico. Un «dos dragones» o «dos trolls» es una sola ficha.
 4. Si era un **líder local** (monstruos C, D, M, N y H), la mesa tira dos dados: el primero dice si es Lord (1 a 3) o Wizard (4 a 6), y el segundo su nivel. Aparece en el registro y en el inspector; defiende con la fuerza de su ficha y no sale de la ciudad. Los duelos de líderes llegan después.
-5. Desde ahí es un combate normal. Las defensas y el monstruo no se retiran y cada bando elige sus bajas (la regla pide quitar primero las defensas más débiles; ese orden lo ponéis vosotros).
+5. Desde ahí es un combate normal. Las defensas y el monstruo no se retiran. Las bajas de las defensas van **de las más débiles a las más fuertes** (regla 10d): el panel las propone así y no deja quitar una de 4 si queda una de 2 o de 1.
 6. Cuando cae el último defensor, la **leyenda se resuelve sola**: un objeto mágico se lo queda quien atacó, y un monstruo o una leyenda en blanco salen del mapa. La ciudad queda libre.
 7. Al avanzar a ella (o llegar de cualquier otra forma), la ciudad **pasa a ser tuya**: suma a tus ingresos desde el mes siguiente.
 
@@ -264,6 +263,16 @@ Cada ficha de un hex con castillo está dentro o fuera. En el inspector verás *
 - El castillo lo controla quien tiene fichas dentro; otro jugador no puede meter las suyas. Si no hay nadie dentro, sigue siendo de quien lo tenía.
 - Una ficha que se mueve sale del castillo. Las tropas que contratas pueden entrar directamente (casilla *Meterlas en el castillo* del panel Economía) si caben.
 - Al atacar un hex con fichas dentro y fuera, eliges: **todo el hex** (+1 por ficha y dos columnas, y combaten todas) o **solo las de la ciudad** (+1 y una columna, y las del castillo no combaten). Si solo atacas a la ciudad y caen todas, no puedes avanzar mientras queden fichas en el castillo.
+
+### Una ciudad con castillo para dos jugadores
+
+Una ciudad con castillo puede tener fichas de dos jugadores a la vez, si uno está **dentro del castillo** y el otro **en la ciudad** (regla 9d).
+
+- **Entrar.** Con fichas enemigas **solo en el castillo**, puedes pasar por la ciudad y parar en ella: la mesa lo deja y la ciudad pasa a ser tuya, porque la controla quien tiene fichas en la ciudad, no en el castillo. Con **una sola** ficha enemiga en la ciudad, no se entra (regla 9e).
+- **Atacar desde dentro.** En el inspector del hex aparece *Atacar el castillo desde la ciudad* (para las fichas de la ciudad) o *Atacar la ciudad desde el castillo*. Se ataca a **todo** lo que hay enfrente, y se puede atacar con solo algunas de tus fichas (regla 9f). Las fichas del castillo atacadas reciben el +1 y dos columnas; las de la ciudad, el +1 y una columna.
+- **Rosquilla.** Si las fichas de la ciudad son atacadas a la vez desde el castillo y desde fuera, pierden el +1 de defensa pero conservan la columna (regla 9i). El panel lo dice entre las razones.
+- **Retirarse.** Las fichas del castillo no se retiran. Las de la ciudad que atacan al castillo y sacan un 1 o un 2 se retiran del ataque **sin salir de la ciudad**. Las de la ciudad atacadas desde el castillo tienen que salir del hex, y las del castillo pueden *avanzar* a la ciudad. Quien defiende la ciudad puede **retirarse al castillo** (botón *Retirarse al castillo*) si no está controlado por el enemigo y caben cinco, salvo si se ataca todo el hex (regla 9g).
+- Si hay fichas de **tres jugadores** en el hex, la mesa ataca al primer enemigo que encuentra.
 
 ### Quién controla una ciudad
 

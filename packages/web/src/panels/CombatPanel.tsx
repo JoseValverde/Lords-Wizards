@@ -1,4 +1,4 @@
-import { CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals, isLeaderUnit, isUnconqueredCity, leaderName, levelOf, possibleAttackers, type Duel, type DuelSide, type GameState, type Hex, type LeaderKind, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
+import { cityDefenseLossProblem, CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals, isLeaderUnit, isUnconqueredCity, leaderName, levelOf, possibleAttackers, weakestDefenses, type Duel, type DuelSide, type GameState, type Hex, type LeaderKind, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
 import type { BattleControls, DuelOutcome, Side } from '../battleFlow.ts';
 import { ALIGNMENT_COLORS, UNOWNED_COLOR } from '../Counter.tsx';
@@ -154,6 +154,11 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
               ? 'Ya se han retirado todas.'
               : `Faltan ${controls.stillHere.length === 1 ? '1 ficha' : `${controls.stillHere.length} fichas`}${controls.stranded.length > 0 ? `; ${controls.stranded.length} no tiene${controls.stranded.length === 1 ? '' : 'n'} adónde ir y caerá${controls.stranded.length === 1 ? '' : 'n'}` : ''}.`}
           </p>
+          {controls.shelterable.length > 0 && (
+            <button type="button" className="button" onClick={controls.retreatToCastle}>
+              Retirarse al castillo ({controls.shelterable.length === 1 ? '1 ficha' : `${controls.shelterable.length} fichas`})
+            </button>
+          )}
           <button
             type="button"
             className="button button--primary"
@@ -339,9 +344,12 @@ function Losses({ controls, attackers, defenders, colorOf, placeName }: LossesPr
   const need = roll.result;
   // Si hay que perderlas todas, ya van marcadas.
   const [att, setAtt] = useState<UnitId[]>(need.attacker >= attackers.length ? attackers.map((u) => u.id) : []);
-  const [def, setDef] = useState<UnitId[]>(need.defender >= defenders.length ? defenders.map((u) => u.id) : []);
+  // Las defensas de ciudad caen de las más débiles a las más fuertes (regla 10d): ya vienen marcadas así.
+  const weakest = (): UnitId[] => weakestDefenses(defenders, need.defender).map((u) => u.id);
+  const [def, setDef] = useState<UnitId[]>(need.defender >= defenders.length ? defenders.map((u) => u.id) : weakest());
   const toggle = (list: UnitId[], set: (ids: UnitId[]) => void) => (id: UnitId) => set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  const ready = att.length === need.attacker && def.length === need.defender;
+  const orderProblem = cityDefenseLossProblem(defenders, defenders.filter((u) => def.includes(u.id)));
+  const ready = att.length === need.attacker && def.length === need.defender && orderProblem === null;
   return (
     <div className="combat__step">
       <p>
@@ -362,6 +370,12 @@ function Losses({ controls, attackers, defenders, colorOf, placeName }: LossesPr
             Bajas del defensor ({def.length} de {need.defender})
           </h3>
           <UnitChecklist units={defenders} checked={def} onToggle={toggle(def, setDef)} colorOf={colorOf} placeName={placeName} showPlace={false} />
+          {orderProblem && <p className="combat__problem">{orderProblem}</p>}
+          {defenders.some((u) => u.owner === null) && (
+            <button type="button" className="button button--small" onClick={() => setDef(weakest())}>
+              Las más débiles primero
+            </button>
+          )}
         </>
       )}
       <button type="button" className="button button--primary" disabled={!ready} onClick={() => controls.takeLosses(att, def)}>

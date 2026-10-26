@@ -40,6 +40,8 @@ interface StackInspectorProps {
   /** Jugadores que pueden atacar este hex; vacío si nadie puede. */
   readonly attackers: readonly Player[];
   readonly onAttack: (attacker: PlayerId) => void;
+  /** Jugadores con fichas en este mismo hex que pueden atacar a otros de dentro: la ciudad contra el castillo (regla 9f). */
+  readonly insideAttackers: readonly PlayerId[];
   /** Mar (regla 7c): solo si hay una flota o fichas embarcadas en el hex. */
   readonly sea: {
     readonly port: boolean;
@@ -57,6 +59,9 @@ interface StackInspectorProps {
   /** Corrige el nivel de un líder a mano. */
   readonly onSetLevel: (unitId: UnitId, level: number) => void;
 }
+
+/** Si las fichas de un jugador en el hex están dentro del castillo (y no en la ciudad). */
+const castleOf = (units: readonly Unit[], player: PlayerId): boolean => units.some((u) => u.owner === player && u.inCastle === true);
 
 export function StackInspector({
   hex,
@@ -78,6 +83,7 @@ export function StackInspector({
   onSetControl,
   attackers,
   onAttack,
+  insideAttackers,
   sea,
   onEmbark,
   onDebark,
@@ -182,7 +188,7 @@ export function StackInspector({
         <div className="attack-box">
           {attackers.map((p) => (
             <button key={p.id} type="button" className="button button--primary" onClick={() => onAttack(p.id)}>
-              {attackers.length === 1 ? (units.length === 0 ? 'Atacar esta ciudad' : 'Atacar este hex') : `Atacar con ${p.name}`}
+              {insideAttackers.includes(p.id) ? `Atacar ${castleOf(units, p.id) ? 'la ciudad desde el castillo' : 'el castillo desde la ciudad'} con ${p.name}` : attackers.length === 1 ? (units.length === 0 ? 'Atacar esta ciudad' : 'Atacar este hex') : `Atacar con ${p.name}`}
             </button>
           ))}
         </div>

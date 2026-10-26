@@ -193,7 +193,10 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     // En el hex del inspector se mueven las fichas marcadas; en cualquier otro, la pila entera.
     const inspected = selectedHex && hexEquals(selectedHex, hex);
     const marked = inspected ? stack.filter((u) => selectedUnitIds.includes(u.id)) : [];
-    const unitIds = (marked.length > 0 ? marked : stack).map((u) => u.id);
+    // En una ciudad compartida (regla 9d) hay fichas de dos jugadores: se mueven las del jugador de la ficha de arriba.
+    const chosen = marked.length > 0 ? marked : stack;
+    const mover = chosen[chosen.length - 1]?.owner;
+    const unitIds = chosen.filter((u) => u.owner === mover).map((u) => u.id);
     const p = localPoint(e);
     const pointer = screenToWorld(v, p);
     const center = hexToPixel(layout, hex);

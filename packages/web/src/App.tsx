@@ -16,6 +16,7 @@ import {
   activePlayer,
   airLiftPair,
   AIR_LIFT_RANGE,
+  canAttackFrom,
   castleController,
   debarkProblem,
   embarkProblem,
@@ -563,6 +564,7 @@ export function App() {
               }
               attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
               onAttack={(attacker) => combat.start(selectedHex, attacker)}
+              insideAttackers={unitsHere.filter((u) => canAttackFrom(state, terrain, u, selectedHex)).flatMap((u) => (u.owner ? [u.owner] : []))}
               sea={sea}
               onEmbark={(ids) => fleetHere && run({ type: 'embark', fleetId: fleetHere.id, unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha embarca' : `${ids.length} fichas embarcan`} por ${ids.length} GT: todas gastan su movimiento este turno.`)}
               onDebark={(ids) => run({ type: 'debark', unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha desembarca' : `${ids.length} fichas desembarcan`}: ellas y la flota gastan su movimiento este turno.`)}

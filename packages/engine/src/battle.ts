@@ -43,6 +43,8 @@ export interface AppliedItem {
 
 export interface BattleOptions {
   readonly target?: CastleTarget;
+  /** Contra qué jugador se ataca, si en el hex hay fichas de varios; por defecto, el primero que haya. */
+  readonly against?: PlayerId | null;
   /** Objetos usados en esta ronda: cambian la fuerza de las fichas y la columna. */
   readonly items?: readonly AppliedItem[];
   /**
@@ -62,6 +64,10 @@ export interface BattleOdds {
   readonly position: DefensePosition;
   /** El defensor tiene fichas dentro y fuera del castillo: el atacante elige a quién ataca (regla 9h). */
   readonly mixed: boolean;
+  /** Algún atacante está en el mismo hex que el defensor: el castillo contra la ciudad, o la ciudad contra el castillo (regla 9f). */
+  readonly inside: boolean;
+  /** Ataque "en rosquilla" (regla 9i): las fichas de la ciudad, atacadas a la vez desde el castillo y desde fuera, pierden el +1. */
+  readonly doughnut: boolean;
   /** Es una ciudad con leyenda y aún no ha aparecido su defensa: hay que declarar el ataque (regla 10). */
   readonly needsDeclaration: boolean;
   /** Columnas a la izquierda a favor del defensor. */
@@ -96,23 +102,34 @@ export function canAttackAcross(map: MapTerrain, from: Hex, to: Hex): boolean {
   return !map.side(from, to).cliff;
 }
 
-/** Fichas de un jugador que pueden atacar un hex: las de los hexes vecinos, salvo a través de un acantilado. */
+/**
+ * Si una ficha puede atacar un hex: desde un hex vecino (salvo a través de un acantilado), o desde el mismo hex
+ * cuando hay un castillo y enfrente hay fichas de otro jugador en la otra mitad, la ciudad o el castillo (regla 9f).
+ */
+export function canAttackFrom(state: GameState, map: MapTerrain, unit: Unit, defenderHex: Hex): boolean {
+  if (!hexEquals(unit.hex, defenderHex)) return canAttackAcross(map, unit.hex, defenderHex);
+  if (!castleAt(state, defenderHex) || unit.owner === null) return false;
+  return Object.values(state.units).some((e) => hexEquals(e.hex, defenderHex) && e.owner !== unit.owner && e.owner !== null && e.carrier === undefined && (e.inCastle === true) !== (unit.inCastle === true));
+}
+
+/** Fichas de un jugador que pueden atacar un hex: las de los hexes vecinos, salvo a través de un acantilado, y las del mismo hex que están frente a las de otro jugador (regla 9f). */
 export function possibleAttackers(state: GameState, map: MapTerrain, defenderHex: Hex, attacker: PlayerId): Unit[] {
   return Object.values(state.units)
-    .filter((u) => u.owner === attacker && u.carrier === undefined && canAttackAcross(map, u.hex, defenderHex))
+    .filter((u) => u.owner === attacker && u.carrier === undefined && canAttackFrom(state, map, u, defenderHex))
     .sort((a, b) => b.z - a.z);
 }
 
-/** Jugadores con fichas junto a un hex ocupado por otro, que podrían atacarlo. */
+/** Jugadores que podrían atacar un hex ocupado por otro: los que tienen fichas al lado y los que están frente a él en la misma ciudad. */
 export function possibleAttackerPlayers(state: GameState, map: MapTerrain, defenderHex: Hex): PlayerId[] {
   // Una flota en el mar o en un lago no se ataca por tierra (regla 8d).
   if (isOpenWater(map, defenderHex)) return [];
   const defenders = unitsAt(state, defenderHex).filter((u) => u.carrier === undefined);
   if (defenders.length === 0 && !isUnconqueredCity(state, defenderHex)) return [];
-  const owner = defenders[0]?.owner ?? null;
   const players = new Set<PlayerId>();
   for (const u of Object.values(state.units)) {
-    if (u.owner !== null && u.owner !== owner && canAttackAcross(map, u.hex, defenderHex)) players.add(u.owner);
+    if (u.owner === null || u.carrier !== undefined || !canAttackFrom(state, map, u, defenderHex)) continue;
+    // Tiene que haber enfrente alguien que no sea él.
+    if (defenders.length === 0 || defenders.some((d) => d.owner !== u.owner)) players.add(u.owner);
   }
   return [...players];
 }
@@ -133,16 +150,32 @@ const columnsText = (n: number): string => (n === 1 ? '1 columna' : `${n} column
 export function battleOdds(state: GameState, map: MapTerrain, attackerIds: readonly UnitId[], defenderHex: Hex, options: BattleOptions = {}): BattleOdds {
   // Las fichas que van en una flota no combaten: si cae la flota, caen con ella (regla 8d).
   const attackers = attackerIds.map((id) => state.units[id]).filter((u): u is Unit => u !== undefined && u.carrier === undefined);
+  const attackerOwner = attackers[0]?.owner;
   const inHex = unitsAt(state, defenderHex).filter((u) => u.carrier === undefined);
   const problems: string[] = [];
   const reasons: string[] = [];
 
-  const insiders = castleAt(state, defenderHex) ? inHex.filter((u) => u.inCastle) : [];
-  const mixed = insiders.length > 0 && insiders.length < inHex.length;
+  // Quien defiende: las fichas del hex que no son del atacante y, si hay de varios jugadores, las del elegido (reglas 9d y 9f).
+  const enemies = inHex.filter((u) => u.owner !== attackerOwner);
+  const defenderOwner = options.against !== undefined ? options.against : (enemies[0]?.owner ?? null);
+  const theirs = enemies.filter((u) => u.owner === defenderOwner);
+  const hasCastle = castleAt(state, defenderHex) !== undefined;
+  const insiders = hasCastle ? theirs.filter((u) => u.inCastle) : [];
+  const outsiders = theirs.filter((u) => !insiders.includes(u));
+
+  // Los atacantes de dentro: las fichas de la ciudad contra el castillo, o las del castillo contra la ciudad (regla 9f).
+  const fromInside = attackers.some((u) => hexEquals(u.hex, defenderHex));
+  const fromOutside = attackers.some((u) => !hexEquals(u.hex, defenderHex));
+  const insideAttackers = attackers.filter((u) => hexEquals(u.hex, defenderHex));
+  const castleAttacks = insideAttackers.length > 0 && insideAttackers.every((u) => u.inCastle === true);
+  const cityAttacks = insideAttackers.length > 0 && insideAttackers.every((u) => u.inCastle !== true);
+
+  const mixed = !fromInside && insiders.length > 0 && outsiders.length > 0;
   const target = options.target ?? 'hex';
   const onlyCity = mixed && target === 'city';
-  const defenders = onlyCity ? inHex.filter((u) => !u.inCastle) : inHex;
-  const needsDeclaration = inHex.length === 0 && isUnconqueredCity(state, defenderHex);
+  // Desde dentro no se elige: quien está en la ciudad ataca a todo el castillo, y quien está en el castillo, a toda la ciudad (regla 9f).
+  const defenders = fromInside ? (castleAttacks ? outsiders : cityAttacks ? insiders : []) : onlyCity ? outsiders : theirs;
+  const needsDeclaration = enemies.length === 0 && isUnconqueredCity(state, defenderHex);
 
   if (attackers.length === 0) problems.push('No hay fichas atacando.');
   if (isOpenWater(map, defenderHex)) problems.push('Una flota en el mar o en un lago no se ataca por tierra: solo las que están en un puerto, un río o la costa (regla 8d).');
@@ -150,16 +183,19 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   else if (defenders.length === 0) problems.push('No hay fichas que atacar en ese hex.');
   const owners = new Set(attackers.map((u) => u.owner));
   if (owners.size > 1) problems.push('Todas las fichas que atacan tienen que ser del mismo jugador.');
-  const defenderOwner = defenders[0]?.owner;
   if (defenderOwner !== null && attackers.some((u) => u.owner === defenderOwner)) problems.push('No se ataca a fichas propias.');
-  if (attackers.some((u) => !canAttackAcross(map, u.hex, defenderHex))) {
-    problems.push('Solo atacan las fichas de los hexes vecinos, y nunca a través de un acantilado (regla 8e.1).');
+  if (attackers.some((u) => !canAttackFrom(state, map, u, defenderHex))) {
+    problems.push('Solo atacan las fichas de los hexes vecinos y las del mismo hex que están frente al otro jugador, y nunca a través de un acantilado (reglas 8e.1 y 9f).');
   }
+  if (fromInside && !castleAttacks && !cityAttacks) problems.push('Las fichas de dentro tienen que ser todas del castillo o todas de la ciudad (regla 9f).');
 
   const terrain = map.terrainAt(defenderHex) ?? 'clear';
   // Una flota en un puerto no recibe la ventaja del terreno, y una flota no recibe bonos de líder (regla 8d).
   const fleetsOnly = defenders.length > 0 && defenders.every(isFleet);
-  const position: DefensePosition = insiders.length > 0 && !onlyCity ? 'castle' : terrain === 'city' && !fleetsOnly ? 'city' : 'open';
+  const defendersInCastle = defenders.length > 0 && defenders.every((u) => u.inCastle === true) && hasCastle;
+  const position: DefensePosition = defendersInCastle || (!fromInside && insiders.length > 0 && !onlyCity) ? 'castle' : terrain === 'city' && !fleetsOnly ? 'city' : 'open';
+  // Rosquilla: la ciudad, atacada a la vez desde el castillo y desde fuera, pierde el +1 (regla 9i).
+  const doughnut = castleAttacks && fromOutside && position === 'city';
 
   // Río: solo si todos los atacantes lo cruzan; un puente no lo anula (regla 8e.2).
   const fromHexes = attackingHexes(attackers);
@@ -195,13 +231,16 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   const attack = strengths.attacker.reduce((sum, s) => sum + s.attack, 0);
   const defense = defenseStrength(
     strengths.defender.map((s) => s.defense),
-    { position, unbonused: defenders.filter(isMonster).length },
+    { position, unbonused: defenders.filter(isMonster).length, doughnut },
   );
-  const shift = defenseColumnShift({ terrain: fleetsOnly ? 'clear' : terrain, position, river });
+  const shift = defenseColumnShift({ terrain: fleetsOnly ? 'clear' : terrain, position, river, doughnut });
 
   if (position === 'castle') reasons.push(`Castillo: +${CASTLE.defensePerUnit} de defensa por ficha y ${columnsText(CASTLE.columnShift)} a la izquierda (regla 9).`);
   else if (position === 'city') reasons.push(`Ciudad: +${TERRAIN.city.defensePerUnit} de defensa por ficha y ${columnsText(TERRAIN.city.columnShift)} a la izquierda.`);
   else if (TERRAIN[terrain].columnShift > 0) reasons.push(`${TERRAIN[terrain].name}: ${columnsText(TERRAIN[terrain].columnShift)} a la izquierda.`);
+  if (fromInside && castleAttacks) reasons.push('Las fichas del castillo atacan a todas las de la ciudad, que reciben el +1 y la columna de la ciudad (regla 9f).');
+  if (fromInside && cityAttacks) reasons.push('Las fichas de la ciudad atacan a todas las del castillo: +1 de defensa para ellas y dos columnas a la izquierda (reglas 9f y 9k).');
+  if (doughnut) reasons.push('Ataque "en rosquilla": las fichas de la ciudad, atacadas desde el castillo y desde fuera, pierden el +1 de defensa pero conservan la columna (regla 9i).');
   if (onlyCity) reasons.push(`Solo se ataca a las fichas de la ciudad: las ${insiders.length} del castillo no combaten (regla 9h).`);
   if (mixed && !onlyCity) reasons.push('Se ataca a todo el hex, castillo incluido (regla 9h).');
   if (defenders.some(isMonster)) reasons.push('El monstruo defiende con su fuerza impresa y no recibe el +1 de la ciudad; su ataque no cuenta en el Básico (reglas 10e y 22).');
@@ -220,6 +259,8 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
     difference,
     position,
     mixed,
+    inside: fromInside,
+    doughnut,
     needsDeclaration,
     shift,
     column,

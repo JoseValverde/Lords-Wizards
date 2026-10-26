@@ -196,7 +196,7 @@ const RULES: readonly RuleRef[] = [
       'Dentro de un castillo caben cinco fichas de combate; los líderes y los objetos no cuentan. Cada ficha de dentro suma 1 a su defensa, y quien ataca un castillo desplaza dos columnas a la izquierda.',
       'Una ciudad la controla quien tiene fichas en la ciudad, no en el castillo. Las fichas de dentro de un castillo no pueden retirarse del combate.',
     ],
-    note: 'La mesa distingue las fichas de dentro y de fuera del castillo, y deja elegir a quién se ataca cuando hay de las dos (9h). Todavía no deja que dos jugadores compartan una ciudad con uno en el castillo (9d a 9f), ni el ataque "en rosquilla" (9i): mientras haya fichas enemigas en el hex, no se entra. Tampoco permite retirarse hacia el castillo (9g).',
+    note: 'La mesa distingue las fichas de dentro y de fuera del castillo. Una ciudad con castillo la pueden compartir dos jugadores, uno dentro y otro fuera (9d): con fichas enemigas solo en el castillo se pasa y se para, y quien llega la controla; con una sola en la ciudad, no (9e). La ciudad ataca al castillo y el castillo ataca a la ciudad desde el mismo hex (9f), con la rosquilla si a la vez atacan fichas de fuera (9i). La ciudad que se retira sale del hex; el que está en el castillo no se retira, y quien defiende la ciudad puede retirarse al castillo si es amigo y caben (9g). Al atacar un hex con fichas dentro y fuera, se elige a quién (9h). Con fichas de dos jugadores enemigos en el hex a la vez, la mesa ataca al primero que encuentra.',
   },
   {
     id: '10',
@@ -208,7 +208,7 @@ const RULES: readonly RuleRef[] = [
       'Una ciudad que aún tiene su leyenda no se puede atravesar ni ocupar. Al atacarla se tira un dado: el resultado por el valor de la ciudad da la fuerza de sus defensas, en fichas de 4, 2 y 1.',
       'Si la leyenda es un objeto mágico, se lo queda quien vence a todos los defensores.',
     ],
-    note: 'La mesa tira las defensas al declarar el ataque (con todas las fichas disponibles), pone las fichas de 4, 2 y 1 siempre con las mayores posibles, y las trata como el resto de defensores: reciben el +1 de la ciudad y no se retiran. Cuando caen todas, la leyenda se resuelve sola y quien llega con fichas controla la ciudad. La regla 10d pide quitar primero las defensas más débiles; la mesa lo deja a elección de quien pierde las fichas.',
+    note: 'La mesa tira las defensas al declarar el ataque (con todas las fichas disponibles), pone las fichas de 4, 2 y 1 siempre con las mayores posibles, y las trata como el resto de defensores: reciben el +1 de la ciudad y no se retiran. Cuando caen todas, la leyenda se resuelve sola y quien llega con fichas controla la ciudad. Las bajas de las defensas de ciudad van de las más débiles a las más fuertes, como pide la regla 10d: la mesa las propone así y no deja quitar una de 4 si queda una de 2 o de 1.',
   },
   {
     id: '11',

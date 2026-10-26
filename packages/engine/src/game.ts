@@ -137,6 +137,7 @@ export function decide(state: GameState, command: Command): DecideResult {
       }
       const from = units[0]!.hex;
       if (units.some((u) => !hexEquals(u.hex, from))) return fail('Las fichas no están en el mismo hex.');
+      if (units.some((u) => u.owner !== units[0]!.owner)) return fail('Las fichas son de jugadores distintos: se mueven por separado.');
       if (hexEquals(from, command.to)) return fail(units.length === 1 ? 'La ficha ya está en ese hex.' : 'Las fichas ya están en ese hex.');
       // Una ficha embarcada solo se mueve con su flota (regla 7c.1): sola, tiene que desembarcar antes.
       const chosen = new Set(command.unitIds);
@@ -191,7 +192,8 @@ export function decide(state: GameState, command: Command): DecideResult {
         isIncomePlace(place) &&
         legendAt(state, command.to) === undefined &&
         state.control[hexKey(command.to)] !== mover &&
-        !Object.values(state.units).some((u) => hexEquals(u.hex, command.to) && u.owner !== mover);
+        // Con fichas enemigas solo en el castillo, la ciudad se conquista igual: la controla quien tiene fichas en ella (regla 9d).
+        !Object.values(state.units).some((u) => hexEquals(u.hex, command.to) && u.owner !== mover && u.inCastle !== true);
       return ok(...moved, ...carried, ...(conquers ? [{ type: 'PlaceControlled', hex: { q: command.to.q, r: command.to.r }, owner: mover } satisfies GameEvent] : []));
     }
 

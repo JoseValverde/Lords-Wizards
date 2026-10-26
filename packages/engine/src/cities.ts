@@ -53,6 +53,23 @@ export function castleEntryProblem(state: GameState, hex: Hex, owner: PlayerId |
   return null;
 }
 
+/**
+ * Si un jugador puede entrar o pasar por un hex que tiene fichas de otro (regla 9d y 9e): solo si hay un castillo
+ * y todas esas fichas están dentro de él. Con una sola ficha del otro en la ciudad, o sin castillo, no.
+ */
+export function sharableHex(state: GameState, hex: Hex, mover: PlayerId | null): boolean {
+  if (!castleAt(state, hex)) return false;
+  const others = Object.values(state.units).filter((u) => hexEquals(u.hex, hex) && u.owner !== mover && u.carrier === undefined);
+  return others.length > 0 && others.every((u) => u.inCastle === true && u.owner !== null);
+}
+
+/** Quién tiene fichas en la ciudad, fuera del castillo, y quién en el castillo (reglas 9c y 9d). */
+export function hexHolders(state: GameState, hex: Hex): { readonly city: PlayerId[]; readonly castle: PlayerId[] } {
+  const units = Object.values(state.units).filter((u) => hexEquals(u.hex, hex) && u.owner !== null && u.carrier === undefined);
+  const owners = (inside: boolean) => [...new Set(units.filter((u) => (u.inCastle === true) === inside).map((u) => u.owner!))];
+  return { city: owners(false), castle: owners(true) };
+}
+
 // --- Defensas de ciudad (regla 10) --------------------------------------------
 
 /** Las ciudades que aún guardan su leyenda están sin conquistar: no se atraviesan ni se ocupan. */
@@ -106,4 +123,26 @@ export function rollCityDefense(state: GameState, place: Pick<Place, 'value'>, l
     leader = { kind: kindRoll <= 3 ? 'lord' : 'wizard', level: levelRoll, rolls: [kindRoll, levelRoll] };
   }
   return { die, strength, units: cityDefenseUnits(strength), monster: monster === null ? null : monsterKind(monster), leader, rng };
+}
+
+/**
+ * Por qué unas bajas de las defensas de ciudad no valen, o null si valen (regla 10d): caen primero las más
+ * débiles, así que no se puede perder una defensa de 4 si queda una de 2 o de 1 en pie, ni una de 2 si queda una de 1.
+ */
+export function cityDefenseLossProblem(defenders: readonly Unit[], lost: readonly Unit[]): string | null {
+  const strength = (u: Unit): number => unitType(u.kind)?.defense ?? 0;
+  const isDefense = (u: Unit): boolean => unitType(u.kind)?.symbol === 'city-defense';
+  const lostIds = new Set(lost.map((u) => u.id));
+  const kept = defenders.filter((u) => isDefense(u) && !lostIds.has(u.id));
+  const strongest = Math.max(0, ...lost.filter(isDefense).map(strength));
+  if (kept.some((u) => strength(u) < strongest)) return 'Las defensas de la ciudad caen de las más débiles a las más fuertes (regla 10d): quedan defensas más flojas en pie.';
+  return null;
+}
+
+/** Las bajas que pide la regla 10d: las defensas más débiles primero. */
+export function weakestDefenses(defenders: readonly Unit[], count: number): Unit[] {
+  return defenders
+    .filter((u) => unitType(u.kind)?.symbol === 'city-defense')
+    .sort((a, b) => (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0) || a.z - b.z)
+    .slice(0, count);
 }

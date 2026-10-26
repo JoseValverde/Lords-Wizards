@@ -6,6 +6,7 @@
  * (Dijkstra), pagando lo que dice la tabla de terreno.
  */
 
+import { sharableHex } from './cities.ts';
 import { fromOffset, hexKey, neighbors, type Hex, type OffsetKind } from './hex.ts';
 import { placeById } from './places.ts';
 import type { GameState, PlayerId, Unit, UnitId } from './state.ts';
@@ -208,10 +209,13 @@ export function movePoints(unit: Unit): { readonly move: number; readonly spent:
   return { move, spent: unit.mpSpent, left: Math.max(0, move - unit.mpSpent) };
 }
 
-/** Hexes con fichas de otro jugador o sin dueño, y ciudades con leyenda (regla 7b.61). */
+/**
+ * Hexes con fichas de otro jugador o sin dueño, y ciudades con leyenda (regla 7b.61). Un castillo con fichas dentro
+ * y nadie más en la ciudad se puede pasar y parar en él, aunque haya fichas enemigas en el castillo (reglas 9d y 9e).
+ */
 export function blockedFor(state: GameState, map: MapTerrain, owner: PlayerId | null): (h: Hex) => boolean {
   const blocked = new Set<string>();
-  for (const unit of Object.values(state.units)) if (unit.owner !== owner) blocked.add(hexKey(unit.hex));
+  for (const unit of Object.values(state.units)) if (unit.owner !== owner && !sharableHex(state, unit.hex, owner)) blocked.add(hexKey(unit.hex));
   for (const legend of Object.values(state.legends)) {
     if (legend.place.at === 'hex' && map.terrainAt(legend.place.hex) === 'city') blocked.add(hexKey(legend.place.hex));
   }
@@ -221,7 +225,7 @@ export function blockedFor(state: GameState, map: MapTerrain, owner: PlayerId | 
 /** Hexes con fichas de otro jugador o sin dueño: no se entra, aunque las fichas aéreas los sobrevuelan (regla 7d.1). */
 export function enemyHexes(state: GameState, owner: PlayerId | null): (h: Hex) => boolean {
   const occupied = new Set<string>();
-  for (const unit of Object.values(state.units)) if (unit.owner !== owner) occupied.add(hexKey(unit.hex));
+  for (const unit of Object.values(state.units)) if (unit.owner !== owner && !sharableHex(state, unit.hex, owner)) occupied.add(hexKey(unit.hex));
   return (h) => occupied.has(hexKey(h));
 }
 

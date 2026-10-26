@@ -1,5 +1,6 @@
 import {
   battleOdds,
+  castleEntryProblem,
   canTryWithdraw,
   counterLabel,
   crtResult,
@@ -240,7 +241,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       attackerIds: odds.attackers.map((u) => u.id),
       roll: { die, columnLabel: odds.columnLabel, result },
       step: 'losses',
-      attackerHexes: battle.attackerHexes.length > 0 ? battle.attackerHexes : odds.attackers.map((u) => u.hex).filter((h, i, all) => all.findIndex((x) => hexEquals(x, h)) === i),
+      // Los que atacan desde dentro de la ciudad no dejan ningún hex al que el defensor pueda avanzar (regla 9f).
+      attackerHexes: battle.attackerHexes.length > 0 ? battle.attackerHexes : odds.attackers.map((u) => u.hex).filter((h, i, all) => all.findIndex((x) => hexEquals(x, h)) === i && !hexEquals(h, battle.defenderHex)),
       declared: { attacker: null, defender: null },
       // Los objetos valen para una ronda: la siguiente empieza sin ninguno.
       applied: [],
@@ -368,7 +370,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     const defendersLeft = defenders.filter((u) => !defenderLosses.includes(u.id));
     if (attackersLeft.length === 0 && defendersLeft.length === 0) {
       update({ attackerIds: [], step: 'over', note: 'Han caído los dos bandos.' });
-    } else if (defendersLeft.length === 0 && unitsAt(state, battle.defenderHex).some((u) => !defenderLosses.includes(u.id))) {
+    } else if (defendersLeft.length === 0 && unitsAt(state, battle.defenderHex).some((u) => u.owner !== battle.attacker && u.carrier === undefined && !defenderLosses.includes(u.id))) {
       // Solo se atacó a la ciudad y quedan fichas dentro del castillo: el hex no está libre (regla 9h).
       update({ attackerIds: attackersLeft, step: 'over', note: 'Han caído las fichas de la ciudad, pero quedan otras dentro del castillo: no se puede avanzar. Para seguir, ataca el hex entero.' });
     } else if (defendersLeft.length === 0) {
@@ -413,6 +415,11 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     const rolled = events?.[0];
     if (rolled?.type !== 'DiceRolled') return;
     if (withdrawSucceeds(rolled.values[0]!)) {
+      // Las fichas de la ciudad que atacan al castillo se retiran del ataque sin salir de la ciudad (regla 9g).
+      if (side === 'attacker' && odds?.inside) {
+        update({ step: 'over', attackerIds: [], retreat: null, note: 'El atacante se retira del ataque sin salir de la ciudad (regla 9g).' });
+        return;
+      }
       beginRetreat([side], `${capital(sideName(side))} se retira: arrastra sus fichas de uno a tres hexes.`);
     } else {
       update({ declared: { ...battle.declared, [side]: 'failed' } });
@@ -434,7 +441,26 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
         })
       : [];
   /** Fichas que aún no se han movido de su hex de salida. */
-  const stillHere = retreatingIds.filter((id) => hexEquals(state.units[id]!.hex, battle!.retreat!.origins[id]!));
+  const stillHere = retreatingIds.filter((id) => hexEquals(state.units[id]!.hex, battle!.retreat!.origins[id]!) && state.units[id]!.inCastle !== true);
+  /**
+   * Fichas del defensor que pueden retirarse al castillo de su hex: si es amigo, caben cinco y no está también
+   * bajo ataque (reglas 9g y 9h b).
+   */
+  const shelterable: UnitId[] = (() => {
+    if (!battle?.retreat || retreatingSide !== 'defender' || (odds?.mixed && battle.target === 'hex')) return [];
+    const ids: UnitId[] = [];
+    for (const id of stillHere) {
+      const u = state.units[id]!;
+      if (castleEntryProblem(state, u.hex, u.owner, u.kind, ids.length) === null) ids.push(id);
+    }
+    return ids;
+  })();
+
+  /** Retira al castillo las fichas que caben: se quedan en el hex, dentro de él, y ya no tienen que irse. */
+  const retreatToCastle = () => {
+    if (shelterable.length === 0) return;
+    run({ type: 'setCastle', unitIds: shelterable, inside: true }, () => `${shelterable.length === 1 ? 'Una ficha se retira' : `${shelterable.length} fichas se retiran`} al castillo.`);
+  };
   const stranded = stillHere.filter((id) => retreatHexes(state, map, [id], battle!.retreat!.origins[id]).size === 0);
 
   /** Termina la retirada de un bando: las que no tienen adónde ir caen. */
@@ -477,6 +503,11 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
       byHex.set(hexKey(u.hex), [...(byHex.get(hexKey(u.hex)) ?? []), id]);
     }
     for (const ids of byHex.values()) {
+      // Las fichas del castillo "avanzan" a la ciudad saliendo de él: se ponen encima de la ficha del castillo (regla 9g).
+      if (ids.every((id) => hexEquals(state.units[id]!.hex, to))) {
+        run({ type: 'setCastle', unitIds: ids, inside: false }, () => `${ids.length === 1 ? 'Una ficha sale' : `${ids.length} fichas salen`} del castillo a la ciudad.`);
+        continue;
+      }
       run({ type: 'moveUnits', unitIds: ids, to, reason: 'advance' }, () => `${ids.length === 1 ? 'Avanza una ficha' : `Avanzan ${ids.length} fichas`} ${placeName(to, 'a')}.`);
     }
     update({ step: 'over', advance: null, note: 'Combate terminado.' });
@@ -520,6 +551,8 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     retreatingSide,
     retreatingIds,
     stillHere,
+    shelterable,
+    retreatToCastle,
     stranded,
     canWithdraw: (side: Side) =>
       side === 'attacker' ? canTryWithdraw(odds?.attackers ?? []) : canTryWithdraw(defenders),

@@ -79,14 +79,19 @@ export interface ControlChange {
  * controla (regla 9); un lugar que aún guarda su leyenda no se ha conquistado.
  */
 export function controlSuggestions(state: GameState): ControlChange[] {
-  const occupants = new Map<string, Set<PlayerId>>();
+  // Una ciudad la controla quien tiene fichas en la ciudad, no en el castillo; si solo hay fichas en el castillo, su dueño (regla 9d).
+  const inCity = new Map<string, Set<PlayerId>>();
+  const inCastle = new Map<string, Set<PlayerId>>();
   for (const u of Object.values(state.units)) {
-    if (u.owner === null) continue;
+    if (u.owner === null || u.carrier !== undefined) continue;
     const key = hexKey(u.hex);
-    const set = occupants.get(key) ?? new Set<PlayerId>();
+    const group = u.inCastle ? inCastle : inCity;
+    const set = group.get(key) ?? new Set<PlayerId>();
     set.add(u.owner);
-    occupants.set(key, set);
+    group.set(key, set);
   }
+  const occupants = new Map<string, Set<PlayerId>>();
+  for (const key of new Set([...inCity.keys(), ...inCastle.keys()])) occupants.set(key, inCity.get(key) ?? inCastle.get(key)!);
   const legendHexes = new Set(Object.values(state.legends).flatMap((l) => (l.place.at === 'hex' ? [hexKey(l.place.hex)] : [])));
   const changes: ControlChange[] = [];
   for (const place of PLACES) {
