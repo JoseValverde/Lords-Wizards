@@ -1,4 +1,5 @@
 import { LAST_TURN, MODE_NAMES, MODE_SUMMARIES, PHASE_NAMES, turnInfo, type GameMode, type PhaseId } from '@lw/engine';
+import { rule } from '../rules.ts';
 
 /** La guía para jugadores, en el repositorio. */
 const GUIDE_URL = 'https://github.com/JoseValverde/App-Wargame-Lords---Wizards--1977-/blob/main/docs/guia-de-juego.md';
@@ -27,8 +28,10 @@ export function phasesOf(turn: number, advanced = false): Phase[] {
     {
       id: 'legends',
       name: 'Leyendas',
-      how: 'Si tienes fichas junto a una ciudad con leyenda, tócala y descúbrela en el inspector: monstruo, objeto o nada.',
-      rules: ['11', '10'],
+      how: advanced
+        ? 'Si tienes fichas junto a una ciudad con leyenda, en el panel Ciudades con leyenda puedes explorarla (un 1 descubre sus defensas y la leyenda) o regatear con un líder en vez de atacarla (tabla de regateo). También puedes tocarla y descubrirla en el inspector.'
+        : 'Si tienes fichas junto a una ciudad con leyenda, tócala y descúbrela en el inspector: monstruo, objeto o nada.',
+      rules: advanced ? ['bar', 'sc', 'bt', '11', '10'] : ['11', '10'],
     },
     {
       id: 'combat',
@@ -158,7 +161,7 @@ export function TurnGuide({ turn, mode, onMode, advanced, onAdvanced, flow, onPh
               <div className="log__rules">
                 {p.rules.map((id) => (
                   <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id)}>
-                    {id === 'crt' ? 'Tabla de combate' : id === 'tec' ? 'Tabla de terreno' : `Regla ${id}`}
+                    {id === 'crt' ? 'Tabla de combate' : id === 'tec' ? 'Tabla de terreno' : rule(id).label}
                   </button>
                 ))}
               </div>

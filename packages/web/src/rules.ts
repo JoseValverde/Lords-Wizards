@@ -19,7 +19,7 @@ export interface RuleRef {
   /** Contradicciones o huecos del reglamento que afectan a la regla, y qué hace la mesa. */
   readonly note?: string;
   /** Tabla que la ventana dibuja debajo del resumen. */
-  readonly table?: 'crt' | 'tec' | 'lvl' | 'wvw' | 'tax';
+  readonly table?: 'crt' | 'tec' | 'lvl' | 'wvw' | 'tax' | 'bargain';
 }
 
 const RULES: readonly RuleRef[] = [
@@ -339,7 +339,7 @@ const RULES: readonly RuleRef[] = [
       'Solo los usa un líder de su mismo alineamiento; los de Magia, cualquier Wizard. Un líder usa un objeto por ronda de combate. Si muere quien lo lleva, el objeto pasa a quien lo venció.',
       'Al usarlo se tira su eficacia: de 1 a 3 funciona, 4 y 5 no hace nada y 6 se vuelve contra quien lo usa, como si lo usara el líder enemigo.',
     ],
-    note: 'La mesa aplica en combate los objetos que cambian una batalla: suman niveles a un líder (túnicas, anillos y Anillo de Poder, por sí solos en los duelos), restan o suman fuerza a las fichas, dejan las fichas de un tipo en 1 (perdiciones), desplazan la columna, tiran por las fichas enemigas (cuernos, tambores y varitas), bajan el nivel de un líder (Bastón de Golpear) o detienen la batalla (Laúd de las Tormentas). El Sombrero Antimagia anula, mientras su líder esté en la batalla, todos los objetos del enemigo, incluidos los niveles de las túnicas y los anillos, pero no el combate mágico: los duelos se hacen igual. El Cuerno del Pánico tira un dado por todo el bando al que apunta y, con un 1, sus fichas se retiran de uno a tres hexes; lo anula un Cuerno de la Inspiración del bando al que apunta, y las fichas del castillo, las defensas de ciudad y los monstruos no se retiran. El Anillo de Poder se puede usar para que el Lord cuente como Wizard de nivel 3 en el duelo de Wizards, o el Wizard como Lord de nivel 3 en el de Lords; ese Wizard no hace entonces el duelo de Wizards, y quien lo usa así no sube de nivel. Fuera de la batalla, la mesa lleva invocar (cuernos, Pergamino de la Invocación y Anillo del Djinn), construir castillos con el pergamino, leer los pergaminos de control (antes de la primera ronda; la ficha arrebatada se quita al acabar el combate) y los objetos que dan más movimiento, vuelo o viaje por mar. También lleva la Poción de Poder (se bebe con 1 a 3 y vale como un Anillo de Poder en el próximo duelo; con un 6 baja al líder a nivel 1), la Jarra de los Elementales (una ficha 10-14 con el líder que solo cae en el combate mágico), el Anillo de la Riqueza (10 GT por turno), los Anillos del Constructor de Puentes (sin ventaja del río para quien defiende) y de Murallas (un castillo provisional para cinco fichas), la Túnica de los Barcos (lleva gratis por agua a toda la pila) y las guardias de roc y de halcón de las Túnicas de las Águilas y los Halcones. La Túnica de los Ojos, las de la Astucia y el Conocimiento y los Anillos del Carisma y del Conocimiento (explorar sin tirar, regatear y crear objetos) esperan a las reglas del Avanzado y de las Opcionales. Los objetos son del jugador, no de una ficha: los usa cualquier líder suyo que pueda usarlos; los de movimiento se asignan cada turno a un líder. Se interpreta que la Bola de Cristal suma 2 niveles de combate mágico a su Wizard, y que la eficacia de la hoja MIT (1 a 3 funciona, 4 y 5 no hace nada, 6 se vuelve contra quien lo usa) vale también para invocar, construir y leer pergaminos; los de movimiento, el Sombrero Antimagia y los que suman niveles no la tiran.',
+    note: 'La mesa aplica en combate los objetos que cambian una batalla: suman niveles a un líder (túnicas, anillos y Anillo de Poder, por sí solos en los duelos), restan o suman fuerza a las fichas, dejan las fichas de un tipo en 1 (perdiciones), desplazan la columna, tiran por las fichas enemigas (cuernos, tambores y varitas), bajan el nivel de un líder (Bastón de Golpear) o detienen la batalla (Laúd de las Tormentas). El Sombrero Antimagia anula, mientras su líder esté en la batalla, todos los objetos del enemigo, incluidos los niveles de las túnicas y los anillos, pero no el combate mágico: los duelos se hacen igual. El Cuerno del Pánico tira un dado por todo el bando al que apunta y, con un 1, sus fichas se retiran de uno a tres hexes; lo anula un Cuerno de la Inspiración del bando al que apunta, y las fichas del castillo, las defensas de ciudad y los monstruos no se retiran. El Anillo de Poder se puede usar para que el Lord cuente como Wizard de nivel 3 en el duelo de Wizards, o el Wizard como Lord de nivel 3 en el de Lords; ese Wizard no hace entonces el duelo de Wizards, y quien lo usa así no sube de nivel. Fuera de la batalla, la mesa lleva invocar (cuernos, Pergamino de la Invocación y Anillo del Djinn), construir castillos con el pergamino, leer los pergaminos de control (antes de la primera ronda; la ficha arrebatada se quita al acabar el combate) y los objetos que dan más movimiento, vuelo o viaje por mar. También lleva la Poción de Poder (se bebe con 1 a 3 y vale como un Anillo de Poder en el próximo duelo; con un 6 baja al líder a nivel 1), la Jarra de los Elementales (una ficha 10-14 con el líder que solo cae en el combate mágico), el Anillo de la Riqueza (10 GT por turno), los Anillos del Constructor de Puentes (sin ventaja del río para quien defiende) y de Murallas (un castillo provisional para cinco fichas), la Túnica de los Barcos (lleva gratis por agua a toda la pila) y las guardias de roc y de halcón de las Túnicas de las Águilas y los Halcones. La Túnica de los Ojos explora una ciudad sin tirar, y la Túnica de la Astucia y el Anillo del Carisma suman 7 niveles al regatear (reglas 3 y 5 del Avanzado); la Túnica y el Anillo del Conocimiento (crear objetos) esperan a las Opcionales. Los objetos son del jugador, no de una ficha: los usa cualquier líder suyo que pueda usarlos; los de movimiento se asignan cada turno a un líder. Se interpreta que la Bola de Cristal suma 2 niveles de combate mágico a su Wizard, y que la eficacia de la hoja MIT (1 a 3 funciona, 4 y 5 no hace nada, 6 se vuelve contra quien lo usa) vale también para invocar, construir y leer pergaminos; los de movimiento, el Sombrero Antimagia y los que suman niveles no la tiran.',
   },
   {
     id: '22',
@@ -460,6 +460,55 @@ const RULES: readonly RuleRef[] = [
       'Por dado: lo que se cobra al declarar el doble (x2) o el triple (x3). El asterisco significa que hay rebelión. Un x1 es el valor normal de la ciudad y un x0, nada.',
     ],
     table: 'tax',
+  },
+  {
+    id: 'bar',
+    label: 'Avanzado, regla 3',
+    title: 'Regatear con una ciudad',
+    page: 36,
+    pdfPage: 54,
+    summary: [
+      'En el Avanzado no hace falta atacar una ciudad para tenerla. Un líder junto a ella anuncia que regatea y tira un dado, en la fase de leyendas, después de mover y antes de combatir. Antes se sabe la fuerza de las defensas (el dado por el valor de la ciudad), sin atacarlas. El dado se cruza con el nivel del líder en la tabla.',
+      'Una j: la ciudad se une. El líder entra con su pila, la ciudad es suya (con sus ingresos) y sus defensas se quedan, ahora como fichas del jugador. Un número: el líder paga las veces que diga la tabla la fuerza de las defensas, entra y las defensas desaparecen. Con un 6, no hay trato: nunca más con esa ciudad, para ese jugador.',
+      'Un líder regatea una vez por turno; con una ciudad no se regatea y se ataca el mismo turno, ni se regatea el turno siguiente a haberlo hecho. Con dos líderes que quieren regatear, regatea el de más nivel. Con ciudades con monstruos no se regatea nunca. La Túnica de la Astucia y el Anillo del Carisma suman 7 niveles cada uno.',
+    ],
+    note: 'La mesa redondea hacia arriba lo que se paga cuando sale una fracción (el reglamento no lo dice) y, si el jugador no tiene con qué pagar, el trato no se cierra y el regateo cuenta igual. Un monstruo escondido hace que no haya trato sin descubrirlo. Si las defensas ya habían salido (al explorar), se regatea con esas fichas y no con otra tirada. Las defensas que se quedan con el jugador pueden sufrir atrición, como dice la regla 3a.1.',
+    table: 'bargain',
+  },
+  {
+    id: 'bt',
+    label: 'Hoja de regateo',
+    title: 'Tabla de regateo',
+    page: null,
+    pdfPage: 80,
+    summary: [
+      'Por dado (filas) y nivel del líder (columnas): j si la ciudad se une, o las veces que se paga la fuerza de sus defensas. Con un 6 no hay trato. El nivel pasa de 12 como 12.',
+    ],
+    table: 'bargain',
+  },
+  {
+    id: 'sc',
+    label: 'Avanzado, regla 5',
+    title: 'Explorar una ciudad',
+    page: 37,
+    pdfPage: 55,
+    summary: [
+      'En el Avanzado cualquier ficha puede enterarse de lo que guarda una ciudad: al acabar su movimiento, junto a ella, tira un dado y con un 1 salen las defensas y se mira la leyenda. Con cualquier otro número, nada. Si la leyenda es un monstruo, no ataca al explorador.',
+      'Una ciudad se explora una sola vez por turno, y no se explora y se ataca (ni se regatea) el mismo turno. La Túnica de los Ojos explora sin tirar, pero solo la usa un líder junto a la ciudad.',
+      'Quien explora puede mirar la leyenda debajo de su ficha sin enseñársela a nadie: es lo que el reglamento llama espiar. La leyenda sigue boca abajo hasta que alguien conquista la ciudad.',
+    ],
+    note: 'La mesa deja las defensas sobre la ciudad a la vista de todos, y apunta quién ha mirado la leyenda: el botón de mirar en secreto está en el inspector de la ciudad.',
+  },
+  {
+    id: 'terr',
+    label: 'Avanzado, regla 4',
+    title: 'Contratar por territorios',
+    page: 37,
+    pdfPage: 55,
+    summary: [
+      'En el Avanzado, orcos, elfos y enanos solo se contratan en ciertas ciudades, que sirven de depósito. Los hombres se contratan en cualquier ciudad que controles, como en el Básico.',
+      'Orcos: Zestrad, Mukten, Bork y Xlmek. Elfos: Gesmarth, Staberstar, Tenmor y Asgarth. Enanos: Welkton, Adenburg, Illbridge y Egmar.',
+    ],
   },
   {
     id: 'fases',

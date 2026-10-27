@@ -92,7 +92,10 @@ it('órdenes al azar no rompen la partida, el historial ni el fichero', () => {
       else if (r < 0.94 && held && leader) cmd = { type: 'setMoveItem', legendId: held.id, leaderId: leader.id, ...(rnd() < 0.3 ? { mode: 'fly' as const } : {}) };
       else if (r < 0.96) cmd = { type: 'releaseControlled' };
       else if (r < 0.97) cmd = { type: 'collectIncome', playerId: player };
-      else if (r < 0.985) {
+      else if (r < 0.975 && unit) {
+        const city = pick(neighbors(unit.hex));
+        cmd = rnd() < 0.5 && city ? { type: 'scoutCity', playerId: unit.owner!, unitId: unit.id, hex: city } : city && leader ? { type: 'bargainCity', playerId: leader.owner!, leaderId: leader.id, hex: city } : null;
+      } else if (r < 0.985) {
         const city = pick(Object.keys(s.control).filter((k) => s.control[k] === player));
         if (city) { const [q, rr] = city.split(',').map(Number) as [number, number]; cmd = { type: 'taxCity', playerId: player, hex: { q, r: rr }, stated: rnd() < 0.5 ? 2 : 3 }; }
       } else if (r < 0.99) {

@@ -8,6 +8,7 @@ import {
   counterLabel,
   hexKey,
   hiringCities,
+  hiringCitiesFor,
   incomeOf,
   isDragon,
   isLeader,
@@ -26,6 +27,7 @@ import {
   taxMultiplier,
   taxOutcomeText,
   taxProblem,
+  territoryProblem,
   turnInfo,
   unitType,
   type Command,
@@ -285,14 +287,17 @@ function Income({ state, player, run }: SectionProps) {
 
 /** Contratar tropas corrientes en una ciudad propia (regla 13). */
 function Hire({ state, player, run }: SectionProps) {
-  const cities = hiringCities(state, player.id);
   const options = regularUnitsFor(player.alignment);
   const [cityKey, setCityKey] = useState('');
   const [kind, setKind] = useState('');
   const [count, setCount] = useState(1);
   const [castle, setCastle] = useState(false);
-  const city = cities.find((c) => hexKey(c.hex) === cityKey) ?? cities[0];
   const type = options.find((t) => t.id === kind) ?? options[0];
+  // En el Avanzado, orcos, elfos y enanos solo se contratan en sus ciudades (regla 4).
+  const owned = hiringCities(state, player.id);
+  const cities = type ? hiringCitiesFor(state, player.id, type.id) : owned;
+  const city = cities.find((c) => hexKey(c.hex) === cityKey) ?? cities[0];
+  const territory = type && owned.length > 0 && cities.length === 0 ? territoryProblem(state, type.id, owned[0]!.hex) : null;
   const validCount = Number.isInteger(count) && count >= 1 && count <= MAX_HIRE_COUNT;
   const total = (type?.cost ?? 0) * (validCount ? count : 0);
   const afford = total <= player.gold;
@@ -303,26 +308,27 @@ function Hire({ state, player, run }: SectionProps) {
   return (
     <details className="economy__section" open>
       <summary className="add-unit__title">Contratar tropas</summary>
-      {cities.length === 0 || !type ? (
+      {owned.length === 0 || !type ? (
         <p className="panel__hint">{player.name} no controla ninguna ciudad: las tropas se contratan en ciudades propias.</p>
       ) : (
         <div className="economy__form">
-          <label className="field">
-            Ciudad
-            <select value={city ? hexKey(city.hex) : ''} onChange={(e) => setCityKey(e.target.value)}>
-              {cities.map((c) => (
-                <option key={c.id} value={hexKey(c.hex)}>
-                  {c.name} ({c.value}){c.capital ? ' · capital' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
           <label className="field">
             Tropa
             <select value={type.id} onChange={(e) => setKind(e.target.value)}>
               {options.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name} {strengthLabel(t)} · {t.cost} GT
+                </option>
+              ))}
+            </select>
+          </label>
+          {territory && <p className="combat__problem">{territory}</p>}
+          <label className="field">
+            Ciudad
+            <select value={city ? hexKey(city.hex) : ''} onChange={(e) => setCityKey(e.target.value)} disabled={cities.length === 0}>
+              {cities.map((c) => (
+                <option key={c.id} value={hexKey(c.hex)}>
+                  {c.name} ({c.value}){c.capital ? ' · capital' : ''}
                 </option>
               ))}
             </select>

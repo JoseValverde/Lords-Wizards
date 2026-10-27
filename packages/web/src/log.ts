@@ -1,6 +1,10 @@
 import {
   applyEvent,
   attritionPercent,
+  bargainCost,
+  bargainLevel,
+  bargainResult,
+  bargainText,
   attritionPool,
   counterLabel,
   END_REASON_NAMES,
@@ -408,6 +412,57 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         details,
         rules: first.rebellion ? ['tax', 'tt', 'reb'] : ['tax', 'tt'],
       };
+    }
+
+    case 'CityScouted': {
+      const where = `${nameOf(first.hex) ?? `el hex ${describeHex(first.hex)}`} (${describeHex(first.hex)})`;
+      const scout = before.units[first.unitId];
+      const who = scout ? (unitType(scout.kind)?.race === 'leader' ? leaderLabel(before, scout.id) : `${kindPhrase(scout.kind)} de ${playerName(before, first.player)}`) : playerName(before, first.player);
+      const details: string[] = [];
+      if (first.die === undefined) details.push('La Túnica de los Ojos explora sin tirar el dado.');
+      else details.push(`Tira un ${first.die}: hace falta un 1 para descubrir algo.`);
+      if (first.found) {
+        const defenders = events.filter((e): e is Extract<GameEvent, { type: 'UnitPlaced' }> => e.type === 'UnitPlaced');
+        if (first.defense) {
+          details.push(`Las defensas salen: un ${first.defense.die} por el valor de la ciudad, ${first.defense.strength} de fuerza (${listUnits(defenders.map((e) => e.kind))}).`);
+          if (defenders.some((e) => e.kind.startsWith('monster-'))) details.push('Hay un monstruo: no ataca al explorador.');
+          if (first.defense.leader) details.push(`Es un líder local: ${first.defense.leader.kind === 'lord' ? 'Lord' : 'Wizard'} de nivel ${first.defense.leader.level}.`);
+        } else details.push('Las defensas ya se habían visto.');
+        details.push(`${playerName(before, first.player)} mira la leyenda en secreto: sigue boca abajo para los demás hasta que alguien conquiste la ciudad (regla 5a).`);
+      } else details.push('No descubre nada de la ciudad.');
+      return {
+        text: `${playerName(before, first.player)} explora ${where} con ${who}: ${first.found ? 'descubre las defensas y la leyenda' : 'no descubre nada'}.`,
+        details,
+        rules: ['sc'],
+      };
+    }
+
+    case 'CityBargained': {
+      const where = `con ${nameOf(first.hex) ?? `el hex ${describeHex(first.hex)}`} (${describeHex(first.hex)})`;
+      const leader = before.units[first.leaderId];
+      const who = leaderLabel(before, first.leaderId);
+      const levels = leader ? bargainLevel(before, leader) : null;
+      const cell = bargainText(bargainResult(first.level, first.die));
+      const details = [
+        `Nivel de regateo ${first.level}${levels && levels.items.length > 0 ? ` (nivel ${levels.base} más 7 por ${levels.items.join(' y ')})` : ''}.`,
+        first.defenseDie !== undefined ? `Antes se tira la fuerza de las defensas: un ${first.defenseDie} por el valor de la ciudad, ${first.strength}.` : `Las defensas ya estaban a la vista: suman ${first.strength}.`,
+        `Tira un ${first.die} en la tabla: ${cell}.`,
+      ];
+      let text: string;
+      if (first.outcome === 'join') {
+        text = `${who} regatea ${where} y la ciudad se une a ${playerName(before, first.player)}.`;
+        details.push('Entra en la ciudad con su pila, queda como suya y sus defensas se quedan como fichas del jugador. Se queda la leyenda.');
+      } else if (first.outcome === 'pay') {
+        text = `${who} regatea ${where} y paga ${first.cost} GT para entrar.`;
+        details.push(`Paga ${first.strength} × ${first.times} = ${first.cost ?? bargainCost(first.strength, first.times ?? 1)} GT. Las defensas desaparecen, entra con su pila y se queda la leyenda.`);
+      } else if (first.outcome === 'broke') {
+        text = `${who} regatea ${where}, pero no tiene con qué pagar.`;
+        details.push(`Pedían ${first.cost} GT (${first.strength} × ${first.times}): el trato no se cierra, y el regateo de este turno ya está hecho.`);
+      } else {
+        text = `${who} regatea ${where}: no hay trato.`;
+        details.push('Con ese resultado no hay trato: la ciudad no vuelve a negociar con este jugador. Se puede atacar.');
+      }
+      return { text, details, rules: ['bar', 'bt'] };
     }
 
     case 'ItemActed': {

@@ -9,17 +9,19 @@ import {
   antimagicOf,
   applyEvent,
   attritionPool,
+  bargainProblem,
   battleOdds,
   canTryWithdraw,
   canUse,
   castleAt,
   controllableBy,
   crtResult,
+  dealingsAt,
   dispatch,
   endCondition,
   hexDistance,
   hexKey,
-  hiringCities,
+  hiringCitiesFor,
   favoredSide,
   incomeOf,
   isActiveEffect,
@@ -41,6 +43,7 @@ import {
   replay,
   retreatHexes,
   ringProblem,
+  scoutProblem,
   stackReach,
   standings,
   summonableKinds,
@@ -348,6 +351,9 @@ function fight(id: string): void {
   for (const hex of targets.values()) {
     const owner = unitsAt(state(), hex)[0]?.owner;
     if (owner === id) continue;
+    // Una ciudad explorada o regateada este turno no se ataca hasta el siguiente (Avanzado, reglas 3b y 5).
+    const dealt = dealingsAt(state(), hex);
+    if ((dealt.scouted?.turn === state().turn && dealt.scouted.player === id) || dealt.bargained[id] === state().turn) continue;
     // Al otro lado de un acantilado, o con las fichas sin MP de más, no hay quien ataque.
     if (possibleAttackers(state(), WORLD, hex, id).length === 0) continue;
     log(`  combate de ${id} en ${hexKey(hex)}`);
@@ -478,12 +484,40 @@ function hire(id: string): void {
   const info = turnInfo(state().turn);
   if (info.endsMonth && incomeOf(state(), id).total > 0 && state().incomeTurn[id] !== state().turn) send({ type: 'collectIncome', playerId: id });
   const gold = state().players[id]!.gold;
-  const cities = hiringCities(state(), id);
-  const kind = state().players[id]!.alignment === 'order' ? 'man-heavy-infantry' : 'orc-heavy-infantry';
-  const cost = unitType(kind)!.cost!;
-  const city = cities.find((c) => c.capital) ?? cities[0];
-  const count = Math.min(10, Math.floor((gold - 10) / cost));
-  if (city && count > 0) send({ type: 'hireUnits', playerId: id, kind, hex: city.hex, count }, `${count} × ${kind} en ${city.name}`);
+  // Con el Avanzado, orcos y elfos solo se contratan en sus ciudades: si el jugador no tiene una, contrata hombres.
+  const preferred = state().players[id]!.alignment === 'order' ? 'elf-infantry' : 'orc-heavy-infantry';
+  for (const kind of advanced ? [preferred, 'man-heavy-infantry'] : [state().players[id]!.alignment === 'order' ? 'man-heavy-infantry' : 'orc-heavy-infantry']) {
+    const cities = hiringCitiesFor(state(), id, kind);
+    const city = cities.find((c) => c.capital) ?? cities[0];
+    if (!city) continue;
+    const count = Math.min(10, Math.floor((gold - 10) / unitType(kind)!.cost!));
+    if (count > 0) send({ type: 'hireUnits', playerId: id, kind, hex: city.hex, count }, `${count} × ${kind} en ${city.name}`);
+    break;
+  }
+}
+
+/** Con el Avanzado, junto a una ciudad con leyenda, un líder regatea y, si no puede, una ficha la explora. */
+function deal(id: string): void {
+  if (!advanced) return;
+  const cities = Object.values(state().legends).flatMap((l) => (l.place.at === 'hex' && placeAt(l.place.hex)?.kind === 'city' ? [l.place.hex] : []));
+  for (const hex of cities) {
+    const beside = mine(id).filter((u) => u.carrier === undefined && hexDistance(u.hex, hex) === 1);
+    if (beside.length === 0) continue;
+    const leader = beside.filter(isLord).find((u) => bargainProblem(state(), id, u.id, hex) === null);
+    if (leader && (bot === 'explore' || state().turn % 2 === 0)) {
+      const escort = mine(id).filter((u) => u.id !== leader.id && u.carrier === undefined && u.hex.q === leader.hex.q && u.hex.r === leader.hex.r).map((u) => u.id);
+      if (send({ type: 'bargainCity', playerId: id, leaderId: leader.id, hex, accompany: escort }, placeAt(hex)?.name)) {
+        const e = lastEvents().find((x) => x.type === 'CityBargained');
+        log(`  ${id} regatea con ${placeAt(hex)?.name}: ${e?.type === 'CityBargained' ? `${e.outcome} (nivel ${e.level}, dado ${e.die}, fuerza ${e.strength}${e.cost !== undefined ? `, ${e.cost} GT` : ''})` : '?'}`);
+        continue;
+      }
+    }
+    const scout = beside.find((u) => scoutProblem(state(), id, u.id, hex) === null);
+    if (scout && send({ type: 'scoutCity', playerId: id, unitId: scout.id, hex }, placeAt(hex)?.name)) {
+      const e = lastEvents().find((x) => x.type === 'CityScouted');
+      log(`  ${id} explora ${placeAt(hex)?.name}: ${e?.type === 'CityScouted' ? (e.found ? 'descubre las defensas' : `nada (dado ${e.die})`) : '?'}`);
+    }
+  }
 }
 
 // --- Impuestos y rebeliones (solo con `advanced`) ------------------------------------
@@ -574,6 +608,8 @@ for (let t = 0; t < turns; t++) {
     }
     if (withItems) useMoveItems(id);
     moveArmy(id);
+    phase(id, 'legends');
+    deal(id);
     phase(id, 'combat');
     fight(id);
     phase(id, 'attrition');

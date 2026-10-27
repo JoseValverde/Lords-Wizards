@@ -1,4 +1,4 @@
-import { CASTLE, CRT, CRT_COLUMNS, duelResult, MAX_LEVEL_DIFFERENCE, RIVER_CROSSING_COST, ROAD_COST, taxOutcomeText, taxRow, TERRAIN, TRAIL_COST, type CombatResult, type DuelResult, type LeaderKind, type Terrain } from '@lw/engine';
+import { bargainColumn, bargainText, CASTLE, CRT, CRT_COLUMNS, duelResult, MAX_LEVEL_DIFFERENCE, RIVER_CROSSING_COST, ROAD_COST, taxOutcomeText, taxRow, TERRAIN, TRAIL_COST, type CombatResult, type DuelResult, type LeaderKind, type Terrain } from '@lw/engine';
 
 const cell = (r: CombatResult) => `${r.attacker || '–'}/${r.defender || '–'}`;
 
@@ -157,6 +157,40 @@ export function TaxTable() {
               <th scope="row">{die}</th>
               <td>{taxOutcomeText(taxRow(2)[die - 1]!)}</td>
               <td>{taxOutcomeText(taxRow(3)[die - 1]!)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** La tabla de regateo: por dado y nivel del líder, lo que pasa con la ciudad (Avanzado, regla 3). */
+export function BargainTable() {
+  const levels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  return (
+    <div className="table-scroll">
+      <table className="game-table">
+        <caption className="visually-hidden">Tabla de regateo: por dado y nivel del líder, j si la ciudad se une o las veces que se paga la fuerza de sus defensas</caption>
+        <thead>
+          <tr>
+            <th scope="col">Dado</th>
+            {levels.map((level) => (
+              <th key={level} scope="col">
+                {level === 12 ? '12+' : level}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {[1, 2, 3, 4, 5, 6].map((die) => (
+            <tr key={die}>
+              <th scope="row">{die}</th>
+              {die === 6 ? (
+                <td colSpan={12}>No hay trato</td>
+              ) : (
+                levels.map((level) => <td key={level}>{bargainText(bargainColumn(level)[die - 1]!)}</td>)
+              )}
             </tr>
           ))}
         </tbody>

@@ -201,6 +201,10 @@ export function phaseProblem(state: GameState, command: Command): string | null 
       return inPhase('combat') ? null : `${now}: las fichas arrebatadas se quitan al acabar el combate.`;
     case 'setMoveItem':
       return inPhase('move') ? wrongPlayer(ownerOf(command.leaderId), 'mover') : `${now}: los objetos de movimiento se usan en la fase de movimiento.`;
+    case 'scoutCity':
+      return inPhase('move', 'legends') ? wrongPlayer(command.playerId, 'explorar') : `${now}: las ciudades se exploran al acabar el movimiento (Avanzado, regla 5).`;
+    case 'bargainCity':
+      return inPhase('legends') ? wrongPlayer(command.playerId, 'regatear') : `${now}: se regatea en la fase de leyendas, después de mover y antes de combatir (Avanzado, regla 3a).`;
     case 'taxCity':
       return inPhase('tax') ? wrongPlayer(command.playerId, 'cobrar impuestos') : `${now}: los impuestos tienen su fase, después de la atrición y antes de contratar.`;
     case 'rollAttrition':
@@ -222,7 +226,7 @@ export function phaseProblem(state: GameState, command: Command): string | null 
 
 /** Órdenes que dependen de la fase: cuando todos han acabado su turno ya no se hacen. */
 function isPhased(command: Command): boolean {
-  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'taxCity', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
+  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'taxCity', 'scoutCity', 'bargainCity', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
 }
 
 // --- Cómo se gana (regla 16) -------------------------------------------------------

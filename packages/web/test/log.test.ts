@@ -1,4 +1,4 @@
-import { applyEvent, attritionPool, createGame, dispatch, MAGIC_ITEMS, undoableSteps, type Command, type Game, type GameEvent } from '@lw/engine';
+import { applyEvent, attritionPool, createGame, dispatch, MAGIC_ITEMS, neighbors, placeAt, undoableSteps, type Command, type Game, type GameEvent } from '@lw/engine';
 import { describe, expect, it } from 'vitest';
 import { buildLog, listUnits, rulesForRoll } from '../src/log.ts';
 import { fromMapCoord, nameOf as realNameOf, placeById } from '../src/mapData.ts';
@@ -454,5 +454,30 @@ describe('registro de los objetos fuera de una batalla y de las opciones nuevas'
     const [horn] = buildLog(panic.history, steps, nameOf);
     expect(horn!.text).toMatch(/^Lord de Caos usa Cuerno del Pánico en .*: funciona; las fichas se retiran\.$/);
     expect(horn!.details.join(' ')).toMatch(/Tira un dado por todo el bando: sale un 1 y sus fichas se retiran de uno a tres hexes/);
+  });
+  it('explorar y regatear con una ciudad se cuentan con los dados, las defensas y la tabla', () => {
+    const find = (command: (hex: { q: number; r: number }, id: string) => Command, accept: (events: readonly GameEvent[]) => boolean) => {
+      for (let i = 0; i < 400; i++) {
+        const base = setupEstreno(`trato-registro-${i}`);
+        const legend = Object.values(base.state.legends).find((l) => l.place.at === 'hex' && placeAt(l.place.hex)?.kind === 'city' && l.counter.kind === 'item');
+        if (!legend || legend.place.at !== 'hex') continue;
+        const hex = legend.place.hex;
+        const start = run(base, { type: 'setAdvanced', on: true }, { type: 'placeUnit', owner: 'orden', kind: 'lord', hex: neighbors(hex)[0]! });
+        const lord = Object.values(start.state.units).filter((u) => u.owner === 'orden' && u.kind === 'lord').at(-1)!;
+        const result = dispatch(start, command(hex, lord.id));
+        if (result.ok && accept(result.events)) return { start, game: result.game };
+      }
+      throw new Error('Ninguna semilla dio ese resultado');
+    };
+    const scouted = find((hex, id) => ({ type: 'scoutCity', playerId: 'orden', unitId: id, hex }), (ev) => ev.some((e) => e.type === 'CityScouted' && e.found));
+    const [scout] = buildLog(scouted.game.history, undoableSteps(scouted.start), nameOf);
+    expect(scout!.text).toMatch(/^Orden explora .* con Lord de Orden: descubre las defensas y la leyenda\.$/);
+    expect(scout!.details.join(' ')).toMatch(/Tira un 1.*Las defensas salen.*mira la leyenda en secreto/);
+    expect(scout!.rules).toEqual(['sc']);
+    const joined = find((hex, id) => ({ type: 'bargainCity', playerId: 'orden', leaderId: id, hex }), (ev) => ev.some((e) => e.type === 'CityBargained' && e.outcome === 'join'));
+    const [bargain] = buildLog(joined.game.history, undoableSteps(joined.start), nameOf);
+    expect(bargain!.text).toMatch(/^Lord de Orden regatea .* y la ciudad se une a Orden\.$/);
+    expect(bargain!.details.join(' ')).toMatch(/Nivel de regateo 1.*Tira un 1 en la tabla: j/);
+    expect(bargain!.rules).toEqual(['bar', 'bt']);
   });
 });

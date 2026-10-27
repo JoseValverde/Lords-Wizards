@@ -1,6 +1,7 @@
 import {
   continuation,
   counterLabel,
+  dealingsAt,
   END_REASON_NAMES,
   dispatch,
   hexEquals,
@@ -53,6 +54,7 @@ import { MapView } from './MapView.tsx';
 import { describeHex, hexFacts, isMapHex, nameOf, placeAt, terrain, terrainName } from './mapData.ts';
 import { CombatPanel } from './panels/CombatPanel.tsx';
 import { DicePanel } from './panels/DicePanel.tsx';
+import { DealingsPanel } from './panels/DealingsPanel.tsx';
 import { EconomyPanel } from './panels/EconomyPanel.tsx';
 import { GamePanel } from './panels/GamePanel.tsx';
 import { ItemsPanel } from './panels/ItemsPanel.tsx';
@@ -534,6 +536,7 @@ export function App() {
             hints={hints}
             onOpenRule={openRule}
           />
+          <DealingsPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
           <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onRebellion={combat.startRebellion} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
           {selectedHex && (
             <StackInspector
@@ -551,6 +554,7 @@ export function App() {
                 run({ type: 'setCastle', unitIds, inside }, () => `${unitIds.length === 1 ? 'Una ficha' : `${unitIds.length} fichas`} ${inside ? 'entra' : 'sale'}${unitIds.length === 1 ? '' : 'n'} ${inside ? 'en el' : 'del'} castillo.`)
               }
               legend={legendHere}
+              spies={legendHere && selectedHex ? players.filter((p) => dealingsAt(state, selectedHex).spies.includes(p.id)) : []}
               onRevealLegend={() =>
                 legendHere &&
                 run({ type: 'revealLegend', legendId: legendHere.id }, () => `La leyenda era: ${counterLabel(legendHere.counter)}.`)

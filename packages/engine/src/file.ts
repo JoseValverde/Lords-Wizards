@@ -1,5 +1,6 @@
 import { LAST_TURN } from './calendar.ts';
-import { legendAt, rollCityDefense } from './cities.ts';
+import { cityDefenders, legendAt, rollCityDefense } from './cities.ts';
+import { bargainLevel, bargainOutcome, eyesOf, rollBargain } from './dealings.ts';
 import { dealLegends, identifyItem } from './deal.ts';
 import { attritionLoss, attritionPool, incomeOf, SEARCH_GROUND_NAMES, searchSucceeds, SPECIAL_FINDS } from './economy.ts';
 import { MOVE_REASON_RANGE, type GameEvent } from './events.ts';
@@ -209,6 +210,44 @@ function randomnessMatches(state: GameState, event: GameEvent): boolean {
       const [rebelDie, rng] = rollDie(afterDie);
       return rebelDie === event.rebelDie && same(rng, event.rng);
     }
+    case 'CityScouted': {
+      let rng = state.rng;
+      if (event.die !== undefined) {
+        const [die, after] = rollDie(rng);
+        if (die !== event.die) return false;
+        rng = after;
+      } else {
+        // Sin dado, solo con una Túnica de los Ojos en manos de un líder.
+        const scout = state.units[event.unitId];
+        if (!scout || eyesOf(state, event.player, scout) === undefined) return false;
+      }
+      if (event.found !== (event.die === undefined || event.die === 1)) return false;
+      const defenders = cityDefenders(state, event.hex).length;
+      if ((event.defense !== undefined) !== (event.found && defenders === 0)) return false;
+      if (event.defense === undefined) return same(rng, event.rng);
+      const legend = legendAt(state, event.hex);
+      const place = placeAt(event.hex);
+      if (!legend || !place) return false;
+      const roll = rollCityDefense({ ...state, rng }, place, legend);
+      return roll.die === event.defense.die && roll.strength === event.defense.strength && same(roll.rng, event.rng) && same(roll.leader ?? undefined, event.defense.leader);
+    }
+    case 'CityBargained': {
+      const leader = state.units[event.leaderId];
+      if (!leader) return false;
+      const roll = rollBargain(state, event.hex);
+      const level = bargainLevel(state, leader).level;
+      const result = bargainOutcome(state, event.player, event.hex, level, roll);
+      return (
+        roll.die === event.die &&
+        roll.strength === event.strength &&
+        roll.defenseDie === event.defenseDie &&
+        level === event.level &&
+        result.outcome === event.outcome &&
+        result.times === event.times &&
+        result.cost === event.cost &&
+        same(roll.rng, event.rng)
+      );
+    }
     case 'ItemActed': {
       const [die, rng] = rollDie(state.rng);
       return die === event.die && same(rng, event.rng);
@@ -307,6 +346,41 @@ function eventProblem(e: unknown): string | null {
         ? null
         : 'ataque a una ciudad mal formado';
     }
+    case 'CityScouted': {
+      const defense = e.defense;
+      const leader = isObject(defense) ? defense.leader : undefined;
+      const okLeader =
+        leader === undefined ||
+        (isObject(leader) &&
+          (leader.kind === 'lord' || leader.kind === 'wizard') &&
+          isInt(leader.level) &&
+          leader.level >= 1 &&
+          leader.level <= 6 &&
+          Array.isArray(leader.rolls) &&
+          leader.rolls.length === 2 &&
+          leader.rolls.every((r) => isInt(r) && r >= 1 && r <= 6));
+      const okDefense = defense === undefined || (isObject(defense) && isInt(defense.die) && defense.die >= 1 && defense.die <= 6 && isInt(defense.strength) && defense.strength >= 0 && okLeader);
+      return isHex(e.hex) && isId(e.player) && isId(e.unitId) && (e.die === undefined || (isInt(e.die) && e.die >= 1 && e.die <= 6)) && typeof e.found === 'boolean' && okDefense && isRngState(e.rng) ? null : 'exploración mal formada';
+    }
+    case 'CityBargained':
+      return isHex(e.hex) &&
+        isId(e.player) &&
+        isId(e.leaderId) &&
+        isInt(e.level) &&
+        e.level >= 1 &&
+        e.level <= 12 &&
+        (e.defenseDie === undefined || (isInt(e.defenseDie) && e.defenseDie >= 1 && e.defenseDie <= 6)) &&
+        isInt(e.strength) &&
+        e.strength >= 0 &&
+        isInt(e.die) &&
+        e.die >= 1 &&
+        e.die <= 6 &&
+        ['join', 'pay', 'nodeal', 'broke'].includes(e.outcome as string) &&
+        (e.times === undefined || [0.25, 0.5, 1, 1.5, 2].includes(e.times as number)) &&
+        (e.cost === undefined || (isInt(e.cost) && e.cost >= 0)) &&
+        isRngState(e.rng)
+        ? null
+        : 'regateo mal formado';
     case 'PlaceControlled':
       return isHex(e.hex) && (e.owner === null || isId(e.owner)) ? null : 'control de un lugar mal formado';
     case 'AttritionRolled':

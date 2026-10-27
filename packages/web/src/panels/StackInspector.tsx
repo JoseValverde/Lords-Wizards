@@ -1,5 +1,5 @@
 import { counterLabel, isLeaderUnit, leaderName, levelOf, MAX_LEVEL, MONSTERS, movePoints, START_LEVEL, STUDY_TURNS, strengthLabel, UNIT_TYPES, unitType, type Castle, type Hex, type Legend, type Player, type PlayerId, type Race, type Unit, type UnitId } from '@lw/engine';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { describeHex, placeAt } from '../mapData.ts';
 
@@ -31,6 +31,8 @@ interface StackInspectorProps {
   readonly onSetCastle: (unitIds: readonly UnitId[], inside: boolean) => void;
   /** Leyenda en este hex, boca abajo o descubierta. */
   readonly legend: Legend | null;
+  /** Jugadores que han mirado la leyenda boca abajo en secreto (Avanzado, regla 5a). */
+  readonly spies: readonly Player[];
   readonly onRevealLegend: () => void;
   readonly onTakeItem: (playerId: PlayerId) => void;
   readonly onRemoveLegend: () => void;
@@ -76,6 +78,7 @@ export function StackInspector({
   castle,
   onSetCastle,
   legend,
+  spies,
   onRevealLegend,
   onTakeItem,
   onRemoveLegend,
@@ -94,6 +97,9 @@ export function StackInspector({
   onSetLevel,
 }: StackInspectorProps) {
   const [taker, setTaker] = useState<PlayerId>(players[0]?.id ?? '');
+  const [peek, setPeek] = useState<PlayerId | null>(null);
+  // Lo que se mira en secreto se tapa al cambiar de hex.
+  useEffect(() => setPeek(null), [hex.q, hex.r]);
   const placeHere = placeAt(hex);
   const castleOwner = castle ? (players.find((p) => p.id === castle.owner)?.name ?? 'sin dueño') : null;
   const [owner, setOwner] = useState<PlayerId | ''>(players[0]?.id ?? '');
@@ -200,6 +206,22 @@ export function StackInspector({
           {!legend.revealed ? (
             <>
               <p className="legend-box__text">Boca abajo: nadie sabe qué es. Se descubre al atacar la ciudad o al explorarla.</p>
+              {spies.length > 0 && (
+                <div className="legend-box__spy">
+                  <p className="legend-box__text">Han mirado por debajo de la ficha: {spies.map((p) => p.name).join(', ')}.</p>
+                  {spies.map((p) => (
+                    <button key={p.id} type="button" className="button button--small" onClick={() => setPeek((now) => (now === p.id ? null : p.id))}>
+                      {peek === p.id ? 'Tapar' : `Mirar (${p.name})`}
+                    </button>
+                  ))}
+                  {peek !== null && (
+                    <p className="legend-box__text">
+                      <strong>{counterLabel(legend.counter)}</strong>
+                      {legend.counter.kind === 'monster' && ` (${MONSTERS[legend.counter.monster].attack}-${MONSTERS[legend.counter.monster].defense})`}
+                    </p>
+                  )}
+                </div>
+              )}
               <button type="button" className="button button--small" onClick={onRevealLegend}>
                 Darle la vuelta
               </button>

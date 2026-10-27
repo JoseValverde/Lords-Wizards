@@ -71,6 +71,23 @@ describe('partida simulada en modo árbitro', () => {
     for (const key of ['AdvancedSet', 'CityTaxed', 'rebellion']) expect(total.get(key) ?? 0, key).toBeGreaterThan(0);
   });
 
+  it('Avanzado: exploran y regatean con las ciudades con leyenda y contratan por territorios sin atascos', () => {
+    const total = new Map<string, number>();
+    for (const [seed, bot] of [['scr-1', 'explore'], ['scr-2', 'explore'], ['scr-3', 'march'], ['scr-4', 'explore'], ['scr-6', 'explore'], ['scr-8', 'march'], ['scr-9', 'explore'], ['scr-10', 'explore']] as const) {
+      const sim = simulate(seed, 54, bot, false, true);
+      expect(sim.issues, `${seed} ${bot}`).toEqual([]);
+      expect(historyProblems(sim.game), `${seed} ${bot}`).toEqual([]);
+      for (const e of sim.game.history.flat()) {
+        const key = e.type === 'CityBargained' ? `bargain-${e.outcome}` : e.type === 'CityScouted' ? (e.found ? 'scout-found' : 'scout-miss') : e.type;
+        total.set(key, (total.get(key) ?? 0) + 1);
+      }
+    }
+    const bargains = [...total].filter(([key]) => key.startsWith('bargain')).reduce((n, [, count]) => n + count, 0);
+    expect(total.get('scout-found') ?? 0, 'scout-found').toBeGreaterThan(0);
+    expect(total.get('scout-miss') ?? 0, 'scout-miss').toBeGreaterThan(0);
+    expect(bargains, 'regateos').toBeGreaterThan(0);
+  });
+
   it('las comprobaciones del historial detectan una retirada de más de tres hexes y un movimiento de más', () => {
     let game: Game = createGame('comprobaciones');
     for (const c of [

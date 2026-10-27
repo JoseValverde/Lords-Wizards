@@ -88,6 +88,44 @@ export type GameEvent =
       readonly leader?: { readonly kind: 'lord' | 'wizard'; readonly level: number; readonly rolls: readonly [number, number] };
       readonly rng: RngState;
     }
+  /**
+   * Un jugador explora una ciudad con leyenda desde un hex vecino (Avanzado, regla 5): con un 1 en el dado, o sin tirar con la
+   * Túnica de los Ojos, ve las defensas (que aparecen como fichas en los eventos siguientes) y mira la leyenda en secreto.
+   */
+  | {
+      readonly type: 'CityScouted';
+      readonly hex: Hex;
+      readonly player: PlayerId;
+      readonly unitId: UnitId;
+      /** El dado de la exploración; sin él, la Túnica de los Ojos la hizo sin tirar. */
+      readonly die?: number;
+      readonly found: boolean;
+      /** Si las defensas no habían aparecido todavía: el dado, su fuerza y, si la leyenda es un líder local, sus dados. */
+      readonly defense?: { readonly die: number; readonly strength: number; readonly leader?: { readonly kind: 'lord' | 'wizard'; readonly level: number; readonly rolls: readonly [number, number] } };
+      readonly rng: RngState;
+    }
+  /**
+   * Un líder regatea con una ciudad con leyenda (Avanzado, regla 3): primero se sabe la fuerza de las defensas (un dado por el
+   * valor de la ciudad, si no habían salido) y después se tira el dado en la tabla de regateo, según el nivel del líder.
+   */
+  | {
+      readonly type: 'CityBargained';
+      readonly hex: Hex;
+      readonly player: PlayerId;
+      readonly leaderId: UnitId;
+      readonly level: number;
+      /** El dado de las defensas, si salieron ahora. */
+      readonly defenseDie?: number;
+      /** Fuerza de ataque de las defensas de la ciudad. */
+      readonly strength: number;
+      readonly die: number;
+      /** Se une (j), se paga una vez la fuerza por este número, no hay trato (6 o un monstruo) o el jugador no tiene con qué pagar. */
+      readonly outcome: 'join' | 'pay' | 'nodeal' | 'broke';
+      readonly times?: number;
+      /** GT que paga (outcome pay). */
+      readonly cost?: number;
+      readonly rng: RngState;
+    }
   /** Quién controla una ciudad o un pueblo (regla 17); owner null: de nadie. */
   | { readonly type: 'PlaceControlled'; readonly hex: Hex; readonly owner: PlayerId | null }
   /** Dado de atrición de un jugador y fichas que le toca perder (regla 14). */
@@ -268,6 +306,10 @@ export type Command =
   | { readonly type: 'setCastle'; readonly unitIds: readonly UnitId[]; readonly inside: boolean }
   /** Declara el ataque a una ciudad con leyenda: tira las defensas y descubre la leyenda (regla 10). */
   | { readonly type: 'attackCity'; readonly hex: Hex; readonly attacker: PlayerId }
+  /** Explorar una ciudad con leyenda desde un hex vecino (Avanzado, regla 5). Con `legendId`, usa una Túnica de los Ojos y no tira. */
+  | { readonly type: 'scoutCity'; readonly playerId: PlayerId; readonly unitId: UnitId; readonly hex: Hex; readonly legendId?: LegendId }
+  /** Regatear con una ciudad con leyenda desde un hex vecino (Avanzado, regla 3); entra con él la pila de `accompany`. */
+  | { readonly type: 'bargainCity'; readonly playerId: PlayerId; readonly leaderId: UnitId; readonly hex: Hex; readonly accompany?: readonly UnitId[] }
   /** Apunta quién controla cada ciudad y pueblo: al empezar, o cuando cambia de manos. */
   | { readonly type: 'setControl'; readonly places: readonly { readonly hex: Hex; readonly owner: PlayerId | null }[] }
   /** Tira el dado de atrición del jugador (turnos 6, 12 y 18 de cada año). */

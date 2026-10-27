@@ -4,6 +4,7 @@ import { rollHistory } from '../src/panels/DicePanel.tsx';
 import { trackDigits } from '../src/panels/GoldTrack.tsx';
 import { pendingEconomy } from '../src/economyFlow.ts';
 import { phasesOf } from '../src/panels/TurnGuide.tsx';
+import { rule } from '../src/rules.ts';
 import { setupEstreno } from '../src/scenario.ts';
 
 function run(game: Game, ...commands: Command[]): Game {
@@ -45,6 +46,14 @@ describe('historial de tiradas', () => {
 });
 
 describe('fases del turno', () => {
+  it('todas las reglas que enlaza cada fase existen, en el Básico y en el Avanzado', () => {
+    for (const turn of [1, 2, 6]) {
+      for (const advanced of [false, true]) {
+        for (const phase of phasesOf(turn, advanced)) for (const id of phase.rules) expect(() => rule(id), `${phase.id} ${id}`).not.toThrow();
+      }
+    }
+  });
+
   it('la atrición va después del combate y antes de cobrar y contratar', () => {
     expect(phasesOf(6).map((p) => p.id)).toEqual(['move', 'legends', 'combat', 'attrition', 'hire']);
     expect(phasesOf(5).map((p) => p.id)).toEqual(['move', 'legends', 'combat', 'hire']);

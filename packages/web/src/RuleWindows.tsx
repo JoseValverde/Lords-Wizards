@@ -1,6 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import { rule, rulebookUrl } from './rules.ts';
-import { CrtTable, DuelTable, TaxTable, TecTable } from './Tables.tsx';
+import { BargainTable, CrtTable, DuelTable, TaxTable, TecTable } from './Tables.tsx';
 
 export interface OpenRule {
   readonly id: string;
@@ -131,6 +131,7 @@ function RuleWindow({ open, onMove, onFocus, onClose }: RuleWindowProps) {
         {r.table === 'crt' && <CrtTable />}
         {r.table === 'tec' && <TecTable />}
         {r.table === 'tax' && <TaxTable />}
+        {r.table === 'bargain' && <BargainTable />}
         {(r.table === 'lvl' || r.table === 'wvw') && <DuelTable kind={r.table === 'lvl' ? 'lord' : 'wizard'} />}
         {r.note && (
           <p className="rule-window__note">

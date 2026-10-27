@@ -38,6 +38,8 @@ export interface Unit {
   readonly level?: number;
   /** El líder local de una ciudad (regla 22) es una ficha de monstruo: esto dice si es Lord o Wizard. */
   readonly leaderKind?: 'lord' | 'wizard';
+  /** Último turno en que este líder regateó con una ciudad (Avanzado, regla 3b): una vez por turno. */
+  readonly bargainTurn?: number;
   /** Último turno en que un Lord subió de nivel por experiencia (regla 23h): una sola vez por turno. */
   readonly expTurn?: number;
   /** Flota que lleva esta ficha (regla 7c): va debajo de ella, se mueve con ella y no combate. */
@@ -143,6 +145,20 @@ export interface TaxRecord {
   readonly rebellion: boolean;
 }
 
+/** Lo que ha pasado entre los jugadores y una ciudad con leyenda (Avanzado, reglas 3 y 5), por clave de hex. */
+export interface Dealings {
+  /** Los jugadores con los que la ciudad no negocia nunca más (regla 3a.3). */
+  readonly noDeal: readonly PlayerId[];
+  /** Último turno en que cada jugador regateó con ella (regla 3b). */
+  readonly bargained: Readonly<Record<PlayerId, number>>;
+  /** Quién la ha explorado este turno, si alguien: solo una vez por turno (regla 5). */
+  readonly scouted?: { readonly turn: number; readonly player: PlayerId };
+  /** Los jugadores que han mirado su leyenda en secreto (regla 5a). */
+  readonly spies: readonly PlayerId[];
+  /** Último ataque declarado contra ella y de quién: no se ataca y se regatea el mismo turno (regla 3b). */
+  readonly attacked?: { readonly turn: number; readonly player: PlayerId };
+}
+
 export interface DiceRoll {
   readonly purpose: string;
   readonly sides: number;
@@ -189,4 +205,6 @@ export interface GameState {
   readonly advanced: boolean;
   /** Impuestos extra cobrados a cada ciudad en su último mes, por clave de hex (Avanzado, regla 1). */
   readonly taxes: Readonly<Record<string, TaxRecord>>;
+  /** Regateos, exploraciones y ataques a cada ciudad con leyenda, por clave de hex (Avanzado, reglas 3 y 5). */
+  readonly dealings: Readonly<Record<string, Dealings>>;
 }

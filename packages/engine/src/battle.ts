@@ -189,11 +189,13 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   const onlyCity = mixed && target === 'city';
   // Desde dentro no se elige: quien está en la ciudad ataca a todo el castillo, y quien está en el castillo, a toda la ciudad (regla 9f).
   const defenders = fromInside ? (castleAttacks ? outsiders : cityAttacks ? insiders : []) : onlyCity ? outsiders : theirs;
-  const needsDeclaration = enemies.length === 0 && isUnconqueredCity(state, defenderHex);
+  // Una ciudad con leyenda se declara antes de atacarla; si las defensas ya salieron al explorarla (Avanzado, regla 5), la declaración solo descubre la leyenda.
+  const hiddenLegend = legendAt(state, defenderHex)?.revealed === false;
+  const needsDeclaration = isUnconqueredCity(state, defenderHex) && (enemies.length === 0 || hiddenLegend);
 
   if (attackers.length === 0) problems.push('No hay fichas atacando.');
   if (isOpenWater(map, defenderHex)) problems.push('Una flota en el mar o en un lago no se ataca por tierra: solo las que están en un puerto, un río o la costa (regla 8d).');
-  if (needsDeclaration) problems.push('Esta ciudad aún guarda su leyenda: declara el ataque para ver sus defensas (regla 10).');
+  if (needsDeclaration) problems.push(enemies.length === 0 ? 'Esta ciudad aún guarda su leyenda: declara el ataque para ver sus defensas (regla 10).' : 'Esta ciudad aún guarda su leyenda boca abajo: declara el ataque para descubrirla (regla 10).');
   else if (defenders.length === 0) problems.push('No hay fichas que atacar en ese hex.');
   const owners = new Set(attackers.map((u) => u.owner));
   if (owners.size > 1) problems.push('Todas las fichas que atacan tienen que ser del mismo jugador.');

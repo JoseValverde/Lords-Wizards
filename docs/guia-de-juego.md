@@ -8,7 +8,7 @@ La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Algunos objetos mágicos:** la Túnica de los Ojos (explorar una leyenda sin tirar dado: en el Básico se descubre sin tirar), las de la Astucia y el Conocimiento y los Anillos del Carisma y del Conocimiento (regatear y crear objetos, del Avanzado y las Opcionales). Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado y llegará más adelante. Del Avanzado, la mesa ya lleva los [impuestos y las rebeliones](#impuestos-y-rebeliones-avanzado). Todo lo demás de los objetos lo lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
+- **Algunos objetos mágicos:** el Anillo y la Túnica del Conocimiento (crear objetos), de las Opcionales. Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado y llegará más adelante. Del Avanzado, la mesa ya lleva los [impuestos y las rebeliones](#impuestos-y-rebeliones-avanzado), [explorar y regatear con las ciudades](#explorar-y-regatear-avanzado) y la [contratación por territorios](#contratar-por-territorios-avanzado). Todo lo demás de los objetos lo lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
@@ -226,7 +226,11 @@ Con el interruptor *Avanzado* del panel *Qué puedes hacer*, al acabar el mes pu
 
 ### Contratar tropas
 
-Elige la ciudad (una que controles), la tropa y cuántas. El panel muestra el coste y lo que te quedaría. Solo puedes contratar tropas de tu alineamiento: Orden, elfos y hombres; Caos, orcos y hombres. Si el coste supera tu oro, la mesa no te deja. Las tropas aparecen en la ciudad; si hay castillo, recuerda que dentro caben cinco.
+Elige la tropa, la ciudad (una que controles) y cuántas. El panel muestra el coste y lo que te quedaría. Solo puedes contratar tropas de tu alineamiento: Orden, elfos y hombres; Caos, orcos y hombres. Si el coste supera tu oro, la mesa no te deja. Las tropas aparecen en la ciudad; si hay castillo, recuerda que dentro caben cinco.
+
+### Contratar por territorios (Avanzado)
+
+Con el Avanzado, orcos, elfos y enanos solo se contratan en sus ciudades (regla 4): **orcos**, Zestrad, Mukten, Bork y Xlmek; **elfos**, Gesmarth, Staberstar, Tenmor y Asgarth; **enanos**, Welkton, Adenburg, Illbridge y Egmar. Los hombres se contratan en cualquier ciudad que controles. En el panel *Economía* eliges primero la tropa, y la lista de ciudades se queda con las que valen; si no controlas ninguna, el panel te dice dónde se contrata.
 
 ### Unidades especiales
 
@@ -267,6 +271,14 @@ Una ciudad que conserva su leyenda no se atraviesa ni se ocupa: solo se ataca. T
 7. Al avanzar a ella (o llegar de cualquier otra forma), la ciudad **pasa a ser tuya**: suma a tus ingresos desde el mes siguiente.
 
 Si cierras el panel sin acabar, las defensas se quedan en la ciudad y se puede volver a atacar cuando queráis.
+
+### Explorar y regatear (Avanzado)
+
+Con el Avanzado no hace falta atacar una ciudad con leyenda para saber qué guarda ni para tenerla. El panel **Ciudades con leyenda** aparece cuando hay fichas tuyas junto a una ciudad que aún guarda su leyenda, y se hace en la fase de leyendas (explorar también se puede al acabar el movimiento).
+
+- **Explorar** (regla 5): cualquier ficha junto a la ciudad tira un dado; **con un 1** salen las defensas, a la vista de todos, y tú miras la leyenda en secreto (en el inspector de la ciudad, botón *Mirar*): para los demás sigue boca abajo hasta que alguien conquiste la ciudad. Con cualquier otro número no descubres nada. Una ciudad se explora una vez por turno, y no se explora y se ataca el mismo turno. La *Túnica de los Ojos* explora sin tirar, solo con un líder.
+- **Regatear** (regla 3): un líder junto a la ciudad tira primero la fuerza de las defensas (el dado por el valor de la ciudad, sin atacarlas) y luego un dado en la **tabla de regateo**, según su nivel (la Túnica de la Astucia y el Anillo del Carisma suman 7 niveles cada uno, hasta 12). Con una **j** la ciudad se une: el líder entra con su pila, la ciudad es tuya y sus defensas se quedan como fichas tuyas. Con un número le pagas la fuerza de sus defensas por ese número (si sale una fracción, redondeada hacia arriba), entras y las defensas desaparecen. Con un **6** no hay trato, y esa ciudad no vuelve a negociar contigo. En los dos casos de éxito te quedas la leyenda.
+- Un líder regatea una vez por turno. No se regatea y se ataca (ni se explora) el mismo turno, y no se regatea el turno siguiente a haberlo hecho. Con un monstruo no se regatea nunca, y la mesa lo trata como un 6 sin decirte por qué.
 
 ### Dentro y fuera del castillo
 
@@ -397,6 +409,9 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **Nadie entra en una ciudad mientras haya fichas enemigas en ella,** aunque estén solo en el castillo. El reglamento sí lo permite (reglas 9d y 9e), pero eso llega más adelante.
 - **Los impuestos se leen de la imagen de la hoja** (página 80 del reglamento escaneado): la capa de texto no trae la tabla. Doble: ×2, ×2, ×2*, ×1*, ×1*, ×1*; triple: ×3, ×3*, ×1*, ×1*, ×1*, ×0*. Un asterisco es rebelión.
 - **La rebelión se combate con las reglas de la batalla** (columna, terreno despejado, castillo cuenta como ciudad), con los rebeldes como un bando sin dueño. Quedan sin hacer: el recuento de "fichas de impuestos" en el mapa (la mesa los apunta en el registro y en el panel *Economía*) y la tabla de rosquilla contra rebeldes.
+- **Al regatear, lo que se paga se redondea hacia arriba** cuando la tabla da una fracción (el reglamento pone un ejemplo entero). Si el jugador no tiene con qué pagar, el trato no se cierra, y el regateo del turno cuenta igual. Si las defensas ya habían salido al explorar, se regatea con esas fichas y no con otra tirada. Las defensas que se quedan con el jugador sufren la atrición (regla 3a.1).
+- **Con dos líderes que quieren regatear, regatea el de más nivel:** la mesa no deja que el mismo jugador regatee dos veces con una ciudad en un turno, así que decidís vosotros cuál.
+- **La tabla de regateo se ha leído de la imagen** (hoja de tablas, página 80), igual que la de impuestos: la capa de texto del PDF la desordena.
 - **El duelo de líderes se hace una sola vez por batalla,** antes de la primera ronda. El reglamento lo sitúa "tras anunciar el combate" y no lo repite en cada ronda.
 - **Los líderes no cuentan como fichas de baja** en los duelos; si no hay tantas fichas como pide la tabla, caen todas (regla 8c.3).
 - **La Bola de Cristal suma 2 niveles de combate mágico a su Wizard.** La hoja dice que desplaza dos columnas la tabla de combate mágico, y en esa tabla las columnas son el dado; la mesa lo lee como una ventaja de dos niveles.

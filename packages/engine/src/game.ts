@@ -1,5 +1,6 @@
 import { LAST_TURN, turnInfo } from './calendar.ts';
-import { castleAt, castleEntryProblem, cityDefenders, isCastleCombatUnit, legendAt, rollCityDefense } from './cities.ts';
+import { castleAt, castleEntryProblem, cityDefenders, cityDefenseUnits, isCastleCombatUnit, legendAt, rollCityDefense } from './cities.ts';
+import { accompanyProblem, bargainLevel, bargainOutcome, bargainProblem, dealingsAt, knownDefense, rollBargain, scoutProblem, territoryProblem } from './dealings.ts';
 import { MOVE_REASON_RANGE, type Command, type GameEvent } from './events.ts';
 import { dealLegends, identifyItem, maxSpots } from './deal.ts';
 import {
@@ -384,7 +385,14 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (!place || place.kind !== 'city') return fail('Solo una ciudad con leyenda tiene defensas que descubrir.');
       const legend = legendAt(state, command.hex);
       if (!legend) return fail(`${place.name} no guarda ninguna leyenda: se ataca como cualquier otro hex.`);
-      if (cityDefenders(state, command.hex).length > 0) return fail(`Las defensas de ${place.name} ya han aparecido.`);
+      const dealt = dealingsAt(state, command.hex);
+      if (dealt.scouted?.turn === state.turn && dealt.scouted.player === command.attacker) return fail(`${place.name} se ha explorado este turno: no se explora y se ataca el mismo turno (regla 5).`);
+      if (dealt.bargained[command.attacker] === state.turn) return fail(`Se ha regateado con ${place.name} este turno: no se regatea y se ataca el mismo turno (regla 3b).`);
+      if (cityDefenders(state, command.hex).length > 0) {
+        // Las defensas ya salieron al explorarla (Avanzado, regla 5): el ataque solo descubre la leyenda.
+        if (legend.revealed) return fail(`Las defensas de ${place.name} ya han aparecido.`);
+        return ok({ type: 'LegendRevealed', legendId: legend.id });
+      }
       const roll = rollCityDefense(state, place, legend);
       const hex = { q: command.hex.q, r: command.hex.r };
       const kinds = [...roll.units, ...(roll.monster ? [roll.monster] : [])];
@@ -465,7 +473,7 @@ export function decide(state: GameState, command: Command): DecideResult {
       const count = command.count ?? 1;
       if (!Number.isInteger(count) || count < 1 || count > MAX_HIRE_COUNT) return fail(`Se contratan de 1 a ${MAX_HIRE_COUNT} fichas cada vez.`);
       if (!isHex(command.hex)) return fail('Hex no válido.');
-      const problem = hiringPlaceProblem(state, player.id, command.hex);
+      const problem = hiringPlaceProblem(state, player.id, command.hex) ?? territoryProblem(state, type.id, command.hex);
       if (problem) return fail(problem);
       const total = (type.cost ?? 0) * count;
       if (total > player.gold) return fail(`${player.name} tiene ${player.gold} GT y harían falta ${total}.`);
@@ -778,6 +786,80 @@ export function decide(state: GameState, command: Command): DecideResult {
       );
     }
 
+    case 'scoutCity': {
+      const player = state.players[command.playerId];
+      if (!player) return fail(`No hay ningún jugador "${command.playerId}".`);
+      if (!isHex(command.hex)) return fail('Hex no válido.');
+      const problem = scoutProblem(state, player.id, command.unitId, command.hex, command.legendId);
+      if (problem) return fail(problem);
+      const place = placeAt(command.hex)!;
+      const legend = legendAt(state, command.hex)!;
+      const hex = { q: command.hex.q, r: command.hex.r };
+      // Con la Túnica de los Ojos no se tira; si no, hace falta un 1 (regla 5).
+      let rng = state.rng;
+      let die: number | undefined;
+      if (command.legendId === undefined) {
+        [die, rng] = rollDie(rng);
+      }
+      const found = command.legendId !== undefined || die === 1;
+      const base = { type: 'CityScouted' as const, hex, player: player.id, unitId: command.unitId, ...(die !== undefined ? { die } : {}), found };
+      if (!found || cityDefenders(state, hex).length > 0) return ok({ ...base, rng });
+      // Las defensas todavía no habían salido: aparecen ahora, con el monstruo si lo hay, sin que ataque al explorador.
+      const roll = rollCityDefense({ ...state, rng }, place, legend);
+      const kinds = [...roll.units, ...(roll.monster ? [roll.monster] : [])];
+      return ok(
+        { ...base, defense: { die: roll.die, strength: roll.strength, ...(roll.leader ? { leader: roll.leader } : {}) }, rng: roll.rng },
+        ...kinds.map((kind, i): GameEvent => ({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber + i}`, owner: null, kind, hex })),
+      );
+    }
+
+    case 'bargainCity': {
+      const player = state.players[command.playerId];
+      if (!player) return fail(`No hay ningún jugador "${command.playerId}".`);
+      if (!isHex(command.hex)) return fail('Hex no válido.');
+      const problem = bargainProblem(state, player.id, command.leaderId, command.hex);
+      if (problem) return fail(problem);
+      const leader = state.units[command.leaderId]!;
+      const accompany = command.accompany ?? [];
+      const withProblem = accompanyProblem(state, player.id, leader, accompany);
+      if (withProblem) return fail(withProblem);
+      const place = placeAt(command.hex)!;
+      const legend = legendAt(state, command.hex)!;
+      const hex = { q: command.hex.q, r: command.hex.r };
+      const { level } = bargainLevel(state, leader);
+      const roll = rollBargain(state, hex);
+      const result = bargainOutcome(state, player.id, hex, level, roll);
+      const bargained: GameEvent = {
+        type: 'CityBargained',
+        hex,
+        player: player.id,
+        leaderId: leader.id,
+        level,
+        ...(roll.defenseDie !== undefined ? { defenseDie: roll.defenseDie } : {}),
+        strength: roll.strength,
+        die: roll.die,
+        outcome: result.outcome,
+        ...(result.times !== undefined ? { times: result.times } : {}),
+        ...(result.cost !== undefined ? { cost: result.cost } : {}),
+        rng: roll.rng,
+      };
+      if (result.outcome === 'nodeal' || result.outcome === 'broke') return ok(bargained);
+      // La ciudad se une o se le paga: sus defensas se quedan con el jugador (j) o desaparecen, el líder entra con su pila y se queda la leyenda (regla 3a).
+      const known = knownDefense(state, hex);
+      const kinds = known.units.length > 0 ? known.units.map((u) => u.kind) : cityDefenseUnits(roll.strength);
+      const events: GameEvent[] = [bargained, ...known.units.map((u): GameEvent => ({ type: 'UnitRemoved', unitId: u.id }))];
+      if (result.outcome === 'join') {
+        events.push(...kinds.map((kind, i): GameEvent => ({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber + i}`, owner: player.id, kind, hex })));
+      } else {
+        events.push({ type: 'GoldAdjusted', playerId: player.id, amount: -(result.cost ?? 0), reason: `Regatea con ${place.name}` });
+      }
+      for (const id of [leader.id, ...accompany]) events.push({ type: 'UnitMoved', unitId: id, to: hex, reason: 'advance' });
+      events.push({ type: 'PlaceControlled', hex, owner: player.id });
+      if (!legend.revealed) events.push({ type: 'LegendRevealed', legendId: legend.id });
+      events.push(legend.counter.kind === 'item' ? { type: 'LegendItemTaken', legendId: legend.id, playerId: player.id } : { type: 'LegendRemoved', legendId: legend.id });
+      return ok(...events);
+    }
+
     case 'setMode': {
       if (command.mode !== 'council' && command.mode !== 'referee') return fail('El modo es consejo o árbitro.');
       if (state.mode === command.mode) return fail(`La mesa ya está en modo ${MODE_NAMES[command.mode].toLowerCase()}.`);
@@ -1046,7 +1128,52 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       const legend = legendAt(state, event.hex);
       if (!legend || !state.players[event.attacker]) throw new Error('Ataque a una ciudad sin leyenda.');
       const next = event.leader ? { ...legend, leader: { kind: event.leader.kind, level: event.leader.level } } : legend;
-      return { ...state, rng: event.rng, legends: { ...state.legends, [legend.id]: next } };
+      const dealt = dealingsAt(state, event.hex);
+      return {
+        ...state,
+        rng: event.rng,
+        legends: { ...state.legends, [legend.id]: next },
+        dealings: { ...state.dealings, [hexKey(event.hex)]: { ...dealt, attacked: { turn: state.turn, player: event.attacker } } },
+      };
+    }
+
+    case 'CityScouted': {
+      const legend = legendAt(state, event.hex);
+      if (!legend || !state.players[event.player]) throw new Error('Exploración de una ciudad sin leyenda.');
+      const dealt = dealingsAt(state, event.hex);
+      const leader = event.defense?.leader;
+      return {
+        ...state,
+        rng: event.rng,
+        legends: leader ? { ...state.legends, [legend.id]: { ...legend, leader: { kind: leader.kind, level: leader.level } } } : state.legends,
+        dealings: {
+          ...state.dealings,
+          [hexKey(event.hex)]: {
+            ...dealt,
+            scouted: { turn: state.turn, player: event.player },
+            spies: event.found && !dealt.spies.includes(event.player) ? [...dealt.spies, event.player] : dealt.spies,
+          },
+        },
+      };
+    }
+
+    case 'CityBargained': {
+      const leader = requireUnit(state, event.leaderId);
+      if (!state.players[event.player]) throw new Error(`Jugador desconocido: ${event.player}`);
+      const dealt = dealingsAt(state, event.hex);
+      return {
+        ...state,
+        rng: event.rng,
+        units: { ...state.units, [leader.id]: { ...leader, bargainTurn: state.turn } },
+        dealings: {
+          ...state.dealings,
+          [hexKey(event.hex)]: {
+            ...dealt,
+            bargained: { ...dealt.bargained, [event.player]: state.turn },
+            noDeal: event.outcome === 'nodeal' && !dealt.noDeal.includes(event.player) ? [...dealt.noDeal, event.player] : dealt.noDeal,
+          },
+        },
+      };
     }
 
     case 'PlaceControlled': {
@@ -1404,6 +1531,7 @@ function initialState(seed: string): GameState {
     battles: {},
     advanced: false,
     taxes: {},
+    dealings: {},
   };
 }
 
