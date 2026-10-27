@@ -3,6 +3,7 @@ import {
   attritionPool,
   castleAt,
   castleEntryProblem,
+  controlledPlaces,
   controlSuggestions,
   counterLabel,
   hexKey,
@@ -20,6 +21,11 @@ import {
   specialCost,
   specialsFor,
   strengthLabel,
+  garrisonAt,
+  rebelsAt,
+  taxMultiplier,
+  taxOutcomeText,
+  taxProblem,
   turnInfo,
   unitType,
   type Command,
@@ -46,6 +52,8 @@ interface EconomyPanelProps {
   readonly run: Run;
   /** A quién le toca: el panel se pone en su jugador al cambiar de turno. */
   readonly activeId: string | null;
+  /** Abre la batalla de una rebelión en la ciudad de ese hex (Avanzado, regla 2b). */
+  readonly onRebellion: (hex: Hex) => void;
   /** Apunta el control inicial del estreno, para partidas guardadas antes de que existiera. */
   readonly onClaimEstreno: () => void;
   readonly onOpenRule: (id: string) => void;
@@ -57,7 +65,7 @@ const fichas = (n: number) => (n === 1 ? '1 ficha' : `${n} fichas`);
  * Economía del turno (reglas 13, 14, 17 y 18), en modo consejo: la mesa hace
  * las cuentas y tira, y cada jugador elige. Cada paso es una orden normal.
  */
-export function EconomyPanel({ state, map, players, placeName, run, activeId, onClaimEstreno, onOpenRule }: EconomyPanelProps) {
+export function EconomyPanel({ state, map, players, placeName, run, activeId, onRebellion, onClaimEstreno, onOpenRule }: EconomyPanelProps) {
   const [chosen, setChosen] = useState<string>(activeId ?? players[0]?.id ?? '');
   // Al cambiar de jugador de turno, la economía se pone en él: es quien cobra, contrata y sufre la atrición.
   useEffect(() => {
@@ -92,6 +100,7 @@ export function EconomyPanel({ state, map, players, placeName, run, activeId, on
       </p>
 
       {info.attrition && <Attrition key={`a-${player.id}-${state.turn}`} state={state} player={player} run={run} placeName={placeName} />}
+      {state.advanced && info.endsMonth && <Taxes state={state} player={player} run={run} placeName={placeName} onRebellion={onRebellion} onOpenRule={onOpenRule} />}
       {info.endsMonth && <Income key={`i-${player.id}-${state.turn}`} state={state} player={player} run={run} />}
 
       <Hire state={state} player={player} run={run} />
@@ -99,9 +108,9 @@ export function EconomyPanel({ state, map, players, placeName, run, activeId, on
       <Control state={state} players={players} noControl={noControl} run={run} placeName={placeName} onClaimEstreno={onClaimEstreno} />
 
       <div className="log__rules combat__rules">
-        {['13', '13a', '14', '17', '18'].map((id) => (
+        {['13', '13a', '14', '17', '18', ...(state.advanced ? ['tax', 'reb'] : [])].map((id) => (
           <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id)}>
-            Regla {id}
+            {id === 'tax' ? 'Impuestos' : id === 'reb' ? 'Rebelión' : `Regla ${id}`}
           </button>
         ))}
       </div>
@@ -167,6 +176,83 @@ function Attrition({ state, player, run, placeName }: SectionProps & { readonly 
           </button>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Impuestos extra del Avanzado (reglas 1 y 2): a cada ciudad propia, el doble o el triple con una tirada; con un asterisco se
+ * rebela y salen rebeldes. Van después de la atrición y antes de cobrar los ingresos.
+ */
+function Taxes({ state, player, run, placeName, onRebellion, onOpenRule }: SectionProps & { readonly placeName: PlaceName; readonly onRebellion: (hex: Hex) => void; readonly onOpenRule: (id: string) => void }) {
+  const cities = controlledPlaces(state, player.id).filter((p) => p.kind === 'city');
+  const collected = state.incomeTurn[player.id] === state.turn;
+  return (
+    <div className="economy__section">
+      <h3 className="add-unit__title">Impuestos (Avanzado)</h3>
+      <p className="panel__hint">
+        Después de la atrición y antes de cobrar los ingresos: declara el doble o el triple a una ciudad y tira. Con un asterisco se rebela. Una vez por ciudad y mes.{' '}
+        <button type="button" className="rule-chip" onClick={() => onOpenRule('tt')}>
+          Tabla
+        </button>
+      </p>
+      {cities.length === 0 && <p className="panel__hint">{player.name} no controla ninguna ciudad.</p>}
+      <ul className="items__list">
+        {cities.map((place) => {
+          const record = state.taxes[hexKey(place.hex)];
+          const done = record && record.turn === state.turn ? record : undefined;
+          const rebels = rebelsAt(state, place.hex);
+          const garrison = garrisonAt(state, place.hex);
+          const times = taxMultiplier(state, place.hex);
+          const buttons = ([2, 3] as const).map((stated) => {
+            const problem = taxProblem(state, player.id, place.hex, stated);
+            return (
+              <button
+                key={stated}
+                type="button"
+                className="button button--small"
+                disabled={problem !== null}
+                title={problem ?? `Cobrar ${stated === 2 ? 'el doble' : 'el triple'} de ${place.name}`}
+                onClick={() =>
+                  run({ type: 'taxCity', playerId: player.id, hex: place.hex, stated }, (events) => {
+                    const e = events.find((x) => x.type === 'CityTaxed');
+                    return e?.type === 'CityTaxed'
+                      ? `${place.name}: ${stated === 2 ? 'doble' : 'triple'}, sale un ${e.die} (${taxOutcomeText({ times: e.times, rebellion: e.rebellion })})${e.rebellion ? '. ¡Se rebela!' : '.'}`
+                      : '';
+                  })
+                }
+              >
+                {stated === 2 ? 'Doble' : 'Triple'}
+              </button>
+            );
+          });
+          return (
+            <li key={place.id} className="items__row">
+              <span className="items__name">
+                {place.name} · {place.value} GT
+              </span>
+              {rebels.length > 0 ? (
+                <span className="items__meta">
+                  Rebeldes: {fichas(rebels.length)}. {garrison.length > 0 ? `Guarnición: ${fichas(garrison.length)}.` : 'Sin guarnición: la han tomado y no paga hasta recuperarla.'}
+                </span>
+              ) : done ? (
+                <span className="items__meta">
+                  Ya cobrada: {done.times === 0 ? 'nada' : `${place.value * times} GT`} ({taxOutcomeText({ times: done.times, rebellion: done.rebellion })}).
+                </span>
+              ) : (
+                <span className="items__actions">{collected ? <span className="items__meta">Ingresos ya cobrados.</span> : buttons}</span>
+              )}
+              {rebels.length > 0 && garrison.length > 0 && (
+                <span className="items__actions">
+                  <button type="button" className="button button--small button--primary" onClick={() => onRebellion(place.hex)}>
+                    Resolver la rebelión {placeName(place.hex, 'en')}
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

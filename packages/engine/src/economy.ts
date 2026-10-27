@@ -12,6 +12,7 @@ import { hexKey, neighbors, type Hex } from './hex.ts';
 import type { MapTerrain } from './movement.ts';
 import { isIncomePlace, PLACES, placeAt, type Place } from './places.ts';
 import type { Alignment, GameState, PlayerId, Unit } from './state.ts';
+import { isRebelHeld, taxMultiplier } from './taxes.ts';
 import { UNIT_TYPES, unitType, type UnitType } from './units.ts';
 
 // --- Atrición (regla 14) ---------------------------------------------------
@@ -61,10 +62,15 @@ export interface Income {
   readonly places: readonly Place[];
 }
 
-/** GT al mes de un jugador: la suma del valor de sus ciudades y pueblos (regla 17). */
-export function incomeOf(state: GameState, playerId: PlayerId): Income {
-  const places = controlledPlaces(state, playerId).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
-  return { total: places.reduce((sum, p) => sum + p.value, 0), places };
+/**
+ * GT al mes de un jugador: la suma del valor de sus ciudades y pueblos (regla 17). Una ciudad en manos de los rebeldes no da nada
+ * hasta que se recupere (Avanzado, regla 2a), y con `taxed` cuentan los impuestos extra cobrados este mes (Avanzado, regla 1).
+ */
+export function incomeOf(state: GameState, playerId: PlayerId, taxed = true): Income {
+  const places = controlledPlaces(state, playerId)
+    .filter((p) => !isRebelHeld(state, p.hex))
+    .sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+  return { total: places.reduce((sum, p) => sum + p.value * (taxed ? taxMultiplier(state, p.hex) : 1), 0), places };
 }
 
 export interface ControlChange {
@@ -122,6 +128,7 @@ export function hiringPlaceProblem(state: GameState, playerId: PlayerId, hex: He
   const place = placeAt(hex);
   if (!place || place.kind !== 'city') return 'Las tropas se contratan en una ciudad.';
   if (state.control[hexKey(hex)] !== playerId) return `${place.name} no es de ${state.players[playerId]?.name ?? playerId}: solo se contrata en ciudades que controlas.`;
+  if (isRebelHeld(state, hex)) return `${place.name} está en manos de los rebeldes: no se contrata hasta recuperarla (Avanzado, regla 2a).`;
   return null;
 }
 
@@ -210,5 +217,5 @@ export const searchIsLive = (search: { readonly turn: number; readonly found: bo
 
 /** Hexes de un jugador donde puede contratar tropas corrientes: sus ciudades. */
 export function hiringCities(state: GameState, playerId: PlayerId): Place[] {
-  return controlledPlaces(state, playerId).filter((p) => p.kind === 'city');
+  return controlledPlaces(state, playerId).filter((p) => p.kind === 'city' && !isRebelHeld(state, p.hex));
 }

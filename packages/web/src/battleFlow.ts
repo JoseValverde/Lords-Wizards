@@ -28,6 +28,7 @@ import {
   lossesFor,
   otherSide,
   possibleAttackers,
+  rebellionBattle,
   retreatHexes,
   ringProblem,
   unitType,
@@ -81,7 +82,12 @@ export type Declaration = 'stay' | 'failed' | null;
 
 export interface Battle {
   readonly defenderHex: Hex;
-  readonly attacker: PlayerId;
+  /** Quién ataca; null si atacan los rebeldes de una ciudad (Avanzado, regla 2b). */
+  readonly attacker: PlayerId | null;
+  /** Contra qué jugador se ataca, cuando atacan los rebeldes: el dueño de la guarnición. */
+  readonly against?: PlayerId;
+  /** La batalla es la de una rebelión: la guarnición y los rebeldes de una ciudad, en el mismo hex. */
+  readonly rebellion?: true;
   /** Fichas que atacan; tras cada ronda, las que quedan. */
   readonly attackerIds: readonly UnitId[];
   /** Desde dónde atacaban: el defensor puede avanzar a ellos si el atacante se va. */
@@ -158,7 +164,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     : (battle?.attackerIds ?? []);
   // El duelo de Wizards desplaza la columna de toda la batalla (regla 8g).
   const odds: BattleOdds | null = battle
-    ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target, leaderShift: battle.duels.wizard?.shift ?? 0, items: battle.applied, wall: battle.wall })
+    ? battleOdds(state, map, alive(attackerIds), battle.defenderHex, { target: battle.target, leaderShift: battle.duels.wizard?.shift ?? 0, items: battle.applied, wall: battle.wall, ...(battle.against ? { against: battle.against } : {}) })
     : null;
   /** A quienes se ataca: las fichas del hex, o solo las de la ciudad si el atacante lo elige así. */
   const defenders = odds?.defenders ?? [];
@@ -233,7 +239,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
   const update = (change: Partial<Battle>) => setBattle((b) => (b ? { ...b, ...change } : b));
 
   /** Empieza una batalla contra un hex con todas las fichas vecinas del atacante. */
-  const start = (defenderHex: Hex, attacker: PlayerId) => {
+  const start = (defenderHex: Hex, attacker: PlayerId | null) => {
     const attackers = possibleAttackers(state, map, defenderHex, attacker);
     setBattle({
       defenderHex,
@@ -266,11 +272,53 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
   };
 
   /**
+   * Empieza la batalla de una rebelión (Avanzado, regla 2b): ataca la guarnición o los rebeldes, según la mayor diferencia, y con
+   * las dos negativas, la guarnición puede atacar o dejarlo.
+   */
+  const startRebellion = (hex: Hex) => {
+    const fight = rebellionBattle(state, map, hex);
+    if (!fight) {
+      setMessage('No hay rebeldes y guarnición en esa ciudad: si no hay fichas en ella, los rebeldes la han tomado y se les ataca desde fuera.');
+      return;
+    }
+    setBattle({
+      defenderHex: hex,
+      attacker: fight.attacker,
+      ...(fight.attacker === null ? { against: fight.owner } : {}),
+      rebellion: true,
+      attackerIds: fight.odds.attackers.map((u) => u.id),
+      attackerHexes: [],
+      target: 'hex',
+      round: 0,
+      step: 'setup',
+      roll: null,
+      declared: { attacker: null, defender: null },
+      retreat: null,
+      advance: null,
+      duels: { lord: null, wizard: null },
+      ring: { lord: [], wizard: [] },
+      asLord: [],
+      wall: [],
+      duelLosses: null,
+      applied: [],
+      itemsUsed: [],
+      legendsUsed: [],
+      itemLog: [],
+      note: fight.optional
+        ? 'Las dos diferencias son negativas: nadie puede atacar. Si quieres, la guarnición ataca igualmente; si no, cierra el combate y la rebelión sigue.'
+        : fight.attacker === null
+          ? `Los rebeldes atacan a la guarnición (diferencia ${fight.rebelDifference} contra ${fight.garrisonDifference}).`
+          : `La guarnición ataca a los rebeldes (diferencia ${fight.garrisonDifference} contra ${fight.rebelDifference}${fight.garrisonDifference === fight.rebelDifference ? ': con empate ataca la guarnición' : ''}).`,
+    });
+    setMessage(`Rebelión ${placeName(hex, 'en')}: combate de la guarnición contra los rebeldes.`);
+  };
+
+  /**
    * Declarar el ataque a una ciudad con leyenda (regla 10): se tiran sus defensas, se descubre la
    * leyenda y hay que atacar con todas las fichas disponibles.
    */
   const declareAttack = () => {
-    if (!battle) return;
+    if (!battle || battle.attacker === null) return;
     const city = placeName(battle.defenderHex, 'a');
     const events = run({ type: 'attackCity', hex: battle.defenderHex, attacker: battle.attacker }, (ev) => {
       const e = ev[0];
@@ -514,6 +562,17 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     }
     const attackersLeft = battle.attackerIds.filter((id) => state.units[id] && !attackerLosses.includes(id));
     const defendersLeft = defenders.filter((u) => !defenderLosses.includes(u.id));
+    // Rebelión: cuando cae un bando se acaba, sin avance: los rebeldes y la guarnición ya están en la ciudad (regla 2c).
+    if (battle.rebellion && (attackersLeft.length === 0 || defendersLeft.length === 0) && from !== 'item') {
+      const rebelsAttack = battle.attacker === null;
+      const rebelsFell = rebelsAttack ? attackersLeft.length === 0 : defendersLeft.length === 0;
+      update({
+        attackerIds: attackersLeft,
+        step: 'over',
+        note: attackersLeft.length === 0 && defendersLeft.length === 0 ? 'Han caído los dos bandos.' : rebelsFell ? 'Los rebeldes han caído: la ciudad vuelve a su dueño y a dar ingresos.' : 'La guarnición ha caído: los rebeldes se quedan con la ciudad hasta que se recupere (regla 2c).',
+      });
+      return;
+    }
     if (attackersLeft.length === 0 && defendersLeft.length === 0) {
       update({ attackerIds: [], step: 'over', note: 'Han caído los dos bandos.' });
     } else if (defendersLeft.length === 0 && unitsAt(state, battle.defenderHex).some((u) => u.owner !== battle.attacker && u.carrier === undefined && !defenderLosses.includes(u.id))) {
@@ -524,7 +583,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
         attackerIds: attackersLeft,
         step: 'advance',
         advance: { side: 'attacker', into: [battle.defenderHex] },
-        note: `El defensor ha caído.${resolveLegend(battle.defenderHex, battle.attacker)} El atacante puede avanzar al hex que defendía.`,
+        note: `El defensor ha caído.${battle.attacker === null ? '' : resolveLegend(battle.defenderHex, battle.attacker)} El atacante puede avanzar al hex que defendía.`,
       });
     } else if (attackersLeft.length === 0) {
       update({
@@ -618,6 +677,11 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     }
     if (stranded.length > 0) {
       run({ type: 'removeUnits', unitIds: stranded }, () => `${stranded.length === 1 ? 'Una ficha no tenía' : `${stranded.length} fichas no tenían`} adónde retirarse y cae${stranded.length === 1 ? '' : 'n'}.`);
+    }
+    // Rebelión: la guarnición que sale deja la ciudad a los rebeldes (regla 2c).
+    if (battle.rebellion) {
+      update({ step: 'over', retreat: null, note: 'La guarnición ha salido de la ciudad: los rebeldes se quedan con ella hasta que se recupere (regla 2c).' });
+      return;
     }
     // Tras un pánico, las fichas que no se retiran (las del castillo, las defensas) siguen combatiendo.
     if (battle.retreat.panic) {
@@ -721,6 +785,7 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     canWithdraw: (side: Side) =>
       side === 'attacker' ? canTryWithdraw(odds?.attackers ?? []) : canTryWithdraw(defenders),
     start,
+    startRebellion,
     declareAttack,
     duels,
     nextDuel,

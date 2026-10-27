@@ -46,6 +46,8 @@ export interface Unit {
   readonly studySince?: number;
   /** Ficha arrebatada por un pergamino de control (regla 21d): de quién era. Se quita al acabar el combate. */
   readonly controlled?: { readonly from: PlayerId | null };
+  /** Tropa rebelde de una ciudad a la que su dueño ha cobrado demasiados impuestos (Avanzado, regla 2): sin dueño, como las defensas. */
+  readonly rebel?: true;
   /** Guardia de un líder por un objeto (Túnicas de las Águilas y de los Halcones): se va al acabar el turno. */
   readonly guardOf?: UnitId;
   /** Elementales de una Jarra (hoja MIT, JOE): no caen en combate normal, solo en el mágico; si caen, la jarra se quita. */
@@ -84,7 +86,8 @@ export interface SpecialSearch {
  */
 export interface BattleRecord {
   readonly turn: number;
-  readonly attacker: PlayerId;
+  /** Quién ataca; null cuando atacan los rebeldes de una ciudad (Avanzado, regla 2). */
+  readonly attacker: PlayerId | null;
   /** Rondas de combate tiradas; con 0, la batalla aún no ha empezado y los duelos van ahora. */
   readonly rounds: number;
   /** Duelos de líderes ya hechos en esta batalla. */
@@ -125,6 +128,19 @@ export interface Legend {
   readonly leader?: { readonly kind: 'lord' | 'wizard'; readonly level: number };
   /** Último turno en que se usó fuera de una batalla (invocar, construir, moverse): una vez por turno. */
   readonly usedTurn?: number;
+}
+
+/** Lo que salió al cobrar impuestos extra a una ciudad (Avanzado, regla 1): una vez por mes. */
+export interface TaxRecord {
+  /** Turno en que se cobró: los impuestos valen para los ingresos de ese turno. */
+  readonly turn: number;
+  readonly player: PlayerId;
+  /** Lo que declaró: el doble o el triple. */
+  readonly stated: 2 | 3;
+  /** Lo que sale en la tabla: multiplica el valor de la ciudad (x0 a x3). */
+  readonly times: 0 | 1 | 2 | 3;
+  /** Si la ciudad se ha rebelado. */
+  readonly rebellion: boolean;
 }
 
 export interface DiceRoll {
@@ -169,4 +185,8 @@ export interface GameState {
   readonly ended?: { readonly reason: EndReason; readonly winners: readonly PlayerId[] };
   /** La última batalla contra cada hex, por clave de hex (reglas 8f y 8g). */
   readonly battles: Readonly<Record<string, BattleRecord>>;
+  /** Si se juega el Avanzado: añade la fase de impuestos y lo que sigue (Fase 4). */
+  readonly advanced: boolean;
+  /** Impuestos extra cobrados a cada ciudad en su último mes, por clave de hex (Avanzado, regla 1). */
+  readonly taxes: Readonly<Record<string, TaxRecord>>;
 }

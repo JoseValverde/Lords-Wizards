@@ -37,12 +37,14 @@ import {
   reachableHexes,
   placeById as enginePlaceById,
   possibleAttackers,
+  rebellionBattle,
   replay,
   retreatHexes,
   ringProblem,
   stackReach,
   standings,
   summonableKinds,
+  taxProblem,
   toGameFile,
   turnInfo,
   unitType,
@@ -71,9 +73,10 @@ export interface Simulation {
 /**
  * Juega una partida de estreno en modo árbitro con dos jugadores sencillos. Con `withItems`, cada jugador se queda al
  * empezar los objetos de las ciudades de su alineamiento y los usa: se mueve con ellos, invoca, construye, lee pergaminos
- * de control, usa el Anillo de Poder en los duelos y los objetos de combate antes de cada ronda.
+ * de control, usa el Anillo de Poder en los duelos y los objetos de combate antes de cada ronda. Con `advanced`, cada
+ * jugador cobra impuestos dobles o triples a sus ciudades cuando acaba el mes y combate las rebeliones.
  */
-export function simulate(seed: string, turns: number, bot: 'march' | 'explore' = 'march', withItems = false): Simulation {
+export function simulate(seed: string, turns: number, bot: 'march' | 'explore' = 'march', withItems = false, advanced = false): Simulation {
 const issues: string[] = [];
 const lines: string[] = [];
 const log = (...parts: unknown[]) => lines.push(parts.join(' '));
@@ -112,6 +115,7 @@ if (withItems) {
   }
 }
 
+if (advanced) send({ type: 'setAdvanced', on: true });
 send({ type: 'setMode', mode: 'referee' });
 
 const ENEMY: Record<string, string> = { orden: 'caos', caos: 'orden' };
@@ -482,10 +486,75 @@ function hire(id: string): void {
   if (city && count > 0) send({ type: 'hireUnits', playerId: id, kind, hex: city.hex, count }, `${count} × ${kind} en ${city.name}`);
 }
 
-const ORDER = ['move', 'legends', 'combat', 'attrition', 'hire'];
+// --- Impuestos y rebeliones (solo con `advanced`) ------------------------------------
+
+/** Cobra el doble a la capital y el triple a las demás ciudades que pueda, y combate las rebeliones en las que hay guarnición. */
+function taxes(id: string): void {
+  const cities = incomeOf(state(), id, false).places.filter((p) => p.kind === 'city');
+  for (const place of cities) {
+    const stated = place.capital ? 2 : 3;
+    if (taxProblem(state(), id, place.hex, stated) !== null) continue;
+    if (!send({ type: 'taxCity', playerId: id, hex: place.hex, stated }, place.name)) continue;
+    const e = lastEvents().find((x) => x.type === 'CityTaxed');
+    log(`  ${id} cobra ${stated === 2 ? 'el doble' : 'el triple'} a ${place.name}: dado ${e?.type === 'CityTaxed' ? `${e.die}, x${e.times}${e.rebellion ? '*' : ''}${e.rebelDie ? `, rebeldes ${e.rebelDie}` : ''}` : '?'}`);
+    if (rebellionBattle(state(), WORLD, place.hex)) fightRebellion(place.hex);
+  }
+}
+
+/** La batalla de una rebelión: ataca quien dice la mesa, con los duelos antes de la primera ronda. Si nadie puede atacar, la guarnición lo deja. */
+function fightRebellion(hex: Hex): void {
+  log(`  rebelión en ${hexKey(hex)}`);
+  for (let round = 1; round <= 12; round++) {
+    const fight = rebellionBattle(state(), WORLD, hex);
+    if (!fight) return;
+    if (fight.optional) {
+      log('    nadie puede atacar: la guarnición lo deja');
+      return;
+    }
+    let odds = fight.odds;
+    const side = (units: readonly Unit[]) => ({ attackerIds: units.map((u) => u.id) });
+    void side;
+    if (round === 1) {
+      for (const kind of ['lord', 'wizard'] as const) {
+        const now = rebellionBattle(state(), WORLD, hex);
+        if (!now || now.optional) break;
+        odds = now.odds;
+        const duel = dispatch(game, { type: 'fightLeaders', kind, attacker: now.attacker, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round: 0 });
+        if (!duel.ok) continue;
+        game = duel.game;
+        const e = duel.events[0]!;
+        if (e.type === 'LeadersEngaged') {
+          const fighters = (units: readonly Unit[]) => units.filter((u) => u.kind !== 'lord' && u.kind !== 'wizard' && u.immune === undefined);
+          const att = fighters(odds.attackers).sort((a, b) => (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, e.attackerLoss);
+          const def = fighters(odds.defenders).sort((a, b) => (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, e.defenderLoss);
+          if (att.length + def.length > 0) send({ type: 'removeUnits', unitIds: [...att, ...def].map((u) => u.id) });
+        }
+      }
+      const after = rebellionBattle(state(), WORLD, hex);
+      if (!after) return;
+      odds = after.odds;
+      if (after.optional) return;
+    }
+    const current = rebellionBattle(state(), WORLD, hex);
+    if (!current || current.optional) return;
+    odds = current.odds;
+    if (!send({ type: 'rollRound', attacker: current.attacker, attackerIds: odds.attackers.map((u) => u.id), defenderIds: odds.defenders.map((u) => u.id), round, purpose: `rebelión ronda ${round}` }, 'rebelión')) return;
+    const die = state().lastRoll!.values[0]!;
+    const mortal = (units: readonly Unit[]) => units.filter((u) => u.immune === undefined);
+    const result = lossesFor(crtResult(odds.column, die), mortal(odds.attackers).length, mortal(odds.defenders).length);
+    const isLeader = (u: Unit) => u.kind === 'lord' || u.kind === 'wizard';
+    const att = [...mortal(odds.attackers)].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.attack ?? 0) - (unitType(b.kind)?.attack ?? 0)).slice(0, result.attacker).map((u) => u.id);
+    const def = [...mortal(odds.defenders)].sort((a, b) => Number(isLeader(a)) - Number(isLeader(b)) || (unitType(a.kind)?.defense ?? 0) - (unitType(b.kind)?.defense ?? 0)).slice(0, result.defender).map((u) => u.id);
+    log(`    ronda ${round} (${current.attacker ?? 'rebeldes'} ataca): ${odds.attack} contra ${odds.defense}, columna ${odds.columnLabel}, dado ${die}: pierde ${att.length}/${def.length}`);
+    if (att.length + def.length > 0) send({ type: 'removeUnits', unitIds: [...att, ...def] });
+  }
+}
+
+const ORDER = ['move', 'legends', 'combat', 'attrition', 'tax', 'hire'];
 function phase(id: string, target: string): void {
-  // Si ese turno no hay esa fase (la atrición, casi siempre), se va a la siguiente que haya.
-  const wanted = turnInfo(state().turn).attrition || target !== 'attrition' ? target : 'hire';
+  // Si ese turno no hay esa fase (la atrición casi siempre, los impuestos fuera del Avanzado), se va a la siguiente que haya.
+  const info = turnInfo(state().turn);
+  const wanted = target === 'attrition' && !info.attrition ? (advanced && info.endsMonth ? 'tax' : 'hire') : target === 'tax' && !(advanced && info.endsMonth) ? 'hire' : target;
   let guard = 0;
   while (ORDER.indexOf(state().phase) < ORDER.indexOf(wanted) && state().phase !== 'done' && guard++ < 8) {
     if (!send({ type: 'nextPhase' }, `hacia ${wanted}`)) break;
@@ -509,6 +578,8 @@ for (let t = 0; t < turns; t++) {
     fight(id);
     phase(id, 'attrition');
     economy(id);
+    phase(id, 'tax');
+    if (advanced && turnInfo(state().turn).endsMonth) taxes(id);
     phase(id, 'hire');
     if (state().turn !== 1) hire(id);
     if (!send({ type: 'endTurn' })) {
@@ -574,6 +645,11 @@ export function historyProblems(game: Game): string[] {
         if (event.reason === 'advance' && unit && hexDistance(unit.hex, event.to) > 1) problems.push(`${where}: un avance de más de un hex`);
         if (unit && event.mp !== undefined && unit.mpSpent + event.mp > movePoints(unit).move) problems.push(`${where}: ${unit.id} gasta más MP de los que tiene`);
         if (unit?.controlled && event.reason === undefined) problems.push(`${where}: se mueve una ficha arrebatada`);
+      }
+      if (event.type === 'CityTaxed') {
+        if (!before.advanced) problems.push(`${where}: se cobran impuestos sin el Avanzado`);
+        if (!turnInfo(before.turn).endsMonth) problems.push(`${where}: se cobran impuestos fuera del final de mes`);
+        if (event.rebellion && !entry.some((e) => e.type === 'UnitPlaced' && e.rebel === true)) problems.push(`${where}: una rebelión sin tropas rebeldes`);
       }
       if (event.type === 'TurnAdvanced') {
         const left = Object.values(before.units).filter((u) => u.controlled !== undefined);

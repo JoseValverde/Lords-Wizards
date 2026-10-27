@@ -31,6 +31,7 @@ it('órdenes al azar no rompen la partida, el historial ni el fichero', () => {
     const rnd = lcg(seed * 7919);
     const pick = <T,>(xs: readonly T[]): T | undefined => xs[Math.floor(rnd() * xs.length)];
     let game: Game = setupEstreno(`fuzz-${seed}`);
+    if (seed % 3 === 0) game = (dispatch(game, { type: 'setAdvanced', on: true }) as { game: Game }).game;
     if (seed % 2 === 0) game = dispatch(game, { type: 'setMode', mode: 'referee' }).ok ? (dispatch(game, { type: 'setMode', mode: 'referee' }) as { game: Game }).game : game;
     // Reparto de objetos: los de las ciudades pasan a los jugadores para que haya con qué probar.
     for (const l of Object.values(game.state.legends)) {
@@ -90,7 +91,20 @@ it('órdenes al azar no rompen la partida, el historial ni el fichero', () => {
       else if (r < 0.9 && held && leader) cmd = { type: 'buildCastle', legendId: held.id, leaderId: leader.id };
       else if (r < 0.94 && held && leader) cmd = { type: 'setMoveItem', legendId: held.id, leaderId: leader.id, ...(rnd() < 0.3 ? { mode: 'fly' as const } : {}) };
       else if (r < 0.96) cmd = { type: 'releaseControlled' };
-      else if (r < 0.98) cmd = { type: 'collectIncome', playerId: player };
+      else if (r < 0.97) cmd = { type: 'collectIncome', playerId: player };
+      else if (r < 0.985) {
+        const city = pick(Object.keys(s.control).filter((k) => s.control[k] === player));
+        if (city) { const [q, rr] = city.split(',').map(Number) as [number, number]; cmd = { type: 'taxCity', playerId: player, hex: { q, r: rr }, stated: rnd() < 0.5 ? 2 : 3 }; }
+      } else if (r < 0.99) {
+        const rebel = units.find((u) => u.rebel === true);
+        const mine = rebel && units.filter((u) => u.owner !== null && u.rebel !== true && u.hex.q === rebel.hex.q && u.hex.r === rebel.hex.r);
+        if (rebel && mine && mine.length > 0) {
+          const sd = { attackerIds: rnd() < 0.5 ? mine.map((u) => u.id) : units.filter((u) => u.rebel === true && u.hex.q === rebel.hex.q && u.hex.r === rebel.hex.r).map((u) => u.id) };
+          const rebelIds = units.filter((u) => u.rebel === true && u.hex.q === rebel.hex.q && u.hex.r === rebel.hex.r).map((u) => u.id);
+          const attackerIsRebel = sd.attackerIds[0] === rebelIds[0];
+          cmd = { type: 'rollRound', attacker: attackerIsRebel ? null : mine[0]!.owner!, attackerIds: sd.attackerIds, defenderIds: attackerIsRebel ? mine.map((u) => u.id) : rebelIds, round: 1 };
+        }
+      }
       else if (unit) cmd = { type: 'removeUnits', unitIds: [unit.id] };
       if (!cmd) continue;
       let result;

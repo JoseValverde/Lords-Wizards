@@ -525,6 +525,8 @@ export function App() {
             turn={state.turn}
             mode={state.mode}
             onMode={(mode) => run({ type: 'setMode', mode }, () => (mode === 'referee' ? 'Modo árbitro: la mesa hace cumplir el orden de las fases y de los jugadores.' : 'Modo consejo: la mesa calcula y avisa, y deja hacer.'))}
+            advanced={state.advanced}
+            onAdvanced={(on) => run({ type: 'setAdvanced', on }, () => (on ? 'Avanzado: al acabar cada mes hay una fase de impuestos.' : 'Solo el Básico: sin fase de impuestos.'))}
             flow={activeId ? { player: ownerName(activeId), phase: state.phase } : null}
             onPhase={(id) => run({ type: 'setPhase', phase: id }, () => `Fase marcada: ${PHASE_NAMES[id].toLowerCase()}.`)}
             onNextPhase={() => run({ type: 'nextPhase' }, () => 'Siguiente fase.')}
@@ -532,7 +534,7 @@ export function App() {
             hints={hints}
             onOpenRule={openRule}
           />
-          <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
+          <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onRebellion={combat.startRebellion} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
           {selectedHex && (
             <StackInspector
               hex={selectedHex}

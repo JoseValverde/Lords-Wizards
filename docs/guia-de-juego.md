@@ -8,7 +8,7 @@ La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Algunos objetos mágicos:** la Túnica de los Ojos (explorar una leyenda sin tirar dado: en el Básico se descubre sin tirar), las de la Astucia y el Conocimiento y los Anillos del Carisma y del Conocimiento (regatear y crear objetos, del Avanzado y las Opcionales). Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado. Todo lo demás de los objetos lo lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
+- **Algunos objetos mágicos:** la Túnica de los Ojos (explorar una leyenda sin tirar dado: en el Básico se descubre sin tirar), las de la Astucia y el Conocimiento y los Anillos del Carisma y del Conocimiento (regatear y crear objetos, del Avanzado y las Opcionales). Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado y llegará más adelante. Del Avanzado, la mesa ya lleva los [impuestos y las rebeliones](#impuestos-y-rebeliones-avanzado). Todo lo demás de los objetos lo lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
@@ -74,6 +74,8 @@ Arriba del panel eliges cómo trabaja la mesa. Se puede cambiar en cualquier mom
 3. **Combate.** Mira cómo se resuelve en [Combate](#combate).
 4. **Atrición**, solo en los turnos 6, 12 y 18 de cada año, y antes de cobrar y contratar: las tropas que contrates ese turno no la sufren. La pista de turnos marca esas casillas y el panel lo avisa. Se hace en el panel *Economía* (ver [Economía](#economía)).
 5. **Contratación.** Si el turno cierra el mes, cobra primero los ingresos de tus ciudades y pueblos. Después contrata tropas en tus ciudades y busca unidades especiales con un líder. Todo en el panel *Economía*.
+
+6. **Impuestos** (fase opcional que va entre la atrición y la contratación), solo con el Avanzado y al acabar el mes: va antes de cobrar los ingresos (ver [Impuestos y rebeliones](#impuestos-y-rebeliones-avanzado)). En el panel *Qué puedes hacer* el interruptor *Básico / Avanzado* añade esta fase; sin el Avanzado no existe.
 
 Debajo de las fases, el panel avisa de lo que trae el turno siguiente: si se cobran ingresos, si hay atrición o si empieza año.
 
@@ -211,6 +213,16 @@ No cuentan para la atrición ni la sufren los líderes, las unidades especiales,
 ### Ingresos
 
 Al acabar el mes (turnos 2, 4, 6…) pulsa *Cobrar*: la mesa suma el valor de tus ciudades y pueblos. Se cobra una vez por mes y jugador, después de la atrición; el mes que no cobras no se acumula.
+
+### Impuestos y rebeliones (Avanzado)
+
+Con el interruptor *Avanzado* del panel *Qué puedes hacer*, al acabar el mes puedes apretar a tus ciudades antes de cobrar (reglas 1 y 2 del Avanzado). En el panel *Economía*, cada ciudad propia —no los pueblos— tiene dos botones: *Doble* y *Triple*.
+
+- La mesa tira un dado y lo lee en la **hoja de impuestos** (la tabla se abre desde el panel): puedes cobrar el doble, el simple o nada, y algunos resultados, marcados con asterisco, traen una **rebelión**. Cada ciudad se cobra una vez por mes y antes de los ingresos.
+- Cuando hay rebelión, otro dado por el valor de la ciudad da la fuerza de los **rebeldes**: fichas de defensa sin dueño que aparecen en la ciudad (bajo el castillo si lo hay y no hay nadie dentro).
+- Una ciudad en manos de los rebeldes **no da ingresos ni deja contratar** y nadie pasa por ella hasta que se recupere.
+- Si tienes tropas en la ciudad, el botón *Resolver la rebelión* abre el combate: la guarnición y los rebeldes se miden y ataca el más fuerte (si los dos están igual, la guarnición). En modo árbitro no puedes dejar la fase de impuestos mientras quede un combate de rebelión obligatorio. Si los dos bandos están en desventaja, atacar es opcional.
+- Si no tienes tropas allí, la ciudad queda rebelde hasta que lleguen. Recuperarla es ganar la batalla contra los rebeldes.
 
 ### Contratar tropas
 
@@ -383,6 +395,8 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **Una unidad especial encontrada se contrata en ese turno o se pierde.** El reglamento solo lo dice de los dragones; la mesa lo aplica a todas.
 - **Las defensas de ciudad no se retiran ni sufren la atrición,** y el monstruo defiende con su fuerza impresa sin el +1 de la ciudad (reglas 10e y 22). Las defensas más débiles deberían caer primero (regla 10d); la mesa no lo exige.
 - **Nadie entra en una ciudad mientras haya fichas enemigas en ella,** aunque estén solo en el castillo. El reglamento sí lo permite (reglas 9d y 9e), pero eso llega más adelante.
+- **Los impuestos se leen de la imagen de la hoja** (página 80 del reglamento escaneado): la capa de texto no trae la tabla. Doble: ×2, ×2, ×2*, ×1*, ×1*, ×1*; triple: ×3, ×3*, ×1*, ×1*, ×1*, ×0*. Un asterisco es rebelión.
+- **La rebelión se combate con las reglas de la batalla** (columna, terreno despejado, castillo cuenta como ciudad), con los rebeldes como un bando sin dueño. Quedan sin hacer: el recuento de "fichas de impuestos" en el mapa (la mesa los apunta en el registro y en el panel *Economía*) y la tabla de rosquilla contra rebeldes.
 - **El duelo de líderes se hace una sola vez por batalla,** antes de la primera ronda. El reglamento lo sitúa "tras anunciar el combate" y no lo repite en cada ronda.
 - **Los líderes no cuentan como fichas de baja** en los duelos; si no hay tantas fichas como pide la tabla, caen todas (regla 8c.3).
 - **La Bola de Cristal suma 2 niveles de combate mágico a su Wizard.** La hoja dice que desplaza dos columnas la tabla de combate mágico, y en esa tabla las columnas son el dado; la mesa lo lee como una ventaja de dos niveles.

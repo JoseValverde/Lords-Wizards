@@ -15,7 +15,7 @@ export interface Phase {
  * después del combate y antes de cobrar y contratar (reglas 14 y 18), no al
  * final como en la hoja de fases.
  */
-export function phasesOf(turn: number): Phase[] {
+export function phasesOf(turn: number, advanced = false): Phase[] {
   const info = turnInfo(turn);
   const phases: Phase[] = [
     {
@@ -45,6 +45,15 @@ export function phasesOf(turn: number): Phase[] {
       rules: ['14'],
     });
   }
+  // En el Avanzado, al acabar el mes, se cobran impuestos extra a las ciudades antes de contratar (Avanzado, regla 1).
+  if (advanced && info.endsMonth) {
+    phases.push({
+      id: 'tax',
+      name: 'Impuestos',
+      how: 'Después de la atrición y antes de cobrar los ingresos: en el panel Economía, declaras el doble o el triple en las ciudades que quieras y tiras. Con un asterisco, la ciudad se rebela: salen rebeldes (el dado por el valor de la ciudad) y hay que combatirlos con la guarnición.',
+      rules: ['tax', 'reb'],
+    });
+  }
   phases.push({
     id: 'hire',
     name: 'Contratación',
@@ -57,10 +66,10 @@ export function phasesOf(turn: number): Phase[] {
 }
 
 /** Lo que trae el turno siguiente, en una frase. */
-export function nextTurnNote(turn: number): string {
+export function nextTurnNote(turn: number, advanced = false): string {
   if (turn >= LAST_TURN) return 'Es el último turno: al acabarlo termina la partida.';
   const next = turnInfo(turn + 1);
-  const events = [next.endsMonth && 'al acabarlo se cobran los ingresos', next.attrition && 'hay atrición'].filter(Boolean);
+  const events = [next.endsMonth && (advanced ? 'al acabarlo se cobran los ingresos, con impuestos extra si quieres' : 'al acabarlo se cobran los ingresos'), next.attrition && 'hay atrición'].filter(Boolean);
   const when = `${next.year !== turnInfo(turn).year ? `Empieza el año ${next.year}. ` : ''}Turno ${next.turnOfYear}, ${next.monthName}`;
   return events.length > 0 ? `${when}: ${events.join(' y ')}.` : `${when}: sin ingresos ni atrición.`;
 }
@@ -69,6 +78,9 @@ interface TurnGuideProps {
   readonly turn: number;
   readonly mode: GameMode;
   readonly onMode: (mode: GameMode) => void;
+  /** Si se juega el Avanzado (Fase 4): añade los impuestos y lo que sigue. */
+  readonly advanced: boolean;
+  readonly onAdvanced: (on: boolean) => void;
   /** A quién le toca y en qué fase está; null si todavía no hay jugadores. */
   readonly flow: { readonly player: string; readonly phase: PhaseId } | null;
   /** Marca la fase a mano (solo en consejo). */
@@ -80,8 +92,8 @@ interface TurnGuideProps {
   readonly onOpenRule: (id: string) => void;
 }
 
-export function TurnGuide({ turn, mode, onMode, flow, onPhase, onNextPhase, onEndTurn, hints, onOpenRule }: TurnGuideProps) {
-  const phases = phasesOf(turn);
+export function TurnGuide({ turn, mode, onMode, advanced, onAdvanced, flow, onPhase, onNextPhase, onEndTurn, hints, onOpenRule }: TurnGuideProps) {
+  const phases = phasesOf(turn, advanced);
   const phase = flow?.phase ?? null;
   const order = phases.map((p) => p.id);
   return (
@@ -97,6 +109,21 @@ export function TurnGuide({ turn, mode, onMode, flow, onPhase, onNextPhase, onEn
         ))}
       </div>
       <p className="panel__hint guide__mode">{MODE_SUMMARIES[mode]}</p>
+      <div className="mode" role="radiogroup" aria-label="Reglas de la partida">
+        {([false, true] as const).map((on) => (
+          <button
+            key={String(on)}
+            type="button"
+            role="radio"
+            aria-checked={advanced === on}
+            className={advanced === on ? 'mode__option mode__option--on' : 'mode__option'}
+            onClick={() => advanced !== on && onAdvanced(on)}
+            title={on ? 'El Avanzado añade impuestos y rebeliones, y lo que vendrá en la Fase 4, sobre el Básico.' : 'Solo las reglas del Básico.'}
+          >
+            {on ? 'Avanzado' : 'Básico'}
+          </button>
+        ))}
+      </div>
       {flow && (
         <div className="guide__turn">
           <p className="guide__now">
@@ -147,7 +174,7 @@ export function TurnGuide({ turn, mode, onMode, flow, onPhase, onNextPhase, onEn
         </ul>
       )}
       <p className="guide__next">
-        <strong>Siguiente turno.</strong> {nextTurnNote(turn)}
+        <strong>Siguiente turno.</strong> {nextTurnNote(turn, advanced)}
       </p>
       <a className="rule-window__link guide__manual" href={GUIDE_URL} target="_blank" rel="noreferrer">
         Guía de juego ↗

@@ -16,7 +16,10 @@
 import { LAST_TURN, turnInfo } from './calendar.ts';
 import { incomeOf } from './economy.ts';
 import type { Command } from './events.ts';
+import { rebellionBattle } from './battle.ts';
 import { levelOf } from './leaders.ts';
+import { rebelsAt } from './taxes.ts';
+import { WORLD } from './world.ts';
 import type { GameState, PlayerId } from './state.ts';
 
 export type GameMode = 'council' | 'referee';
@@ -28,23 +31,33 @@ export const MODE_SUMMARIES: Readonly<Record<GameMode, string>> = {
   referee: 'La mesa hace cumplir el orden de las fases y de los jugadores, y no deja pasar de turno hasta que todos han acabado.',
 };
 
-export type PhaseId = 'move' | 'legends' | 'combat' | 'attrition' | 'hire' | 'done';
+export type PhaseId = 'move' | 'legends' | 'combat' | 'attrition' | 'tax' | 'hire' | 'done';
 
 export const PHASE_NAMES: Readonly<Record<PhaseId, string>> = {
   move: 'Movimiento',
   legends: 'Leyendas',
   combat: 'Combate',
   attrition: 'Atrición',
+  tax: 'Impuestos',
   hire: 'Contratación',
   done: 'Turno acabado',
 };
 
 /**
- * Las fases del turno de un jugador, en orden. La atrición va después del combate y antes de cobrar y
- * contratar (reglas 14 y 18), no al final como en la hoja de fases, y solo en los turnos 6, 12 y 18 de cada año.
+ * Las fases del turno de un jugador, en orden. La atrición va después del combate y antes de cobrar y contratar (reglas 14 y 18),
+ * no al final como en la hoja de fases, y solo en los turnos 6, 12 y 18 de cada año. En el Avanzado, los turnos que acaban el
+ * mes añaden la fase de impuestos, después de la atrición y antes de contratar (Avanzado, regla 1).
  */
-export function phasesFor(turn: number): readonly Exclude<PhaseId, 'done'>[] {
-  return turnInfo(turn).attrition ? ['move', 'legends', 'combat', 'attrition', 'hire'] : ['move', 'legends', 'combat', 'hire'];
+export function phasesFor(turn: number, advanced = false): readonly Exclude<PhaseId, 'done'>[] {
+  const info = turnInfo(turn);
+  return [
+    'move',
+    'legends',
+    'combat',
+    ...(info.attrition ? (['attrition'] as const) : []),
+    ...(advanced && info.endsMonth ? (['tax'] as const) : []),
+    'hire',
+  ];
 }
 
 /** El jugador al que le toca ahora, o null si todavía no hay jugadores. */
@@ -73,6 +86,22 @@ export function controlledPending(state: GameState): string | null {
   return n === 0 ? null : `${n === 1 ? 'Queda una ficha arrebatada' : `Quedan ${n} fichas arrebatadas`} por un pergamino de control: se quita${n === 1 ? '' : 'n'} del mapa al acabar el combate (regla 21d).`;
 }
 
+/**
+ * Si hay una rebelión por resolver en una ciudad del jugador (Avanzado, regla 2b): rebeldes y guarnición en el mismo hex y
+ * una batalla que no se puede dejar (alguien tiene diferencia de 0 o más).
+ */
+export function rebellionPending(state: GameState, player: PlayerId): string | null {
+  const hexes = new Map(Object.values(state.units).filter((u) => u.rebel === true).map((u) => [`${u.hex.q},${u.hex.r}`, u.hex]));
+  for (const hex of hexes.values()) {
+    if (rebelsAt(state, hex).length === 0) continue;
+    const fight = rebellionBattle(state, WORLD, hex);
+    if (fight && fight.owner === player && !fight.optional) {
+      return `${playerName(state, player)} tiene una rebelión por resolver en la ciudad del hex ${hex.q}, ${hex.r}: la guarnición y los rebeldes combaten antes de seguir (Avanzado, regla 2b).`;
+    }
+  }
+  return null;
+}
+
 /** Si el jugador aún no ha cobrado los ingresos del mes, que se pierden si no se cobran ahora (reglas 17 y 18). */
 export function incomePending(state: GameState, player: PlayerId): string | null {
   if (!turnInfo(state.turn).endsMonth || incomeOf(state, player).total === 0 || state.incomeTurn[player] === state.turn) return null;
@@ -86,7 +115,10 @@ export function incomePending(state: GameState, player: PlayerId): string | null
  */
 export function leaveProblem(state: GameState, player: PlayerId | null, scope: 'phase' | 'turn'): string | null {
   if (state.mode !== 'referee' || !player || state.phase === 'done') return null;
-  const order = phasesFor(state.turn);
+  const passesTax = state.advanced && phasesFor(state.turn, true).includes('tax') && (scope === 'turn' ? ['move', 'legends', 'combat', 'attrition', 'tax'].includes(state.phase) : state.phase === 'tax');
+  const rebellion = passesTax ? rebellionPending(state, player) : null;
+  if (rebellion) return rebellion;
+  const order = phasesFor(state.turn, state.advanced);
   const index = order.indexOf(state.phase);
   const attritionIndex = order.indexOf('attrition');
   const passesAttrition = attritionIndex >= 0 && (scope === 'turn' ? index <= attritionIndex : index === attritionIndex);
@@ -98,7 +130,7 @@ export function leaveProblem(state: GameState, player: PlayerId | null, scope: '
 
 /** La posición que sigue a una fase del jugador al que le toca: la fase siguiente, o su turno acabado y el del siguiente jugador. */
 export function followingPosition(state: GameState): Position {
-  const order = phasesFor(state.turn);
+  const order = phasesFor(state.turn, state.advanced);
   const index = order.indexOf(state.phase as Exclude<PhaseId, 'done'>);
   if (index >= 0 && index < order.length - 1) return { turnPlayer: state.turnPlayer, phase: order[index + 1]! };
   return afterTurn(state);
@@ -128,12 +160,15 @@ export function phaseProblem(state: GameState, command: Command): string | null 
   const ownerOf = (unitId: string): PlayerId | null => state.units[unitId]?.owner ?? null;
   const inPhase = (...phases: PhaseId[]) => phases.includes(state.phase);
   const turnOne = state.turn === 1 && state.phase === 'move';
+  // La batalla de una rebelión se libra en la fase de impuestos, en cuanto salen los rebeldes (Avanzado, regla 2b).
+  const rebelFight = (ids: readonly string[]) => ids.some((id) => state.units[id]?.rebel === true);
+  const fightPhase = (ids: readonly string[]) => inPhase('combat') || (inPhase('tax') && rebelFight(ids));
   const wrongPlayer = (player: PlayerId | null, what: string): string | null =>
     player !== null && player !== active ? `Es el turno de ${who}: ${what} ${ACTIVE_ONLY}.` : null;
 
   switch (command.type) {
     case 'moveUnits': {
-      if (command.reason !== undefined) return inPhase('combat') ? null : `${now}: la retirada y el avance son del combate.`;
+      if (command.reason !== undefined) return inPhase('combat', 'tax') ? null : `${now}: la retirada y el avance son del combate.`;
       if (!inPhase('move')) return `${now}: mover es de la fase de movimiento.`;
       return wrongPlayer(ownerOf(command.unitIds[0] ?? ''), 'mover fichas');
     }
@@ -148,11 +183,11 @@ export function phaseProblem(state: GameState, command: Command): string | null 
     case 'attackCity':
       return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: atacar es de la fase de combate.`;
     case 'fightLeaders':
-      return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los duelos de líderes son de la fase de combate.`;
+      return fightPhase([...command.attackerIds, ...command.defenderIds]) ? wrongPlayer(command.attacker, 'atacar') : `${now}: los duelos de líderes son de la fase de combate.`;
     case 'rollRound':
-      return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: las rondas de combate son de la fase de combate.`;
+      return fightPhase([...command.attackerIds, ...command.defenderIds]) ? wrongPlayer(command.attacker, 'atacar') : `${now}: las rondas de combate son de la fase de combate.`;
     case 'useItem':
-      return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los objetos mágicos se usan en la batalla, en la fase de combate.`;
+      return fightPhase([...command.attackerIds, ...command.defenderIds]) ? wrongPlayer(command.attacker, 'atacar') : `${now}: los objetos mágicos se usan en la batalla, en la fase de combate.`;
     case 'summon':
     case 'buildCastle':
       return inPhase('hire') || turnOne ? wrongPlayer(ownerOf(command.leaderId), command.type === 'summon' ? 'invocar' : 'construir') : `${now}: invocar y construir con objetos son de la fase de contratación.`;
@@ -166,6 +201,8 @@ export function phaseProblem(state: GameState, command: Command): string | null 
       return inPhase('combat') ? null : `${now}: las fichas arrebatadas se quitan al acabar el combate.`;
     case 'setMoveItem':
       return inPhase('move') ? wrongPlayer(ownerOf(command.leaderId), 'mover') : `${now}: los objetos de movimiento se usan en la fase de movimiento.`;
+    case 'taxCity':
+      return inPhase('tax') ? wrongPlayer(command.playerId, 'cobrar impuestos') : `${now}: los impuestos tienen su fase, después de la atrición y antes de contratar.`;
     case 'rollAttrition':
     case 'applyAttrition':
       return inPhase('attrition') ? wrongPlayer(command.playerId, 'la atrición') : `${now}: la atrición tiene su fase, después del combate y antes de contratar.`;
@@ -185,7 +222,7 @@ export function phaseProblem(state: GameState, command: Command): string | null 
 
 /** Órdenes que dependen de la fase: cuando todos han acabado su turno ya no se hacen. */
 function isPhased(command: Command): boolean {
-  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
+  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'taxCity', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
 }
 
 // --- Cómo se gana (regla 16) -------------------------------------------------------
@@ -222,7 +259,7 @@ export function standings(state: GameState): Standing[] {
       playerId: id,
       leaders: mine.length,
       levels: mine.reduce((sum, u) => sum + levelOf(u), 0),
-      income: incomeOf(state, id).total,
+      income: incomeOf(state, id, false).total,
       items: Object.values(state.legends).filter((l) => l.place.at === 'player' && l.place.playerId === id && l.counter.kind === 'item' && l.counter.alignment === alignment).length,
       gold: state.players[id]!.gold,
     };

@@ -13,6 +13,7 @@ import { CRT, CRT_COLUMNS, crtColumnIndex, shiftColumn, type CombatResult } from
 import { hexEquals, hexKey, neighbors, type Hex } from './hex.ts';
 import { blockedFor, type MapTerrain, unitMoveMode } from './movement.ts';
 import { placeAt } from './places.ts';
+import { garrisonAt, rebelsAt } from './taxes.ts';
 import { unitsAt } from './stacks.ts';
 import { isFleet } from './transport.ts';
 import type { GameState, PlayerId, Unit, UnitId } from './state.ts';
@@ -110,14 +111,19 @@ export function canAttackAcross(map: MapTerrain, from: Hex, to: Hex): boolean {
  */
 export function canAttackFrom(state: GameState, map: MapTerrain, unit: Unit, defenderHex: Hex): boolean {
   if (!hexEquals(unit.hex, defenderHex)) return canAttackAcross(map, unit.hex, defenderHex);
+  // Rebelión (Avanzado, regla 2b): la guarnición y los rebeldes de una ciudad se atacan desde el mismo hex.
+  const here = Object.values(state.units).filter((e) => hexEquals(e.hex, defenderHex) && e.carrier === undefined);
+  if (unit.rebel) return here.some((e) => e.owner !== null && e.rebel !== true);
+  if (unit.owner !== null && here.some((e) => e.rebel === true)) return true;
   if (!castleAt(state, defenderHex) || unit.owner === null) return false;
   return Object.values(state.units).some((e) => hexEquals(e.hex, defenderHex) && e.owner !== unit.owner && e.owner !== null && e.carrier === undefined && (e.inCastle === true) !== (unit.inCastle === true));
 }
 
 /** Fichas de un jugador que pueden atacar un hex: las de los hexes vecinos, salvo a través de un acantilado, y las del mismo hex que están frente a las de otro jugador (regla 9f). */
-export function possibleAttackers(state: GameState, map: MapTerrain, defenderHex: Hex, attacker: PlayerId): Unit[] {
+export function possibleAttackers(state: GameState, map: MapTerrain, defenderHex: Hex, attacker: PlayerId | null): Unit[] {
   return Object.values(state.units)
-    .filter((u) => u.owner === attacker && u.carrier === undefined && canAttackFrom(state, map, u, defenderHex))
+    // Con `null` atacan los rebeldes de una ciudad (Avanzado, regla 2b).
+    .filter((u) => (attacker === null ? u.rebel === true : u.owner === attacker) && u.carrier === undefined && canAttackFrom(state, map, u, defenderHex))
     .sort((a, b) => b.z - a.z);
 }
 
@@ -169,8 +175,10 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   const insiders = hasCastle ? theirs.filter((u) => u.inCastle) : theirs.filter((u) => walledIds.has(u.id));
   const outsiders = theirs.filter((u) => !insiders.includes(u));
 
+  // Rebelión (Avanzado, regla 2b): los rebeldes y la guarnición de una ciudad combaten desde el mismo hex como fichas de fuera.
+  const rebelFight = attackers.some((u) => hexEquals(u.hex, defenderHex)) && (attackers.some((u) => u.rebel === true) || theirs.some((u) => u.rebel === true));
   // Los atacantes de dentro: las fichas de la ciudad contra el castillo, o las del castillo contra la ciudad (regla 9f).
-  const fromInside = attackers.some((u) => hexEquals(u.hex, defenderHex));
+  const fromInside = !rebelFight && attackers.some((u) => hexEquals(u.hex, defenderHex));
   const fromOutside = attackers.some((u) => !hexEquals(u.hex, defenderHex));
   const insideAttackers = attackers.filter((u) => hexEquals(u.hex, defenderHex));
   const castleAttacks = insideAttackers.length > 0 && insideAttackers.every((u) => u.inCastle === true);
@@ -195,11 +203,14 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   }
   if (fromInside && !castleAttacks && !cityAttacks) problems.push('Las fichas de dentro tienen que ser todas del castillo o todas de la ciudad (regla 9f).');
 
-  const terrain = map.terrainAt(defenderHex) ?? 'clear';
+  // En una rebelión no cuenta el terreno de la ciudad (regla 2b).
+  const terrain = rebelFight ? 'clear' : (map.terrainAt(defenderHex) ?? 'clear');
   // Una flota en un puerto no recibe la ventaja del terreno, y una flota no recibe bonos de líder (regla 8d).
   const fleetsOnly = defenders.length > 0 && defenders.every(isFleet);
   const defendersInCastle = defenders.length > 0 && defenders.every((u) => u.inCastle === true) && hasCastle;
-  const position: DefensePosition = defendersInCastle || (!fromInside && insiders.length > 0 && !onlyCity) ? 'castle' : terrain === 'city' && !fleetsOnly ? 'city' : 'open';
+  // Si toda la guarnición está en el castillo, los rebeldes que atacan desde ahí reciben la ventaja de la ciudad (regla 2b.2).
+  const garrisonInCastle = rebelFight && attackers.every((u) => u.inCastle === true && u.rebel !== true);
+  const position: DefensePosition = defendersInCastle || (!fromInside && insiders.length > 0 && !onlyCity) ? 'castle' : (terrain === 'city' && !fleetsOnly) || garrisonInCastle ? 'city' : 'open';
   // Rosquilla: la ciudad, atacada a la vez desde el castillo y desde fuera, pierde el +1 (regla 9i).
   const doughnut = castleAttacks && fromOutside && position === 'city';
 
@@ -258,6 +269,7 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
   if (walledIds.size > 0 && position === 'castle') {
     reasons.push(`${wallBuilderOf(state, theirs, attackerUnits)?.name}: castillo provisional para ${walledIds.size === 1 ? 'una ficha' : `${walledIds.size} fichas`}, con el +1 y las dos columnas del castillo; no vale como castillo para nada más (hoja MIT).`);
   }
+  if (rebelFight) reasons.push(`Rebelión: ${attackers.some((u) => u.rebel === true) ? 'los rebeldes atacan a la guarnición' : 'la guarnición ataca a los rebeldes'}; el terreno de la ciudad no cuenta${garrisonInCastle ? ', salvo que los rebeldes reciben la ventaja de la ciudad porque toda la guarnición está en el castillo' : ''} (regla 2b).`);
   if (onlyCity) reasons.push(`Solo se ataca a las fichas de la ciudad: las ${insiders.length} del castillo no combaten (regla 9h).`);
   if (mixed && !onlyCity) reasons.push('Se ataca a todo el hex, castillo incluido (regla 9h).');
   if (defenders.some(isMonster)) reasons.push('El monstruo defiende con su fuerza impresa y no recibe el +1 de la ciudad; su ataque no cuenta en el Básico (reglas 10e y 22).');
@@ -285,6 +297,49 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
     results: CRT[column]!,
     reasons,
     problems,
+  };
+}
+
+/**
+ * La batalla de una rebelión entre la guarnición de una ciudad y las tropas rebeldes (Avanzado, reglas 2b y 2b.1): se comparan
+ * las diferencias de los dos ataques y ataca el que tenga la mayor; con empate, la guarnición. Si las dos son negativas, nadie
+ * puede atacar y el dueño de la guarnición decide si ataca así (`optional`).
+ */
+export interface RebellionBattle {
+  /** El dueño de la guarnición. */
+  readonly owner: PlayerId;
+  readonly garrison: readonly Unit[];
+  readonly rebels: readonly Unit[];
+  /** Quién ataca: el dueño de la guarnición, o null si atacan los rebeldes. */
+  readonly attacker: PlayerId | null;
+  /** La batalla tal como se plantea con ese atacante. */
+  readonly odds: BattleOdds;
+  /** Las diferencias de la guarnición contra los rebeldes y de los rebeldes contra la guarnición. */
+  readonly garrisonDifference: number;
+  readonly rebelDifference: number;
+  /** Las dos diferencias son negativas: la guarnición puede atacar o dejarlo. */
+  readonly optional: boolean;
+}
+
+export function rebellionBattle(state: GameState, map: MapTerrain, hex: Hex): RebellionBattle | null {
+  const rebels = rebelsAt(state, hex).filter((u) => u.carrier === undefined);
+  const garrison = garrisonAt(state, hex);
+  const owner = garrison[0]?.owner;
+  if (rebels.length === 0 || owner === undefined || owner === null) return null;
+  const mine = garrison.filter((u) => u.owner === owner);
+  const byGarrison = battleOdds(state, map, mine.map((u) => u.id), hex);
+  const byRebels = battleOdds(state, map, rebels.map((u) => u.id), hex, { against: owner });
+  const optional = byGarrison.difference < 0 && byRebels.difference < 0;
+  const garrisonAttacks = optional || byGarrison.difference >= byRebels.difference;
+  return {
+    owner,
+    garrison: mine,
+    rebels,
+    attacker: garrisonAttacks ? owner : null,
+    odds: garrisonAttacks ? byGarrison : byRebels,
+    garrisonDifference: byGarrison.difference,
+    rebelDifference: byRebels.difference,
+    optional,
   };
 }
 

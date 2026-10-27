@@ -57,6 +57,20 @@ describe('partida simulada en modo árbitro', () => {
     }
   });
 
+  it('Avanzado: cobran impuestos, hay rebeliones y se combaten sin atascos', () => {
+    const total = new Map<string, number>();
+    for (const [seed, bot] of [['tax-1', 'march'], ['tax-2', 'explore'], ['tax-3', 'march'], ['tax-4', 'explore'], ['tax-5', 'march'], ['tax-6', 'explore']] as const) {
+      const sim = simulate(seed, 54, bot, false, true);
+      expect(sim.issues, `${seed} ${bot}`).toEqual([]);
+      expect(historyProblems(sim.game), `${seed} ${bot}`).toEqual([]);
+      for (const e of sim.game.history.flat()) {
+        const key = e.type === 'CityTaxed' && e.rebellion ? 'rebellion' : e.type === 'DiceRolled' && e.round?.attacker === null ? 'rebel-round' : e.type;
+        total.set(key, (total.get(key) ?? 0) + 1);
+      }
+    }
+    for (const key of ['AdvancedSet', 'CityTaxed', 'rebellion']) expect(total.get(key) ?? 0, key).toBeGreaterThan(0);
+  });
+
   it('las comprobaciones del historial detectan una retirada de más de tres hexes y un movimiento de más', () => {
     let game: Game = createGame('comprobaciones');
     for (const c of [

@@ -62,6 +62,7 @@ import {
 } from './leaders.ts';
 import { isIncomePlace, placeAt } from './places.ts';
 import { rollDice, rollDie, seedRng } from './rng.ts';
+import { rebelPlacement, rebelStrength, rebelUnits, taxOutcome, taxProblem } from './taxes.ts';
 import { ALIGNMENTS, type BattleRecord, type GameState, type Legend, type Player, type Unit, type UnitId } from './state.ts';
 import { isUnitKind, unitType } from './units.ts';
 
@@ -751,6 +752,32 @@ export function decide(state: GameState, command: Command): DecideResult {
       });
     }
 
+    case 'setAdvanced': {
+      if (typeof command.on !== 'boolean') return fail('El Avanzado se activa o se quita.');
+      if (state.advanced === command.on) return fail(`El Avanzado ya está ${command.on ? 'activado' : 'quitado'}.`);
+      return ok({ type: 'AdvancedSet', on: command.on });
+    }
+
+    case 'taxCity': {
+      const player = state.players[command.playerId];
+      if (!player) return fail(`No hay ningún jugador "${command.playerId}".`);
+      if (!isHex(command.hex)) return fail('Hex no válido.');
+      const problem = taxProblem(state, player.id, command.hex, command.stated);
+      if (problem) return fail(problem);
+      const place = placeAt(command.hex)!;
+      const [die, afterDie] = rollDie(state.rng);
+      const outcome = taxOutcome(command.stated, die);
+      const hex = { q: command.hex.q, r: command.hex.r };
+      if (!outcome.rebellion) return ok({ type: 'CityTaxed', hex, player: player.id, stated: command.stated, die, times: outcome.times, rebellion: false, rng: afterDie });
+      // La rebelión: el dado por el valor de la ciudad son las fichas rebeldes que salen (regla 2).
+      const [rebelDie, rng] = rollDie(afterDie);
+      const kinds = rebelPlacement(state, hex, rebelUnits(rebelStrength(rebelDie, place.value)));
+      return ok(
+        { type: 'CityTaxed', hex, player: player.id, stated: command.stated, die, times: outcome.times, rebellion: true, rebelDie, rng },
+        ...kinds.map(({ kind, inCastle }, i): GameEvent => ({ type: 'UnitPlaced', unitId: `u${state.nextUnitNumber + i}`, owner: null, kind, hex, rebel: true, ...(inCastle ? { inCastle: true as const } : {}) })),
+      );
+    }
+
     case 'setMode': {
       if (command.mode !== 'council' && command.mode !== 'referee') return fail('El modo es consejo o árbitro.');
       if (state.mode === command.mode) return fail(`La mesa ya está en modo ${MODE_NAMES[command.mode].toLowerCase()}.`);
@@ -778,7 +805,7 @@ export function decide(state: GameState, command: Command): DecideResult {
     case 'setPhase': {
       if (state.mode === 'referee') return fail('En modo árbitro las fases se pasan con "Siguiente fase": no se marcan a mano.');
       if (state.playerOrder.length === 0) return fail('Todavía no hay jugadores.');
-      if (command.phase !== 'done' && !phasesFor(state.turn).includes(command.phase)) return fail(`En este turno no hay fase de ${PHASE_NAMES[command.phase]?.toLowerCase() ?? command.phase}.`);
+      if (command.phase !== 'done' && !phasesFor(state.turn, state.advanced).includes(command.phase)) return fail(`En este turno no hay fase de ${PHASE_NAMES[command.phase]?.toLowerCase() ?? command.phase}.`);
       if (command.phase === state.phase) return fail('Ya está en esa fase.');
       return ok({ type: 'PhaseSet', turnPlayer: command.phase === 'done' ? state.playerOrder.length - 1 : state.turnPlayer, phase: command.phase });
     }
@@ -880,11 +907,12 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         mpSpent: 0,
         ...(event.hired ? { hiredTurn: state.turn } : {}),
         ...(event.inCastle ? { inCastle: true as const } : {}),
+        ...(event.rebel ? { rebel: true as const } : {}),
         ...(event.immune ? { immune: event.immune } : {}),
         ...(event.guardOf ? { guardOf: event.guardOf } : {}),
         ...(local ? { level: local.level, leaderKind: local.kind } : {}),
       };
-      if (event.inCastle) {
+      if (event.inCastle && !event.rebel) {
         const problem = castleEntryProblem(state, event.hex, event.owner, event.kind);
         if (problem) throw new Error(`Ficha en el castillo que no cabe: ${problem}`);
       }
@@ -1093,14 +1121,26 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       );
     }
 
+    case 'AdvancedSet':
+      return { ...state, advanced: event.on };
+
+    case 'CityTaxed': {
+      const key = hexKey(event.hex);
+      const place = placeAt(event.hex);
+      if (!place || place.kind !== 'city' || state.control[key] !== event.player) throw new Error(`Impuestos a una ciudad que no es del jugador: ${key}`);
+      if (state.taxes[key]?.turn === state.turn) throw new Error(`Impuestos cobrados dos veces en un mes: ${key}`);
+      const record = { turn: state.turn, player: event.player, stated: event.stated, times: event.times, rebellion: event.rebellion };
+      return { ...state, rng: event.rng, taxes: { ...state.taxes, [key]: record } };
+    }
+
     case 'ModeSet':
       return { ...state, mode: event.mode };
 
     case 'PhaseSet': {
       if (!Number.isInteger(event.turnPlayer) || event.turnPlayer < 0 || event.turnPlayer >= Math.max(1, state.playerOrder.length)) throw new Error(`Jugador de turno fuera de la partida: ${event.turnPlayer}`);
-      if (event.phase !== 'done' && !phasesFor(state.turn).includes(event.phase)) throw new Error(`Fase que no hay en este turno: ${event.phase}`);
+      if (event.phase !== 'done' && !phasesFor(state.turn, state.advanced).includes(event.phase)) throw new Error(`Fase que no hay en este turno: ${event.phase}`);
       // En modo árbitro el turno solo avanza: nunca vuelve a una fase ni a un jugador anteriores.
-      const forward = event.turnPlayer > state.turnPlayer || (event.turnPlayer === state.turnPlayer && phaseRank(state.turn, event.phase) > phaseRank(state.turn, state.phase));
+      const forward = event.turnPlayer > state.turnPlayer || (event.turnPlayer === state.turnPlayer && phaseRank(state.turn, state.advanced, event.phase) > phaseRank(state.turn, state.advanced, state.phase));
       if (state.mode === 'referee' && !forward) throw new Error('En modo árbitro el turno no vuelve atrás.');
       return { ...state, turnPlayer: event.turnPlayer, phase: event.phase };
     }
@@ -1260,8 +1300,8 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
  * Las fichas de una batalla: las del atacante y las del defensor, o por qué no valen. Las del defensor
  * tienen que estar en un mismo hex y no ser del atacante.
  */
-function battleSides(state: GameState, attacker: string, attackerIds: readonly string[], defenderIds: readonly string[]): { attackers: Unit[]; defenders: Unit[] } | string {
-  if (!state.players[attacker]) return `No hay ningún jugador "${attacker}".`;
+function battleSides(state: GameState, attacker: string | null, attackerIds: readonly string[], defenderIds: readonly string[]): { attackers: Unit[]; defenders: Unit[] } | string {
+  if (attacker !== null && !state.players[attacker]) return `No hay ningún jugador "${attacker}".`;
   if (new Set(attackerIds).size !== attackerIds.length || new Set(defenderIds).size !== defenderIds.length) return 'Una ficha aparece dos veces.';
   const attackers: Unit[] = [];
   const defenders: Unit[] = [];
@@ -1274,13 +1314,14 @@ function battleSides(state: GameState, attacker: string, attackerIds: readonly s
   }
   if (attackers.length === 0 || defenders.length === 0) return 'Hacen falta fichas en los dos bandos.';
   if (attackers.some((u) => u.owner !== attacker)) return 'Las fichas que atacan tienen que ser del atacante.';
+  if (attacker === null && attackers.some((u) => u.rebel !== true)) return 'Solo atacan los rebeldes de una ciudad: el resto de fichas sin dueño no se mueve.';
   if (defenders.some((u) => u.owner === attacker)) return 'No se ataca a fichas propias.';
   if (defenders.some((u) => !hexEquals(u.hex, defenders[0]!.hex))) return 'Las fichas del defensor no están en el mismo hex.';
   return { attackers, defenders };
 }
 
 /** La batalla en curso contra un hex, si es de este turno y de este atacante; null si no se ha empezado ninguna. */
-function battleOf(state: GameState, hex: Hex, attacker: string): BattleRecord | null {
+function battleOf(state: GameState, hex: Hex, attacker: string | null): BattleRecord | null {
   const record = state.battles[hexKey(hex)];
   return record && record.turn === state.turn && record.attacker === attacker ? record : null;
 }
@@ -1289,7 +1330,7 @@ function battleOf(state: GameState, hex: Hex, attacker: string): BattleRecord | 
 const duelsDone = (record: BattleRecord | null): readonly LeaderKind[] => (record && record.rounds === 0 ? record.duels : []);
 
 /** Cambia el registro de la batalla contra un hex; si el que había es de otro turno u otro atacante, parte de uno nuevo. */
-function withBattle(state: GameState, hex: Hex, attacker: string, change: (b: BattleRecord) => BattleRecord): GameState {
+function withBattle(state: GameState, hex: Hex, attacker: string | null, change: (b: BattleRecord) => BattleRecord): GameState {
   const current = battleOf(state, hex, attacker);
   const base: BattleRecord = current ?? { turn: state.turn, attacker, rounds: 0, duels: [], asLord: [] };
   return { ...state, battles: { ...state.battles, [hexKey(hex)]: change(base) } };
@@ -1361,12 +1402,14 @@ function initialState(seed: string): GameState {
     turnPlayer: 0,
     phase: 'move',
     battles: {},
+    advanced: false,
+    taxes: {},
   };
 }
 
 /** Orden de las posiciones dentro del turno de un jugador, para saber si algo va hacia delante. */
-function phaseRank(turn: number, phase: PhaseId): number {
-  return phase === 'done' ? Number.MAX_SAFE_INTEGER : phasesFor(turn).indexOf(phase);
+function phaseRank(turn: number, advanced: boolean, phase: PhaseId): number {
+  return phase === 'done' ? Number.MAX_SAFE_INTEGER : phasesFor(turn, advanced).indexOf(phase);
 }
 
 function requireUnit(state: GameState, unitId: string): Unit {

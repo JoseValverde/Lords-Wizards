@@ -1,4 +1,4 @@
-import { CASTLE, CRT, CRT_COLUMNS, duelResult, MAX_LEVEL_DIFFERENCE, RIVER_CROSSING_COST, ROAD_COST, TERRAIN, TRAIL_COST, type CombatResult, type DuelResult, type LeaderKind, type Terrain } from '@lw/engine';
+import { CASTLE, CRT, CRT_COLUMNS, duelResult, MAX_LEVEL_DIFFERENCE, RIVER_CROSSING_COST, ROAD_COST, taxOutcomeText, taxRow, TERRAIN, TRAIL_COST, type CombatResult, type DuelResult, type LeaderKind, type Terrain } from '@lw/engine';
 
 const cell = (r: CombatResult) => `${r.attacker || '–'}/${r.defender || '–'}`;
 
@@ -132,6 +132,33 @@ export function TecTable() {
             <td>solo en barco</td>
             <td>—</td>
           </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** La tabla de impuestos y rebeliones: lo que sale por dado al declarar el doble o el triple (Avanzado, regla 1). */
+export function TaxTable() {
+  return (
+    <div className="table-scroll">
+      <table className="game-table">
+        <caption className="visually-hidden">Tabla de impuestos y rebeliones: lo que se cobra por dado, y el asterisco de la rebelión</caption>
+        <thead>
+          <tr>
+            <th scope="col">Dado</th>
+            <th scope="col">Doble</th>
+            <th scope="col">Triple</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[1, 2, 3, 4, 5, 6].map((die) => (
+            <tr key={die}>
+              <th scope="row">{die}</th>
+              <td>{taxOutcomeText(taxRow(2)[die - 1]!)}</td>
+              <td>{taxOutcomeText(taxRow(3)[die - 1]!)}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>

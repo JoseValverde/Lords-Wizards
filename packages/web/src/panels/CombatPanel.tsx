@@ -20,7 +20,7 @@ const loses = (n: number) => (n === 0 ? 'no pierde nada' : n === 1 ? 'pierde 1 f
 export function CombatPanel({ controls, state, map, players, placeName, onOpenRule }: CombatPanelProps) {
   const { battle, odds, defenders } = controls;
   if (!battle || !odds) return null;
-  const nameOfPlayer = (id: string | null) => (id ? (players.find((p) => p.id === id)?.name ?? id) : 'nadie');
+  const nameOfPlayer = (id: string | null) => (id ? (players.find((p) => p.id === id)?.name ?? id) : 'los rebeldes');
   const colorOf = (u: Unit) => {
     const p = players.find((pl) => pl.id === u.owner);
     return p ? ALIGNMENT_COLORS[p.alignment] : UNOWNED_COLOR;
@@ -39,7 +39,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
         </button>
       </div>
       <p className="panel__lead">
-        {odds.needsDeclaration ? `${nameOfPlayer(battle.attacker)} ataca la ciudad: aún no se ven sus defensas` : `${nameOfPlayer(battle.attacker)} ataca a ${defenders[0]?.owner ? nameOfPlayer(defenders[0].owner) : 'la defensa de la ciudad'}`}
+        {odds.needsDeclaration ? `${nameOfPlayer(battle.attacker)} ataca la ciudad: aún no se ven sus defensas` : `${battle.rebellion ? 'Rebelión: ' : ''}${nameOfPlayer(battle.attacker)} ataca a ${defenders[0]?.owner ? nameOfPlayer(defenders[0].owner) : defenders[0]?.rebel ? 'los rebeldes' : 'la defensa de la ciudad'}`}
         {battle.round > 0 && ` · ronda ${battle.round}`}
       </p>
 

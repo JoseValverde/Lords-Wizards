@@ -29,6 +29,8 @@ export type GameEvent =
       readonly hired?: true;
       /** Entra directamente en el castillo del hex (regla 13b). */
       readonly inCastle?: true;
+      /** Es una tropa rebelde de una ciudad (Avanzado, regla 2): sin dueño. */
+      readonly rebel?: true;
       /** Son los Elementales de una Jarra (hoja MIT, JOE): de qué leyenda. */
       readonly immune?: LegendId;
       /** Es la guardia de un líder por un objeto (Túnicas de las Águilas y de los Halcones): de qué líder. */
@@ -51,7 +53,7 @@ export type GameEvent =
       /** Estado del dado después de tirar: la repetición no vuelve a tirar. */
       readonly rng: RngState;
       /** Si es la ronda de una batalla (rollRound): contra qué hex, quién ataca y el número de ronda. */
-      readonly round?: { readonly hex: Hex; readonly attacker: PlayerId; readonly number: number };
+      readonly round?: { readonly hex: Hex; readonly attacker: PlayerId | null; readonly number: number };
     }
   | { readonly type: 'TurnAdvanced'; readonly turn: number }
   | { readonly type: 'CastlePlaced'; readonly castleId: CastleId; readonly hex: Hex; readonly owner: PlayerId | null }
@@ -120,7 +122,8 @@ export type GameEvent =
   | {
       readonly type: 'LeadersEngaged';
       readonly kind: LeaderKind;
-      readonly attacker: PlayerId;
+      /** Quién ataca; null si atacan los rebeldes de una ciudad. */
+      readonly attacker: PlayerId | null;
       readonly hex: Hex;
       readonly attackerLeader: UnitId | null;
       readonly defenderLeader: UnitId | null;
@@ -148,6 +151,23 @@ export type GameEvent =
   | { readonly type: 'UnitDebarked'; readonly unitId: UnitId }
   /** Se cambia el modo de la mesa: consejo o árbitro. */
   | { readonly type: 'ModeSet'; readonly mode: GameMode }
+  /** Se activa o se quita el Avanzado: la fase de impuestos y lo que sigue (Fase 4). */
+  | { readonly type: 'AdvancedSet'; readonly on: boolean }
+  /**
+   * Impuestos extra a una ciudad (Avanzado, regla 1): lo que declaró el jugador, el dado de la tabla y lo que sale. Si hay
+   * rebelión, `rebelDie` es el dado de las tropas rebeldes y las fichas aparecen en los eventos siguientes (UnitPlaced con `rebel`).
+   */
+  | {
+      readonly type: 'CityTaxed';
+      readonly hex: Hex;
+      readonly player: PlayerId;
+      readonly stated: 2 | 3;
+      readonly die: number;
+      readonly times: 0 | 1 | 2 | 3;
+      readonly rebellion: boolean;
+      readonly rebelDie?: number;
+      readonly rng: RngState;
+    }
   /** Cambia de jugador o de fase dentro del turno (reglas 15a y 15b): la posición nueva. */
   | { readonly type: 'PhaseSet'; readonly turnPlayer: number; readonly phase: PhaseId }
   /** La partida acaba (regla 16) y quién gana. */
@@ -271,7 +291,8 @@ export type Command =
   | {
       readonly type: 'fightLeaders';
       readonly kind: LeaderKind;
-      readonly attacker: PlayerId;
+      /** Quién ataca; null si atacan los rebeldes de una ciudad (Avanzado, regla 2b). */
+      readonly attacker: PlayerId | null;
       readonly attackerIds: readonly UnitId[];
       readonly defenderIds: readonly UnitId[];
       /** Rondas que lleva la batalla (0, antes de la primera): en árbitro el duelo solo se hace con 0. */
@@ -285,7 +306,7 @@ export type Command =
    */
   | {
       readonly type: 'rollRound';
-      readonly attacker: PlayerId;
+      readonly attacker: PlayerId | null;
       readonly attackerIds: readonly UnitId[];
       readonly defenderIds: readonly UnitId[];
       /** Número de la ronda que se tira, desde 1. */
@@ -303,7 +324,7 @@ export type Command =
       readonly type: 'useItem';
       readonly legendId: LegendId;
       readonly leaderId: UnitId;
-      readonly attacker: PlayerId;
+      readonly attacker: PlayerId | null;
       readonly attackerIds: readonly UnitId[];
       readonly defenderIds: readonly UnitId[];
     }
@@ -320,7 +341,7 @@ export type Command =
       readonly legendId: LegendId;
       readonly leaderId: UnitId;
       readonly targetId: UnitId;
-      readonly attacker: PlayerId;
+      readonly attacker: PlayerId | null;
       readonly attackerIds: readonly UnitId[];
       readonly defenderIds: readonly UnitId[];
       readonly to?: Hex;
@@ -336,6 +357,10 @@ export type Command =
   | { readonly type: 'setMoveItem'; readonly legendId: LegendId; readonly leaderId: UnitId; readonly mode?: 'speed' | 'fly' }
   /** Elige cómo funciona la mesa: consejo (avisa) o árbitro (hace cumplir). */
   | { readonly type: 'setMode'; readonly mode: GameMode }
+  /** Activa o quita el Avanzado: añade la fase de impuestos al acabar cada mes (Fase 4). */
+  | { readonly type: 'setAdvanced'; readonly on: boolean }
+  /** Cobra el doble o el triple de GT a una ciudad propia, con el riesgo de que se rebele (Avanzado, regla 1). */
+  | { readonly type: 'taxCity'; readonly playerId: PlayerId; readonly hex: Hex; readonly stated: 2 | 3 }
   /** Pasa a la fase siguiente del jugador al que le toca (reglas 15a y 15b). */
   | { readonly type: 'nextPhase' }
   /** El jugador al que le toca da por acabado su turno: sigue el siguiente jugador, o todos han acabado. */

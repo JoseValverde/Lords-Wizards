@@ -19,7 +19,7 @@ export interface RuleRef {
   /** Contradicciones o huecos del reglamento que afectan a la regla, y qué hace la mesa. */
   readonly note?: string;
   /** Tabla que la ventana dibuja debajo del resumen. */
-  readonly table?: 'crt' | 'tec' | 'lvl' | 'wvw';
+  readonly table?: 'crt' | 'tec' | 'lvl' | 'wvw' | 'tax';
 }
 
 const RULES: readonly RuleRef[] = [
@@ -422,6 +422,44 @@ const RULES: readonly RuleRef[] = [
     ],
     note: 'Para el río, la tabla pone "+3" de defensa, pero la regla 8e.2 y su ejemplo dan una columna a la izquierda: la mesa sigue la regla. El pantano cuesta 3 "a lo que no es caballería": la caballería no entra, porque la regla de nieve (7c) solo la deja pisar pantano helado.',
     table: 'tec',
+  },
+  {
+    id: 'tax',
+    label: 'Avanzado, regla 1',
+    title: 'Impuestos',
+    page: 33,
+    pdfPage: 51,
+    summary: [
+      'Al acabar el mes, después de la atrición y antes de contratar, un jugador puede cobrar el doble o el triple de GT a una ciudad propia. Tiene que decir cuál de los dos antes de tirar el dado, y tira en la columna de x2 o de x3 de la tabla.',
+      'Un x2 o un x3 da dos o tres veces el valor de la ciudad; un x1 da lo normal y un x0 no da nada. Si el resultado lleva asterisco, la ciudad se rebela. Los GT cobrados son del jugador aunque haya rebelión.',
+      'Una ciudad se cobra una sola vez por mes, y no se vuelve a cobrar el doble al mes siguiente para sumar cuatro veces: cada mes se parte del valor normal. Un pueblo no se cobra doble ni triple. No se cobran impuestos una vez cobrados los ingresos.',
+    ],
+    note: 'La mesa pone los impuestos en una fase propia, "Impuestos", entre la atrición y la contratación, solo en los turnos que acaban el mes, que es cuando se cobran los ingresos. La hoja de la tabla se ha transcrito de la imagen.',
+  },
+  {
+    id: 'reb',
+    label: 'Avanzado, regla 2',
+    title: 'Rebelión',
+    page: 34,
+    pdfPage: 52,
+    summary: [
+      'Con un asterisco en la tabla, el jugador tira un dado: el dado por el valor de la ciudad es la fuerza de las tropas rebeldes, que son fichas de defensa de ciudad (las de 4 primero, y las de 1 y 2 las primeras en caer). Aparecen en la ciudad.',
+      'Si no hay fichas en el hex, los rebeldes toman la ciudad: nadie entra ni pasa por ella y su dueño no cobra de ella hasta que la recupera. Con castillo y sin fichas, la rebelde más fuerte se pone bajo el castillo.',
+      'Si hay guarnición, combate: se compara la diferencia de la guarnición contra los rebeldes y la de los rebeldes contra la guarnición, y ataca la mayor (con empate, la guarnición). La guarnición puede refugiarse en el castillo, hasta cinco fichas. Los rebeldes no se retiran y el terreno de la ciudad no cuenta, salvo que, con toda la guarnición en el castillo, los rebeldes reciben la ventaja de la ciudad.',
+      'Una ciudad rebelde se ataca desde fuera como con fichas enemigas normales: no se tira el dado de las defensas.',
+    ],
+    note: 'Si las dos diferencias son negativas, nadie puede atacar y el dueño de la guarnición decide si ataca igualmente: la mesa le deja elegir. El ataque "en rosquilla" contra rebeldes no está hecho todavía.',
+  },
+  {
+    id: 'tt',
+    label: 'Hoja de impuestos',
+    title: 'Tabla de impuestos y rebeliones',
+    page: null,
+    pdfPage: 80,
+    summary: [
+      'Por dado: lo que se cobra al declarar el doble (x2) o el triple (x3). El asterisco significa que hay rebelión. Un x1 es el valor normal de la ciudad y un x0, nada.',
+    ],
+    table: 'tax',
   },
   {
     id: 'fases',

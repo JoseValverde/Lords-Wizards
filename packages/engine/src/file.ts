@@ -11,6 +11,7 @@ import { placeAt } from './places.ts';
 import { legendDefinition, magicItem } from './legends.ts';
 import { rollDice, rollDie, type RngState } from './rng.ts';
 import { ALIGNMENTS, type GameState } from './state.ts';
+import { taxOutcome } from './taxes.ts';
 import { isUnitKind } from './units.ts';
 
 /**
@@ -199,6 +200,15 @@ function randomnessMatches(state: GameState, event: GameEvent): boolean {
       // Solo suben de nivel los líderes a quienes el asterisco señala.
       return event.gains.every((id) => (id === event.attackerLeader && result.attackerGains) || (id === event.defenderLeader && result.defenderGains));
     }
+    case 'CityTaxed': {
+      const [die, afterDie] = rollDie(state.rng);
+      if (die !== event.die) return false;
+      const outcome = taxOutcome(event.stated, die);
+      if (outcome.times !== event.times || outcome.rebellion !== event.rebellion || (outcome.rebellion !== (event.rebelDie !== undefined))) return false;
+      if (event.rebelDie === undefined) return same(afterDie, event.rng);
+      const [rebelDie, rng] = rollDie(afterDie);
+      return rebelDie === event.rebelDie && same(rng, event.rng);
+    }
     case 'ItemActed': {
       const [die, rng] = rollDie(state.rng);
       return die === event.die && same(rng, event.rng);
@@ -235,7 +245,7 @@ function eventProblem(e: unknown): string | null {
       return isId(e.playerId) && isId(e.name) && ALIGNMENTS.includes(e.alignment as never) ? null : 'jugador mal formado';
     case 'UnitPlaced':
       if (!isId(e.unitId) || !(e.owner === null || isId(e.owner)) || !isHex(e.hex) || !(e.hired === undefined || e.hired === true) || !(e.inCastle === undefined || e.inCastle === true)) return 'ficha mal formada';
-      if (!(e.immune === undefined || isLegendId(e.immune)) || !(e.guardOf === undefined || isId(e.guardOf))) return 'ficha mal formada';
+      if (!(e.immune === undefined || isLegendId(e.immune)) || !(e.guardOf === undefined || isId(e.guardOf)) || !(e.rebel === undefined || e.rebel === true)) return 'ficha mal formada';
       return isText(e.kind) && isUnitKind(e.kind) ? null : `tipo de ficha desconocido: ${String(e.kind)}`;
     case 'UnitMoved':
       if (e.reason !== undefined && !(typeof e.reason === 'string' && e.reason in MOVE_REASON_RANGE)) return 'movimiento mal formado';
@@ -252,7 +262,7 @@ function eventProblem(e: unknown): string | null {
       if (!isText(e.purpose) || !isInt(sides) || sides < 2 || !isRngState(e.rng)) return 'tirada mal formada';
       if (!Array.isArray(values) || values.length < 1 || values.length > MAX_DICE_PER_ROLL) return 'tirada mal formada';
       const round = e.round;
-      if (round !== undefined && !(isObject(round) && isHex(round.hex) && isId(round.attacker) && isInt(round.number) && round.number >= 1)) return 'ronda de combate mal formada';
+      if (round !== undefined && !(isObject(round) && isHex(round.hex) && (round.attacker === null || isId(round.attacker)) && isInt(round.number) && round.number >= 1)) return 'ronda de combate mal formada';
       return values.every((v) => isInt(v) && v >= 1 && v <= sides) ? null : 'valores de dado imposibles';
     }
     case 'TurnAdvanced':
@@ -320,7 +330,7 @@ function eventProblem(e: unknown): string | null {
       const okLevels = isInt(e.attackerLevel) && e.attackerLevel >= 0 && e.attackerLevel <= MAX_LEVEL && isInt(e.defenderLevel) && e.defenderLevel >= 0 && e.defenderLevel <= MAX_LEVEL;
       const okLosses = isInt(e.attackerLoss) && e.attackerLoss >= 0 && isInt(e.defenderLoss) && e.defenderLoss >= 0 && isInt(e.shift) && Math.abs(e.shift) <= 4;
       if (!(e.power === undefined || idList(e.power))) return 'duelo de líderes mal formado';
-      return (e.kind === 'lord' || e.kind === 'wizard') && isId(e.attacker) && isHex(e.hex) && okLeaders && okLevels && okLosses && isInt(e.die) && e.die >= 1 && e.die <= 6 && idList(e.gains) && idList(e.involved) && isRngState(e.rng)
+      return (e.kind === 'lord' || e.kind === 'wizard') && (e.attacker === null || isId(e.attacker)) && isHex(e.hex) && okLeaders && okLevels && okLosses && isInt(e.die) && e.die >= 1 && e.die <= 6 && idList(e.gains) && idList(e.involved) && isRngState(e.rng)
         ? null
         : 'duelo de líderes mal formado';
     }
@@ -335,6 +345,12 @@ function eventProblem(e: unknown): string | null {
       return isLegendId(e.legendId) && isId(e.leaderId) && (e.action === 'summon' || e.action === 'build' || e.action === 'control') && isInt(e.die) && e.die >= 1 && e.die <= 6 && isRngState(e.rng) ? null : 'uso de un objeto mal formado';
     case 'UnitControlled':
       return isId(e.unitId) && isId(e.by) && isHex(e.to) ? null : 'ficha arrebatada mal formada';
+    case 'AdvancedSet':
+      return typeof e.on === 'boolean' ? null : 'Avanzado mal formado';
+    case 'CityTaxed':
+      return isHex(e.hex) && isId(e.player) && (e.stated === 2 || e.stated === 3) && isInt(e.die) && e.die >= 1 && e.die <= 6 && [0, 1, 2, 3].includes(e.times as number) && typeof e.rebellion === 'boolean' && (e.rebelDie === undefined || (isInt(e.rebelDie) && e.rebelDie >= 1 && e.rebelDie <= 6)) && isRngState(e.rng)
+        ? null
+        : 'impuestos mal formados';
     case 'WealthClaimed':
       return isLegendId(e.legendId) && isId(e.playerId) && isInt(e.amount) && e.amount > 0 && e.amount <= 100 ? null : 'oro de un objeto mal formado';
     case 'MoveItemSet': {
@@ -346,7 +362,7 @@ function eventProblem(e: unknown): string | null {
     case 'ModeSet':
       return e.mode === 'council' || e.mode === 'referee' ? null : 'modo mal formado';
     case 'PhaseSet':
-      return isInt(e.turnPlayer) && e.turnPlayer >= 0 && ['move', 'legends', 'combat', 'attrition', 'hire', 'done'].includes(e.phase as string) ? null : 'fase mal formada';
+      return isInt(e.turnPlayer) && e.turnPlayer >= 0 && ['move', 'legends', 'combat', 'attrition', 'tax', 'hire', 'done'].includes(e.phase as string) ? null : 'fase mal formada';
     case 'GameEnded':
       return ['last-leader', 'one-player', 'time', 'vote'].includes(e.reason as string) && Array.isArray(e.winners) && e.winners.every(isId) ? null : 'fin de partida mal formado';
     case 'UnitEmbarked':

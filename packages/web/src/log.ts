@@ -21,6 +21,7 @@ import {
   placeAt,
   replay,
   SEARCH_GROUND_NAMES,
+  taxOutcomeText,
   turnInfo,
   unitType,
   type GameEvent,
@@ -371,6 +372,41 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         text: `${leaderLabel(before, first.leaderId)} usa ${name} ${place(first.hex, nameOf, 'en')}: ${OUTCOME_NAMES[outcome]}${fallen.length > 0 ? `; ${fallen.length === 1 ? 'cae 1 ficha' : `caen ${fallen.length} fichas`}` : ''}${first.panic === 1 ? '; las fichas se retiran' : ''}.`,
         details,
         rules: ['21', 'mit'],
+      };
+    }
+
+    case 'AdvancedSet':
+      return {
+        text: first.on ? 'La partida pasa al Avanzado.' : 'La partida vuelve al Básico.',
+        details: [first.on ? 'Al acabar cada mes hay una fase de impuestos, después de la atrición y antes de contratar: se puede cobrar el doble o el triple a una ciudad propia, con el riesgo de que se rebele.' : 'Sin fase de impuestos.'],
+        rules: ['tax', 'reb'],
+      };
+
+    case 'CityTaxed': {
+      const place = nameOf(first.hex) ?? describeHex(first.hex);
+      const outcome = taxOutcomeText({ times: first.times, rebellion: first.rebellion });
+      const value = PLACES.find((p) => p.hex.q === first.hex.q && p.hex.r === first.hex.r)?.value ?? 0;
+      const gold = value * first.times;
+      const details = [
+        `Declara ${first.stated === 2 ? 'el doble' : 'el triple'}: sale un ${first.die} en la tabla y da ${outcome}. ${first.times === 0 ? 'No cobra nada de la ciudad este mes.' : `Cobra ${gold} GT (${value} × ${first.times}) con los ingresos del mes.`}`,
+      ];
+      const rebels = events.filter((e): e is Extract<GameEvent, { type: 'UnitPlaced' }> => e.type === 'UnitPlaced' && e.rebel === true);
+      if (first.rebellion && first.rebelDie !== undefined) {
+        details.push(`Rebelión: el dado de los rebeldes da un ${first.rebelDie}, por el valor de la ciudad (${value}), ${first.rebelDie * value} de fuerza: ${listUnits(rebels.map((e) => e.kind))}.`);
+        const inCastle = rebels.some((e) => e.inCastle);
+        const garrison = Object.values(before.units).some((u) => u.hex.q === first.hex.q && u.hex.r === first.hex.r && u.rebel !== true);
+        details.push(
+          garrison
+            ? 'Hay guarnición en la ciudad: los rebeldes y la guarnición combaten (regla 2b).'
+            : inCastle
+              ? 'No hay fichas en la ciudad: los rebeldes la toman, con la más fuerte bajo el castillo, y no paga hasta que se recupere.'
+              : 'No hay fichas en la ciudad: los rebeldes la toman, y no paga hasta que se recupere.',
+        );
+      }
+      return {
+        text: `${playerName(before, first.player)} cobra ${first.stated === 2 ? 'el doble' : 'el triple'} de impuestos a ${place}: sale ${outcome}${first.rebellion ? ' y se rebela' : ''}.`,
+        details,
+        rules: first.rebellion ? ['tax', 'tt', 'reb'] : ['tax', 'tt'],
       };
     }
 
