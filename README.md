@@ -1,5 +1,29 @@
 # Lords & Wizards
 
+## Cómo arrancarlo en tu Mac
+
+Abre la Terminal y pega esto, línea a línea:
+
+```bash
+cd "/Users/josevalverde/Documents/Creatividad/001 El Pozo/App Wargame Lords-&-Wizards-[1977]"
+```
+
+```bash
+source ~/.nvm/nvm.sh && nvm use
+```
+
+```bash
+npm run dev
+```
+
+Vite dice en la Terminal en qué dirección está (normalmente <http://localhost:5173/>): ábrela en el navegador. Se para con `Ctrl+C`.
+
+- **Por qué el `nvm use`:** la Terminal trae Node 16 y la mesa pide Node 22 o más; `nvm use` lee el `.nvmrc` y pone el 24. Hay que hacerlo en cada Terminal nueva. Sin él, `npm run dev` y las pruebas fallan al arrancar.
+- **La primera vez**, o si no existe la carpeta `node_modules`, antes de `npm run dev` ejecuta `npm install`.
+- **La partida se guarda sola** en ese navegador, así que al volver a abrir la dirección sigues donde lo dejaste.
+- **Comprobar que todo va bien:** `npm test` pasa las pruebas y `npm run typecheck` revisa los tipos.
+- **Si dice que el puerto 5173 está ocupado,** ya hay otra mesa abierta en otra Terminal: ciérrala con `Ctrl+C` o usa esa misma pestaña.
+
 Webapp para jugar a *Lords & Wizards* (Adam L. Gruen, Fantasy Games Unlimited, 1977). La idea y el plan viven en Confluence, en el espacio "Pozo ciego": páginas *Ideación* y *Desarrollo*.
 
 Uso personal y entre amigos. El reglamento, el arte y el mapa son de sus autores.
