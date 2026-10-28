@@ -9,6 +9,7 @@
  */
 
 import { territoryProblem } from './dealings.ts';
+import { warFleetHiringProblem } from './naval.ts';
 import { hexKey, neighbors, type Hex } from './hex.ts';
 import type { MapTerrain } from './movement.ts';
 import { isIncomePlace, PLACES, placeAt, type Place } from './places.ts';
@@ -219,7 +220,7 @@ export const searchIsLive = (search: { readonly turn: number; readonly found: bo
 /** Hexes de un jugador donde puede contratar tropas corrientes: sus ciudades. */
 /** Las ciudades donde un jugador puede contratar una tropa: las suyas, y en el Avanzado las de su territorio (regla 4). */
 export const hiringCitiesFor = (state: GameState, playerId: PlayerId, kind: string): Place[] =>
-  hiringCities(state, playerId).filter((p) => territoryProblem(state, kind, p.hex) === null);
+  hiringCities(state, playerId).filter((p) => territoryProblem(state, kind, p.hex) === null && warFleetHiringProblem(state, kind, p.hex) === null);
 
 export function hiringCities(state: GameState, playerId: PlayerId): Place[] {
   return controlledPlaces(state, playerId).filter((p) => p.kind === 'city' && !isRebelHeld(state, p.hex));

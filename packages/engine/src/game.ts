@@ -61,6 +61,7 @@ import {
   STUDY_TURNS,
   wizardsFinishingStudy,
 } from './leaders.ts';
+import { fleetResult, fleetSides, rollFleets, transportTarget, warFleetHiringProblem } from './naval.ts';
 import { isIncomePlace, placeAt } from './places.ts';
 import { rollDice, rollDie, seedRng } from './rng.ts';
 import { rebelPlacement, rebelStrength, rebelUnits, taxOutcome, taxProblem } from './taxes.ts';
@@ -473,7 +474,7 @@ export function decide(state: GameState, command: Command): DecideResult {
       const count = command.count ?? 1;
       if (!Number.isInteger(count) || count < 1 || count > MAX_HIRE_COUNT) return fail(`Se contratan de 1 a ${MAX_HIRE_COUNT} fichas cada vez.`);
       if (!isHex(command.hex)) return fail('Hex no válido.');
-      const problem = hiringPlaceProblem(state, player.id, command.hex) ?? territoryProblem(state, type.id, command.hex);
+      const problem = hiringPlaceProblem(state, player.id, command.hex) ?? territoryProblem(state, type.id, command.hex) ?? warFleetHiringProblem(state, type.id, command.hex);
       if (problem) return fail(problem);
       const total = (type.cost ?? 0) * count;
       if (total > player.gold) return fail(`${player.name} tiene ${player.gold} GT y harían falta ${total}.`);
@@ -786,6 +787,25 @@ export function decide(state: GameState, command: Command): DecideResult {
       );
     }
 
+    case 'fleetBattle': {
+      if (!isHex(command.hex)) return fail('Hex no válido.');
+      const sides = fleetSides(state, command.playerId, command.hex, command.fleetIds);
+      if (typeof sides === 'string') return fail(sides);
+      const target = transportTarget(sides, command.target);
+      if (typeof target === 'string') return fail(target);
+      const roll = rollFleets(state, sides);
+      return ok({
+        type: 'FleetsFought',
+        hex: { q: command.hex.q, r: command.hex.r },
+        attacker: command.playerId,
+        fleetIds: [...command.fleetIds],
+        ...(target ? { target: target.id } : {}),
+        rolls: roll.rolls,
+        counter: roll.counter,
+        rng: roll.rng,
+      });
+    }
+
     case 'scoutCity': {
       const player = state.players[command.playerId];
       if (!player) return fail(`No hay ningún jugador "${command.playerId}".`);
@@ -1029,6 +1049,12 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       const sunk = new Set([event.unitId, ...(isFleet(unit) ? passengersOf(state, unit.id).map((u) => u.id) : [])]);
       const units = Object.fromEntries(Object.entries(state.units).filter(([id]) => !sunk.has(id)));
       if (event.reason === 'control' && unit.controlled === undefined) throw new Error(`Esa ficha no estaba arrebatada: ${unit.id}`);
+      // Una ficha que cae de una flota de transporte herida cuenta contra lo que le falta por quitar (Avanzado, regla 6c).
+      const carrier = unit.carrier === undefined ? undefined : units[unit.carrier];
+      if (carrier?.pendingLoss !== undefined) {
+        const { pendingLoss, ...rest } = carrier;
+        units[carrier.id] = pendingLoss > 1 ? { ...rest, pendingLoss: pendingLoss - 1 } : rest;
+      }
       if (event.reason !== 'attrition') return { ...state, units };
       // Una baja por atrición cuenta contra lo que dijo el dado: un fichero retocado no puede quitar más.
       const record = unit.owner === null ? undefined : state.attrition[unit.owner];
@@ -1294,6 +1320,29 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
       const { carrier: _off, ...free } = unit;
       const spend = (u: Unit): Unit => ({ ...u, mpSpent: movePoints(u).move || u.mpSpent });
       return { ...state, units: { ...state.units, [unit.id]: spend(free as Unit), [fleet.id]: spend(fleet) } };
+    }
+
+    case 'FleetsFought': {
+      const sides = fleetSides(state, event.attacker, event.hex, event.fleetIds);
+      if (typeof sides === 'string') throw new Error(sides);
+      const target = event.target === undefined ? null : (sides.enemyTransports.find((u) => u.id === event.target) ?? null);
+      if (event.target !== undefined && !target) throw new Error('Combate naval contra una flota que no está.');
+      const outcome = fleetResult(state, sides, target, event);
+      // Las flotas de guerra que atacan o responden no vuelven a atacar este turno (regla 6c.1.2).
+      const tired = new Set([...sides.attackers, ...(event.counter.length > 0 ? sides.enemyWar : [])].map((u) => u.id));
+      const gone = new Set<string>([...outcome.enemyLost, ...outcome.ownLost]);
+      if (outcome.sunk && outcome.target) {
+        gone.add(outcome.target);
+        for (const u of passengersOf(state, outcome.target)) gone.add(u.id);
+      }
+      const units: Record<string, Unit> = {};
+      for (const [id, u] of Object.entries(state.units)) {
+        if (gone.has(id)) continue;
+        // Una flota de transporte herida pierde fichas a elección de su dueño: se apuntan las que faltan por quitar.
+        const hurt = !outcome.sunk && outcome.target === id ? { pendingLoss: (u.pendingLoss ?? 0) + outcome.loss } : {};
+        units[id] = tired.has(id) ? { ...u, ...hurt, fleetTurn: state.turn } : { ...u, ...hurt };
+      }
+      return { ...state, rng: event.rng, units };
     }
 
     case 'AirTransported': {

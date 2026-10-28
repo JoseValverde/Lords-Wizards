@@ -8,7 +8,7 @@ La mesa lleva el mapa, las fichas, el oro, los turnos, los dados, las leyendas y
 
 Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
-- **Algunos objetos mágicos:** el Anillo y la Túnica del Conocimiento (crear objetos), de las Opcionales. Tampoco hay combate entre flotas ni flotas de guerra: eso es del Avanzado y llegará más adelante. Del Avanzado, la mesa ya lleva los [impuestos y las rebeliones](#impuestos-y-rebeliones-avanzado), [explorar y regatear con las ciudades](#explorar-y-regatear-avanzado) y la [contratación por territorios](#contratar-por-territorios-avanzado). Todo lo demás de los objetos lo lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
+- **Algunos objetos mágicos:** el Anillo y la Túnica del Conocimiento (crear objetos), de las Opcionales. Los transbordadores del Avanzado (regla 6d) no están en la mesa. Del Avanzado, la mesa ya lleva los [impuestos y las rebeliones](#impuestos-y-rebeliones-avanzado), [explorar y regatear con las ciudades](#explorar-y-regatear-avanzado) la [contratación por territorios](#contratar-por-territorios-avanzado) y las [flotas de guerra y el combate naval](#flotas-de-guerra-y-combate-naval-avanzado). Todo lo demás de los objetos lo lleva la mesa (ver [Objetos mágicos en combate](#objetos-mágicos-en-combate) y [Objetos mágicos fuera de una batalla](#objetos-mágicos-fuera-de-una-batalla)).
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
@@ -232,6 +232,19 @@ Elige la tropa, la ciudad (una que controles) y cuántas. El panel muestra el co
 
 Con el Avanzado, orcos, elfos y enanos solo se contratan en sus ciudades (regla 4): **orcos**, Zestrad, Mukten, Bork y Xlmek; **elfos**, Gesmarth, Staberstar, Tenmor y Asgarth; **enanos**, Welkton, Adenburg, Illbridge y Egmar. Los hombres se contratan en cualquier ciudad que controles. En el panel *Economía* eliges primero la tropa, y la lista de ciudades se queda con las que valen; si no controlas ninguna, el panel te dice dónde se contrata.
 
+### Flotas de guerra y combate naval (Avanzado)
+
+Con el Avanzado se contratan **flotas de guerra** (20 GT, en un puerto: una ciudad en la costa o en un río, desde el panel *Economía*). Se quedan en el mapa hasta que las destruyen, no sufren la atrición, no llevan fichas y no atacan a las de tierra; tierra y aire sí las atacan si están en la costa o en un río, con defensa 4 y sin bonos de terreno (regla 6b).
+
+El panel **Flotas de guerra** aparece cuando tienes una y hay flotas enemigas en su mismo hex. En tu fase de combate marcas las que atacan y pulsas *Atacar* (regla 6c):
+
+- Contra una **flota de guerra** enemiga, cada flota tuya tira un dado: con un **1** la destruye.
+- Hasta que no quedan flotas de guerra enemigas no se atacan sus **transportes**. Contra ellos, el dado son las **fichas que se pierden**, y se suman. Las elige su dueño, desde el mismo panel; si el golpe es de tantas fichas como lleva la flota o más, se hunde con todo lo que lleva. Con varios transportes eliges cuál atacas.
+- Si las dos partes tienen flotas de guerra, el combate es **simultáneo**: las enemigas también tiran, aunque caigan en ese combate.
+- Una flota de guerra no ataca más de una vez por turno; la que ha respondido a un ataque cuenta como que ha atacado.
+
+También cambia **desembarcar** (regla 6a): ya no hace falta puerto, se desembarca en cualquier tierra donde esté la flota (con la flota y las fichas sin haberse movido ese turno). No en una ciudad que guarda su leyenda, y en una con fichas enemigas solo si tiene castillo y están todas dentro.
+
 ### Unidades especiales
 
 Ents, rocs, trolls, skorres, gigantes, narques y dragones no se compran en una ciudad. Un líder tiene que estar en el terreno adecuado y buscarlos con un dado:
@@ -412,6 +425,7 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **Al regatear, lo que se paga se redondea hacia arriba** cuando la tabla da una fracción (el reglamento pone un ejemplo entero). Si el jugador no tiene con qué pagar, el trato no se cierra, y el regateo del turno cuenta igual. Si las defensas ya habían salido al explorar, se regatea con esas fichas y no con otra tirada. Las defensas que se quedan con el jugador sufren la atrición (regla 3a.1).
 - **Con dos líderes que quieren regatear, regatea el de más nivel:** la mesa no deja que el mismo jugador regatee dos veces con una ciudad en un turno, así que decidís vosotros cuál.
 - **La tabla de regateo se ha leído de la imagen** (hoja de tablas, página 80), igual que la de impuestos: la capa de texto del PDF la desordena.
+- **La mesa no obliga a combatir cuando una flota entra en el hex de otra** (regla 6c.2): se ataca desde el panel. Una flota de guerra que responde cuenta como que ha atacado ese turno porque el reglamento dice "no más de una vez por turno". Los transbordadores (regla 6d, transportes que hacen de puente sobre los ríos) no están.
 - **El duelo de líderes se hace una sola vez por batalla,** antes de la primera ronda. El reglamento lo sitúa "tras anunciar el combate" y no lo repite en cada ronda.
 - **Los líderes no cuentan como fichas de baja** en los duelos; si no hay tantas fichas como pide la tabla, caen todas (regla 8c.3).
 - **La Bola de Cristal suma 2 niveles de combate mágico a su Wizard.** La hoja dice que desplaza dos columnas la tabla de combate mágico, y en esa tabla las columnas son el dado; la mesa lo lee como una ventaja de dos niveles.

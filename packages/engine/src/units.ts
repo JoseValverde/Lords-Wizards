@@ -115,6 +115,9 @@ export const UNIT_TYPES: readonly UnitType[] = [
   // Flota de transporte (regla 7c): se paga 1 GT por unidad embarcada.
   { id: 'transport-fleet', name: 'Flota de transporte', race: 'none', attack: 0, defense: 4, move: 16, alignments: ALL, cost: null, upkeep: null, symbol: 'fleet' },
 
+  // Flota de guerra (Avanzado, regla 6b): 20 GT, no lleva fichas, no sufre la atrición y combate con otras flotas.
+  { id: 'war-fleet', name: 'Flota de guerra', race: 'none', attack: 0, defense: 4, move: 16, alignments: ALL, cost: 20, upkeep: 10, symbol: 'fleet' },
+
   // Defensas de ciudad (regla 10a): aparecen al atacar una ciudad, no se contratan.
   { id: 'city-defense-4', name: 'Defensa de ciudad', race: 'none', attack: 4, defense: 4, move: 0, alignments: [], cost: null, upkeep: null, symbol: 'city-defense' },
   { id: 'city-defense-2', name: 'Defensa de ciudad', race: 'none', attack: 2, defense: 2, move: 0, alignments: [], cost: null, upkeep: null, symbol: 'city-defense' },

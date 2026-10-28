@@ -56,6 +56,7 @@ import { CombatPanel } from './panels/CombatPanel.tsx';
 import { DicePanel } from './panels/DicePanel.tsx';
 import { DealingsPanel } from './panels/DealingsPanel.tsx';
 import { EconomyPanel } from './panels/EconomyPanel.tsx';
+import { NavalPanel } from './panels/NavalPanel.tsx';
 import { GamePanel } from './panels/GamePanel.tsx';
 import { ItemsPanel } from './panels/ItemsPanel.tsx';
 import { GoldTrack } from './panels/GoldTrack.tsx';
@@ -536,6 +537,7 @@ export function App() {
             hints={hints}
             onOpenRule={openRule}
           />
+          <NavalPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
           <DealingsPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
           <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onRebellion={combat.startRebellion} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
           {selectedHex && (

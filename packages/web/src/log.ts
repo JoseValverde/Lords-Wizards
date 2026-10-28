@@ -5,6 +5,8 @@ import {
   bargainLevel,
   bargainResult,
   bargainText,
+  fleetResult,
+  fleetSides,
   attritionPool,
   counterLabel,
   END_REASON_NAMES,
@@ -434,6 +436,31 @@ function describe(before: GameState, after: GameState, events: readonly GameEven
         text: `${playerName(before, first.player)} explora ${where} con ${who}: ${first.found ? 'descubre las defensas y la leyenda' : 'no descubre nada'}.`,
         details,
         rules: ['sc'],
+      };
+    }
+
+    case 'FleetsFought': {
+      const sides = fleetSides(before, first.attacker, first.hex, first.fleetIds);
+      const where = place(first.hex, nameOf, 'en');
+      if (typeof sides === 'string') return { text: `${playerName(before, first.attacker)} combate con sus flotas ${where}.`, details: [], rules: ['nav'] };
+      const target = first.target === undefined ? null : (sides.enemyTransports.find((u) => u.id === first.target) ?? null);
+      const out = fleetResult(before, sides, target, first);
+      const details: string[] = [];
+      sides.attackers.forEach((_, i) => {
+        const die = first.rolls[i];
+        details.push(out.against[i] === 'fleet' ? `Flota de guerra ${i + 1}: sale un ${die}${die === 1 ? ' y destruye una flota de guerra enemiga' : ': no destruye ninguna'}.` : `Flota de guerra ${i + 1}: contra los transportes, sale un ${die}: ${die} ${die === 1 ? 'ficha' : 'fichas'}.`);
+      });
+      if (first.counter.length > 0) details.push(`${first.counter.length === 1 ? 'La flota de guerra enemiga responde' : `Las ${first.counter.length} flotas de guerra enemigas responden`} a la vez, con ${first.counter.join(', ')}: ${out.ownLost.length === 0 ? 'no destruyen ninguna' : `destruyen ${out.ownLost.length}`}.`);
+      if (target && out.loss > 0) {
+        const carried = Object.values(before.units).filter((u) => u.carrier === target.id).length;
+        details.push(out.sunk ? `La flota de transporte lleva ${carried} fichas y el golpe es de ${out.loss}: se hunde con todo lo que lleva.` : `Su dueño quita ${out.loss} de las ${carried} fichas que lleva, las que elija.`);
+      }
+      details.push('Las flotas de guerra que han combatido, o respondido, no vuelven a atacar este turno.');
+      const lost = out.enemyLost.length + out.ownLost.length;
+      return {
+        text: `${playerName(before, first.attacker)} ataca con ${sides.attackers.length === 1 ? 'una flota de guerra' : `${sides.attackers.length} flotas de guerra`} ${where}: ${lost === 0 && !(out.loss > 0) ? 'no cae nada' : [out.enemyLost.length > 0 ? (out.enemyLost.length === 1 ? 'cae una flota de guerra enemiga' : `caen ${out.enemyLost.length} flotas de guerra enemigas`) : '', out.ownLost.length > 0 ? (out.ownLost.length === 1 ? 'cae una propia' : `caen ${out.ownLost.length} propias`) : '', out.loss > 0 ? (out.sunk ? 'se hunde un transporte' : `un transporte pierde ${out.loss} fichas`) : ''].filter(Boolean).join(', ')}.`,
+        details,
+        rules: ['nav'],
       };
     }
 

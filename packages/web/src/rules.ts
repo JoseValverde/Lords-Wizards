@@ -462,6 +462,19 @@ const RULES: readonly RuleRef[] = [
     table: 'tax',
   },
   {
+    id: 'nav',
+    label: 'Avanzado, regla 6',
+    title: 'Flotas de guerra y combate naval',
+    page: 37,
+    pdfPage: 55,
+    summary: [
+      'Una flota de guerra cuesta 20 GT, se construye en un puerto y se queda en el mapa hasta que la destruyen: no sufre la atrición ni cuenta para ella. No lleva fichas, no hace de balsa y no ataca fichas de tierra ni de aire. Tierra y aire sí la atacan si está en la costa o en un río: defiende con 4 y sin bonos de terreno.',
+      'En su turno, una flota de guerra ataca a las flotas enemigas de su mismo hex. Contra otra flota de guerra tira un dado: con un 1 la destruye. Contra los transportes, el dado son las fichas que se pierden: las elige su dueño, y si el golpe es de tantas fichas como lleva o más, la flota se hunde con todo. Hasta que no quedan flotas de guerra enemigas no se atacan sus transportes.',
+      'Si las dos partes tienen flotas de guerra, el combate es simultáneo: las enemigas también tiran, aunque caigan en ese mismo combate. Una flota de guerra no ataca más de una vez por turno. En el Avanzado se desembarca en cualquier tierra y no solo en puertos, pero no en una ciudad que guarda su leyenda, y en una con fichas enemigas solo si tiene castillo y están todas dentro.',
+    ],
+    note: 'La mesa no obliga a combatir cuando una flota entra en el hex de otra (regla 6c.2): se hace al atacar. Una flota que responde al ataque cuenta como que ha atacado ese turno, porque el reglamento dice que no se ataca más de una vez por turno. Los transbordadores de la regla 6d (transportes que hacen de puente) no están en la mesa.',
+  },
+  {
     id: 'bar',
     label: 'Avanzado, regla 3',
     title: 'Regatear con una ciudad',

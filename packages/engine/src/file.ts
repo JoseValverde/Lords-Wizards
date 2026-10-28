@@ -1,6 +1,7 @@
 import { LAST_TURN } from './calendar.ts';
 import { cityDefenders, legendAt, rollCityDefense } from './cities.ts';
 import { bargainLevel, bargainOutcome, eyesOf, rollBargain } from './dealings.ts';
+import { fleetSides, rollFleets, transportTarget } from './naval.ts';
 import { dealLegends, identifyItem } from './deal.ts';
 import { attritionLoss, attritionPool, incomeOf, SEARCH_GROUND_NAMES, searchSucceeds, SPECIAL_FINDS } from './economy.ts';
 import { MOVE_REASON_RANGE, type GameEvent } from './events.ts';
@@ -231,6 +232,14 @@ function randomnessMatches(state: GameState, event: GameEvent): boolean {
       const roll = rollCityDefense({ ...state, rng }, place, legend);
       return roll.die === event.defense.die && roll.strength === event.defense.strength && same(roll.rng, event.rng) && same(roll.leader ?? undefined, event.defense.leader);
     }
+    case 'FleetsFought': {
+      const sides = fleetSides(state, event.attacker, event.hex, event.fleetIds);
+      if (typeof sides === 'string') return false;
+      const target = transportTarget(sides, event.target);
+      if (typeof target === 'string' || (event.target !== undefined && target?.id !== event.target)) return false;
+      const roll = rollFleets(state, sides);
+      return same(roll.rolls, event.rolls) && same(roll.counter, event.counter) && same(roll.rng, event.rng);
+    }
     case 'CityBargained': {
       const leader = state.units[event.leaderId];
       if (!leader) return false;
@@ -362,6 +371,10 @@ function eventProblem(e: unknown): string | null {
       const okDefense = defense === undefined || (isObject(defense) && isInt(defense.die) && defense.die >= 1 && defense.die <= 6 && isInt(defense.strength) && defense.strength >= 0 && okLeader);
       return isHex(e.hex) && isId(e.player) && isId(e.unitId) && (e.die === undefined || (isInt(e.die) && e.die >= 1 && e.die <= 6)) && typeof e.found === 'boolean' && okDefense && isRngState(e.rng) ? null : 'exploración mal formada';
     }
+    case 'FleetsFought':
+      return isHex(e.hex) && isId(e.attacker) && Array.isArray(e.fleetIds) && e.fleetIds.length > 0 && e.fleetIds.length <= 40 && e.fleetIds.every(isId) && (e.target === undefined || isId(e.target)) && Array.isArray(e.rolls) && Array.isArray(e.counter) && e.rolls.length <= 40 && e.counter.length <= 40 && [...e.rolls, ...e.counter].every((d) => isInt(d) && d >= 1 && d <= 6) && isRngState(e.rng)
+        ? null
+        : 'combate naval mal formado';
     case 'CityBargained':
       return isHex(e.hex) &&
         isId(e.player) &&

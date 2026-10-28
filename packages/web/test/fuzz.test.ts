@@ -58,6 +58,14 @@ it('órdenes al azar no rompen la partida, el historial ni el fichero', () => {
       const r = dispatch(game, { type: 'placeUnit', owner, kind, hex });
       if (r.ok) game = r.game;
     }
+    // Con el Avanzado, flotas de guerra de los dos bandos y un transporte con fichas en un mismo hex, para el combate naval.
+    if (seed % 3 === 0) {
+      const sea = neighbors(front)[0]!;
+      for (const [owner, kind] of [['orden', 'war-fleet'], ['orden', 'war-fleet'], ['caos', 'war-fleet'], ['caos', 'transport-fleet']] as const) {
+        const r = dispatch(game, { type: 'placeUnit', owner, kind, hex: sea });
+        if (r.ok) game = r.game;
+      }
+    }
     for (let step = 0; step < 1500; step++) {
       const s = game.state;
       const units = Object.values(s.units);
@@ -92,7 +100,10 @@ it('órdenes al azar no rompen la partida, el historial ni el fichero', () => {
       else if (r < 0.94 && held && leader) cmd = { type: 'setMoveItem', legendId: held.id, leaderId: leader.id, ...(rnd() < 0.3 ? { mode: 'fly' as const } : {}) };
       else if (r < 0.96) cmd = { type: 'releaseControlled' };
       else if (r < 0.97) cmd = { type: 'collectIncome', playerId: player };
-      else if (r < 0.975 && unit) {
+      else if (r < 0.972) {
+        const fleet = pick(units.filter((u) => u.kind === 'war-fleet'));
+        if (fleet) cmd = { type: 'fleetBattle', playerId: fleet.owner!, hex: fleet.hex, fleetIds: units.filter((u) => u.kind === 'war-fleet' && u.owner === fleet.owner && u.hex.q === fleet.hex.q && u.hex.r === fleet.hex.r).map((u) => u.id) };
+      } else if (r < 0.975 && unit) {
         const city = pick(neighbors(unit.hex));
         cmd = rnd() < 0.5 && city ? { type: 'scoutCity', playerId: unit.owner!, unitId: unit.id, hex: city } : city && leader ? { type: 'bargainCity', playerId: leader.owner!, leaderId: leader.id, hex: city } : null;
       } else if (r < 0.985) {

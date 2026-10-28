@@ -38,6 +38,10 @@ export interface Unit {
   readonly level?: number;
   /** El líder local de una ciudad (regla 22) es una ficha de monstruo: esto dice si es Lord o Wizard. */
   readonly leaderKind?: 'lord' | 'wizard';
+  /** Último turno en que esta flota de guerra atacó o respondió a otra (Avanzado, regla 6c.1.2): una vez por turno. */
+  readonly fleetTurn?: number;
+  /** Fichas que le faltan por quitar a esta flota de transporte tras un ataque de flotas de guerra: las elige su dueño (regla 6c). */
+  readonly pendingLoss?: number;
   /** Último turno en que este líder regateó con una ciudad (Avanzado, regla 3b): una vez por turno. */
   readonly bargainTurn?: number;
   /** Último turno en que un Lord subió de nivel por experiencia (regla 23h): una sola vez por turno. */

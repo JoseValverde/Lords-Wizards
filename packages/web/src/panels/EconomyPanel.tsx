@@ -287,7 +287,8 @@ function Income({ state, player, run }: SectionProps) {
 
 /** Contratar tropas corrientes en una ciudad propia (regla 13). */
 function Hire({ state, player, run }: SectionProps) {
-  const options = regularUnitsFor(player.alignment);
+  // La flota de guerra es del Avanzado (regla 6b).
+  const options = regularUnitsFor(player.alignment).filter((t) => t.id !== 'war-fleet' || state.advanced);
   const [cityKey, setCityKey] = useState('');
   const [kind, setKind] = useState('');
   const [count, setCount] = useState(1);

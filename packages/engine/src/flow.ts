@@ -201,6 +201,8 @@ export function phaseProblem(state: GameState, command: Command): string | null 
       return inPhase('combat') ? null : `${now}: las fichas arrebatadas se quitan al acabar el combate.`;
     case 'setMoveItem':
       return inPhase('move') ? wrongPlayer(ownerOf(command.leaderId), 'mover') : `${now}: los objetos de movimiento se usan en la fase de movimiento.`;
+    case 'fleetBattle':
+      return inPhase('combat') ? wrongPlayer(command.playerId, 'atacar con flotas') : `${now}: los combates entre flotas son de la fase de combate (Avanzado, regla 6c).`;
     case 'scoutCity':
       return inPhase('move', 'legends') ? wrongPlayer(command.playerId, 'explorar') : `${now}: las ciudades se exploran al acabar el movimiento (Avanzado, regla 5).`;
     case 'bargainCity':
@@ -226,7 +228,7 @@ export function phaseProblem(state: GameState, command: Command): string | null 
 
 /** Órdenes que dependen de la fase: cuando todos han acabado su turno ya no se hacen. */
 function isPhased(command: Command): boolean {
-  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'taxCity', 'scoutCity', 'bargainCity', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
+  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'taxCity', 'scoutCity', 'bargainCity', 'fleetBattle', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
 }
 
 // --- Cómo se gana (regla 16) -------------------------------------------------------

@@ -23,3 +23,4 @@ export * from './world.ts';
 export * from './flow.ts';
 export * from './taxes.ts';
 export * from './dealings.ts';
+export * from './naval.ts';

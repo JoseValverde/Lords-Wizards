@@ -123,7 +123,8 @@ export function canAttackFrom(state: GameState, map: MapTerrain, unit: Unit, def
 export function possibleAttackers(state: GameState, map: MapTerrain, defenderHex: Hex, attacker: PlayerId | null): Unit[] {
   return Object.values(state.units)
     // Con `null` atacan los rebeldes de una ciudad (Avanzado, regla 2b).
-    .filter((u) => (attacker === null ? u.rebel === true : u.owner === attacker) && u.carrier === undefined && canAttackFrom(state, map, u, defenderHex))
+    // Las flotas no atacan a las fichas de tierra ni al aire (Avanzado, regla 6b).
+    .filter((u) => (attacker === null ? u.rebel === true : u.owner === attacker) && u.carrier === undefined && !isFleet(u) && canAttackFrom(state, map, u, defenderHex))
     .sort((a, b) => b.z - a.z);
 }
 

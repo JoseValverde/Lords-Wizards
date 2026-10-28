@@ -187,6 +187,22 @@ export type GameEvent =
   | { readonly type: 'UnitEmbarked'; readonly unitId: UnitId; readonly fleetId: UnitId }
   /** Una ficha desembarca de su flota en un puerto (regla 7c.2:2): gasta todo el movimiento de las dos. */
   | { readonly type: 'UnitDebarked'; readonly unitId: UnitId }
+  /**
+   * Combate naval (Avanzado, regla 6c): las flotas de guerra de un jugador atacan a las flotas enemigas de su hex. Un dado por flota
+   * que ataca (con un 1 destruye una flota de guerra enemiga; contra transportes, lo que sale son las fichas que se pierden) y otro
+   * por cada flota de guerra enemiga que responde. Lo que resulta se rehace con los dados.
+   */
+  | {
+      readonly type: 'FleetsFought';
+      readonly hex: Hex;
+      readonly attacker: PlayerId;
+      readonly fleetIds: readonly UnitId[];
+      /** La flota de transporte a la que van los golpes que sobran. */
+      readonly target?: UnitId;
+      readonly rolls: readonly number[];
+      readonly counter: readonly number[];
+      readonly rng: RngState;
+    }
   /** Se cambia el modo de la mesa: consejo o árbitro. */
   | { readonly type: 'ModeSet'; readonly mode: GameMode }
   /** Se activa o se quita el Avanzado: la fase de impuestos y lo que sigue (Fase 4). */
@@ -307,6 +323,8 @@ export type Command =
   /** Declara el ataque a una ciudad con leyenda: tira las defensas y descubre la leyenda (regla 10). */
   | { readonly type: 'attackCity'; readonly hex: Hex; readonly attacker: PlayerId }
   /** Explorar una ciudad con leyenda desde un hex vecino (Avanzado, regla 5). Con `legendId`, usa una Túnica de los Ojos y no tira. */
+  /** Combate naval: las flotas de guerra de `playerId` atacan a las flotas enemigas de su hex (Avanzado, regla 6c). */
+  | { readonly type: 'fleetBattle'; readonly playerId: PlayerId; readonly hex: Hex; readonly fleetIds: readonly UnitId[]; readonly target?: UnitId }
   | { readonly type: 'scoutCity'; readonly playerId: PlayerId; readonly unitId: UnitId; readonly hex: Hex; readonly legendId?: LegendId }
   /** Regatear con una ciudad con leyenda desde un hex vecino (Avanzado, regla 3); entra con él la pila de `accompany`. */
   | { readonly type: 'bargainCity'; readonly playerId: PlayerId; readonly leaderId: UnitId; readonly hex: Hex; readonly accompany?: readonly UnitId[] }

@@ -480,4 +480,28 @@ describe('registro de los objetos fuera de una batalla y de las opciones nuevas'
     expect(bargain!.details.join(' ')).toMatch(/Nivel de regateo 1.*Tira un 1 en la tabla: j/);
     expect(bargain!.rules).toEqual(['bar', 'bt']);
   });
+  it('un combate entre flotas cuenta los dados, lo que cae y que no repiten este turno', () => {
+    const sea = neighbors(fromMapCoord(8, 1))[0]!;
+    for (let i = 0; i < 400; i++) {
+      const start = run(
+        createGame(`mar-registro-${i}`),
+        { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' },
+        { type: 'joinPlayer', playerId: 'caos', name: 'Caos', alignment: 'chaos' },
+        { type: 'setAdvanced', on: true },
+        { type: 'placeUnit', owner: 'orden', kind: 'war-fleet', hex: sea },
+        { type: 'placeUnit', owner: 'caos', kind: 'war-fleet', hex: sea },
+      );
+      const fleet = Object.values(start.state.units).find((u) => u.owner === 'orden')!;
+      const result = dispatch(start, { type: 'fleetBattle', playerId: 'orden', hex: sea, fleetIds: [fleet.id] });
+      if (!result.ok) throw new Error(result.error);
+      const e = result.events[0]!;
+      if (e.type !== 'FleetsFought' || e.rolls[0] !== 1 || e.counter[0] === 1) continue;
+      const [fight] = buildLog(result.game.history, undoableSteps(start), nameOf);
+      expect(fight!.text).toMatch(/^Orden ataca con una flota de guerra .*: cae una flota de guerra enemiga\.$/);
+      expect(fight!.details.join(' ')).toMatch(/sale un 1 y destruye una flota de guerra enemiga.*no vuelven a atacar este turno/);
+      expect(fight!.rules).toEqual(['nav']);
+      return;
+    }
+    throw new Error('Ninguna semilla dio ese resultado');
+  });
 });
