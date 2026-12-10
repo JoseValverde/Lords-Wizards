@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type TabIcon = 'turn' | 'combat' | 'economy' | 'legends' | 'fleet' | 'rules' | 'game';
+export type TabIcon = 'turn' | 'combat' | 'economy' | 'legends' | 'fleet' | 'rules' | 'game' | 'settings';
 
 /** Iconos de trazo de las solapas, a 24 px, con el color del texto. */
 const ICONS: Readonly<Record<TabIcon, ReactNode>> = {
@@ -41,6 +41,14 @@ const ICONS: Readonly<Record<TabIcon, ReactNode>> = {
       <path d="M12 6v14" />
     </>
   ),
+  // Brújula de rosa de los vientos, para los ajustes
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 5l2 7-2 7-2-7z" />
+      <path d="M5 12h2M17 12h2" />
+    </>
+  ),
   // Sello de lacre
   game: (
     <>
@@ -62,6 +70,8 @@ export interface SideTab {
 interface SideTabsProps {
   readonly tabs: readonly SideTab[];
   readonly active: string;
+  /** Si la hoja está abierta; cerrada, solo se ven las solapas. */
+  readonly open?: boolean;
   readonly onChange: (id: string) => void;
 }
 
@@ -69,7 +79,7 @@ interface SideTabsProps {
  * Archivador de la columna derecha: solapas verticales con icono y, al lado,
  * la hoja de la solapa abierta. Solo se ve una hoja a la vez.
  */
-export function SideTabs({ tabs, active, onChange }: SideTabsProps) {
+export function SideTabs({ tabs, active, open = true, onChange }: SideTabsProps) {
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   const move = (delta: number) => {
     const i = tabs.findIndex((t) => t.id === current?.id);
@@ -80,10 +90,10 @@ export function SideTabs({ tabs, active, onChange }: SideTabsProps) {
     }
   };
   return (
-    <div className="drawer">
+    <div className={open ? 'drawer' : 'drawer drawer--closed'}>
       <div className="drawer__tabs" role="tablist" aria-orientation="vertical" aria-label="Paneles de la mesa">
         {tabs.map((t) => {
-          const on = t.id === current?.id;
+          const on = open && t.id === current?.id;
           return (
             <button
               key={t.id}
@@ -91,8 +101,10 @@ export function SideTabs({ tabs, active, onChange }: SideTabsProps) {
               type="button"
               role="tab"
               aria-selected={on}
+              aria-expanded={t.id === current?.id ? open : undefined}
+              title={on ? `${t.label}: toca otra vez para plegar` : t.label}
               aria-controls={`hoja-${t.id}`}
-              tabIndex={on ? 0 : -1}
+              tabIndex={t.id === current?.id ? 0 : -1}
               className={on ? 'drawer__tab drawer__tab--on' : 'drawer__tab'}
               onClick={() => onChange(t.id)}
               onKeyDown={(e) => {
@@ -114,7 +126,7 @@ export function SideTabs({ tabs, active, onChange }: SideTabsProps) {
           );
         })}
       </div>
-      {current && (
+      {current && open && (
         <div id={`hoja-${current.id}`} className="drawer__page carta" role="tabpanel" aria-labelledby={`solapa-${current.id}`}>
           {current.content}
         </div>

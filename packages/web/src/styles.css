@@ -60,7 +60,7 @@ body {
   --top: 196px;
   --fit-top: 196px;
   --fit-right: 448px;
-  --fit-bottom: 150px;
+  --fit-bottom: 100px;
   --fit-left: 368px;
   position: relative;
   height: 100%;
@@ -326,7 +326,11 @@ body {
 }
 
 .table--no-panels .ribbon {
-  right: calc(var(--edge) + 72px);
+  right: calc(var(--tab-w) + 2 * var(--edge) + 72px);
+}
+
+.table--no-panels .side--panels {
+  width: var(--tab-w);
 }
 
 .ribbon__line {
@@ -374,7 +378,7 @@ body {
 }
 
 .table--no-panels {
-  --fit-right: 24px;
+  --fit-right: 108px;
 }
 
 .bar__toggle {
@@ -624,6 +628,11 @@ body {
   box-shadow: 0 0 0 2px var(--panel);
 }
 
+.drawer--closed .drawer__tab {
+  border-right: 1px solid var(--line);
+  border-radius: 8px;
+}
+
 .drawer__page {
   flex: 1;
   min-width: 0;
@@ -673,7 +682,7 @@ body {
 }
 
 .table--no-panels .map__controls {
-  right: var(--edge);
+  right: calc(var(--tab-w) + 2 * var(--edge) + 8px);
 }
 
 /* Registro */
@@ -1474,7 +1483,7 @@ body {
     --edge: 16px;
     --fit-top: 250px;
     --fit-right: 392px;
-    --fit-bottom: 150px;
+    --fit-bottom: 100px;
     --fit-left: 312px;
     --top: 250px;
   }
@@ -1484,7 +1493,7 @@ body {
   }
 
   .table--no-panels {
-    --fit-right: 16px;
+    --fit-right: 92px;
   }
 
 }
@@ -2222,4 +2231,34 @@ body {
 p.guide__name {
   margin: 0;
   cursor: default;
+}
+
+/* Configuración */
+
+.settings__heading {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.settings__heading:first-of-type {
+  margin-top: 4px;
+}
+
+.settings__toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings__toggles .bar__toggle {
+  min-height: 36px;
+  font-size: 15px;
+}
+
+.ribbon__line .button {
+  flex: none;
 }

@@ -68,6 +68,7 @@ import { VictoryPanel } from './panels/VictoryPanel.tsx';
 import { TurnHud } from './TurnHud.tsx';
 import { SideTabs } from './SideTabs.tsx';
 import { RulesIndex } from './panels/RulesIndex.tsx';
+import { SettingsPanel } from './panels/SettingsPanel.tsx';
 import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
 import { ESTRENO_CONTROL, ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
 import { browserStore, createSaveStore, downloadGameFile, exportFileName, type SavedGame } from './storage.ts';
@@ -517,47 +518,6 @@ export function App() {
             <span className="ribbon__hex" aria-live="off">
               {hover && isMapHex(hover) ? `Hex ${describeHex(hover)} · ${terrainName(hover)}` : ''}
             </span>
-          </div>
-          <div className="tools" role="toolbar" aria-label="Herramientas de la mesa">
-            <span className="tools__title" aria-hidden="true">
-              Lords &amp; Wizards
-            </span>
-            <label className="bar__toggle" data-help="toggle-help">
-              <input
-                type="checkbox"
-                checked={showHelp}
-                onChange={(e) => {
-                  setShowHelp(e.target.checked);
-                  writeHelpSetting(e.target.checked);
-                }}
-              />
-              Ayuda
-            </label>
-            <label className="bar__toggle" data-help="toggle-log">
-              <input type="checkbox" checked={showLog} onChange={(e) => setShowLog(e.target.checked)} />
-              Registro
-            </label>
-            <label className="bar__toggle" data-help="toggle-panels">
-              <input type="checkbox" checked={showPanels} onChange={(e) => setShowPanels(e.target.checked)} />
-              Paneles
-            </label>
-            <label className="bar__toggle" data-help="toggle-theme">
-              <input
-                type="checkbox"
-                checked={theme === 'noche'}
-                onChange={(e) => {
-                  const next: ThemeName = e.target.checked ? 'noche' : 'papel';
-                  setTheme(next);
-                  applyTheme(next);
-                  writeThemeSetting(next);
-                }}
-              />
-              Noche
-            </label>
-            <label className="bar__toggle" data-help="toggle-grid">
-              <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
-              Cuadrícula
-            </label>
             <button
               type="button"
               className="button"
@@ -624,11 +584,17 @@ export function App() {
             </section>
           )}
         </div>
-        {showPanels && (
           <aside className="side side--panels" aria-label="Paneles de la mesa">
             <SideTabs
               active={tab}
-              onChange={setTab}
+              open={showPanels}
+              onChange={(id) => {
+                if (id === tab && showPanels) setShowPanels(false);
+                else {
+                  setTab(id);
+                  setShowPanels(true);
+                }
+              }}
               tabs={[
                 {
                   id: 'turno',
@@ -638,10 +604,7 @@ export function App() {
                     <>
                     <TurnGuide
                       turn={state.turn}
-                      mode={state.mode}
-                      onMode={(mode) => run({ type: 'setMode', mode }, () => (mode === 'referee' ? 'Modo árbitro: la mesa hace cumplir el orden de las fases y de los jugadores.' : 'Modo consejo: la mesa calcula y avisa, y deja hacer.'))}
                       advanced={state.advanced}
-                      onAdvanced={(on) => run({ type: 'setAdvanced', on }, () => (on ? 'Avanzado: al acabar cada mes hay una fase de impuestos.' : 'Solo el Básico: sin fase de impuestos.'))}
                       flow={activeId ? { player: ownerName(activeId), phase: state.phase } : null}
                       hints={hints}
                       onOpenRule={openRule}
@@ -770,6 +733,52 @@ export function App() {
                   content: <RulesIndex onOpenRule={openRule} />,
                 },
                 {
+                  id: 'config',
+                  label: 'Ajustes',
+                  icon: 'settings',
+                  content: (
+                    <SettingsPanel
+                      mode={state.mode}
+                      onMode={(mode) => run({ type: 'setMode', mode }, () => (mode === 'referee' ? 'Modo árbitro: la mesa hace cumplir el orden de las fases y de los jugadores.' : 'Modo consejo: la mesa calcula y avisa, y deja hacer.'))}
+                      advanced={state.advanced}
+                      onAdvanced={(on) => run({ type: 'setAdvanced', on }, () => (on ? 'Avanzado: al acabar cada mes hay una fase de impuestos.' : 'Solo el Básico: sin fase de impuestos.'))}
+                    >
+                      <label className="bar__toggle" data-help="toggle-help">
+                        <input
+                          type="checkbox"
+                          checked={showHelp}
+                          onChange={(e) => {
+                            setShowHelp(e.target.checked);
+                            writeHelpSetting(e.target.checked);
+                          }}
+                        />
+                        Ayuda
+                      </label>
+                      <label className="bar__toggle" data-help="toggle-log">
+                        <input type="checkbox" checked={showLog} onChange={(e) => setShowLog(e.target.checked)} />
+                        Registro
+                      </label>
+                      <label className="bar__toggle" data-help="toggle-theme">
+                        <input
+                          type="checkbox"
+                          checked={theme === 'noche'}
+                          onChange={(e) => {
+                            const next: ThemeName = e.target.checked ? 'noche' : 'papel';
+                            setTheme(next);
+                            applyTheme(next);
+                            writeThemeSetting(next);
+                          }}
+                        />
+                        Noche
+                      </label>
+                      <label className="bar__toggle" data-help="toggle-grid">
+                        <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
+                        Cuadrícula
+                      </label>
+                    </SettingsPanel>
+                  ),
+                },
+                {
                   id: 'partida',
                   label: 'Partida',
                   icon: 'game',
@@ -797,7 +806,6 @@ export function App() {
               ]}
             />
           </aside>
-        )}
       </main>
       <HelpLayer enabled={showHelp} resolve={resolveHelp} onOpenRule={openRule} />
       <RuleWindows

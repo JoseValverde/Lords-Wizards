@@ -1,4 +1,4 @@
-import { LAST_TURN, MODE_NAMES, MODE_SUMMARIES, turnInfo, type GameMode, type PhaseId } from '@lw/engine';
+import { LAST_TURN, turnInfo, type PhaseId } from '@lw/engine';
 import { rule } from '../rules.ts';
 
 /** La guía para jugadores, en el repositorio. */
@@ -79,11 +79,8 @@ export function nextTurnNote(turn: number, advanced = false): string {
 
 interface TurnGuideProps {
   readonly turn: number;
-  readonly mode: GameMode;
-  readonly onMode: (mode: GameMode) => void;
   /** Si se juega el Avanzado (Fase 4): añade los impuestos y lo que sigue. */
   readonly advanced: boolean;
-  readonly onAdvanced: (on: boolean) => void;
   /** A quién le toca y en qué fase está, para explicar la fase; null si todavía no hay jugadores. */
   readonly flow: { readonly player: string; readonly phase: PhaseId } | null;
   /** Pistas sobre lo seleccionado: alcance, enemigos o ciudades al lado. */
@@ -91,7 +88,7 @@ interface TurnGuideProps {
   readonly onOpenRule: (id: string) => void;
 }
 
-export function TurnGuide({ turn, mode, onMode, advanced, onAdvanced, flow, hints, onOpenRule }: TurnGuideProps) {
+export function TurnGuide({ turn, advanced, flow, hints, onOpenRule }: TurnGuideProps) {
   const phases = phasesOf(turn, advanced);
   const phase = flow?.phase ?? null;
   const current = phases.find((p) => p.id === phase) ?? null;
@@ -140,32 +137,6 @@ export function TurnGuide({ turn, mode, onMode, advanced, onAdvanced, flow, hint
               </li>
             ))}
         </ol>
-      </details>
-      <details className="guide__more">
-        <summary>Ajustes de la mesa</summary>
-        <div className="mode" role="radiogroup" aria-label="Modo de la mesa">
-          {(['council', 'referee'] as const).map((m) => (
-            <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'mode__option mode__option--on' : 'mode__option'} onClick={() => mode !== m && onMode(m)} title={MODE_SUMMARIES[m]}>
-              {MODE_NAMES[m]}
-            </button>
-          ))}
-        </div>
-        <p className="panel__hint guide__mode">{MODE_SUMMARIES[mode]}</p>
-        <div className="mode" role="radiogroup" aria-label="Reglas de la partida">
-          {([false, true] as const).map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              role="radio"
-              aria-checked={advanced === on}
-              className={advanced === on ? 'mode__option mode__option--on' : 'mode__option'}
-              onClick={() => advanced !== on && onAdvanced(on)}
-              title={on ? 'El Avanzado añade impuestos y rebeliones, y lo que vendrá en la Fase 4, sobre el Básico.' : 'Solo las reglas del Básico.'}
-            >
-              {on ? 'Avanzado' : 'Básico'}
-            </button>
-          ))}
-        </div>
       </details>
       <a className="rule-window__link guide__manual" href={GUIDE_URL} target="_blank" rel="noreferrer">
         Guía de juego ↗

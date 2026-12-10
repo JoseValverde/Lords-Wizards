@@ -12,7 +12,7 @@ Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
-La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en *Ajustes de la mesa*, dentro del panel *Cómo se juega* de la solapa *Turno* (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
+La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en la solapa *Ajustes* del archivador de la derecha (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
 
 ## La partida de estreno
 
@@ -31,7 +31,8 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 
 ## La pantalla
 
-- **Barra de arriba:** el último mensaje de la mesa, el hex que tienes bajo el puntero y su terreno, y las casillas *Ayuda*, *Registro* y *Cuadrícula*. A la derecha, **Deshacer**.
+- **Cinta de abajo:** el último mensaje de la mesa, el hex que tienes bajo el puntero y su terreno y, a la derecha, **Deshacer**.
+- **Solapa *Ajustes*:** el modo de juego (consejo o árbitro, Básico o Avanzado) y las casillas *Ayuda*, *Registro*, *Noche* y *Cuadrícula*. Tocar la solapa abierta pliega el archivador.
 - **Izquierda, el registro:** todo lo que ha pasado, de lo más nuevo a lo más antiguo, con enlaces a las reglas de cada acción.
 - **Centro, el mapa.**
 - **Derecha, los paneles:**
@@ -46,9 +47,9 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 | Acercar o alejar | Rueda del ratón, pellizco, botones + y − del mapa, o teclas `+` y `-` |
 | Ver el mapa entero | Botón ⤢ o tecla `0` |
 | Desplazarte | Arrastra el mapa (fuera de las fichas) |
-| Ver los hexes y su columna y fila | Casilla *Cuadrícula* |
+| Ver los hexes y su columna y fila | Casilla *Cuadrícula* (solapa *Ajustes*) |
 | Jugar con el teclado | Tab hasta el mapa; flechas, Intro para elegir, M para mover, Escape para soltar |
-| Mesa oscura para poca luz | Casilla *Noche* |
+| Mesa oscura para poca luz | Casilla *Noche* (solapa *Ajustes*) |
 
 ## Un turno, paso a paso
 
@@ -77,7 +78,7 @@ Arriba del panel eliges cómo trabaja la mesa. Se puede cambiar en cualquier mom
 4. **Atrición**, solo en los turnos 6, 12 y 18 de cada año, y antes de cobrar y contratar: las tropas que contrates ese turno no la sufren. La pista de turnos marca esas casillas y el panel lo avisa. Se hace en el panel *Economía* (ver [Economía](#economía)).
 5. **Contratación.** Si el turno cierra el mes, cobra primero los ingresos de tus ciudades y pueblos. Después contrata tropas en tus ciudades y busca unidades especiales con un líder. Todo en el panel *Economía*.
 
-6. **Impuestos** (fase opcional que va entre la atrición y la contratación), solo con el Avanzado y al acabar el mes: va antes de cobrar los ingresos (ver [Impuestos y rebeliones](#impuestos-y-rebeliones-avanzado)). En *Ajustes de la mesa* el interruptor *Básico / Avanzado* añade esta fase; sin el Avanzado no existe.
+6. **Impuestos** (fase opcional que va entre la atrición y la contratación), solo con el Avanzado y al acabar el mes: va antes de cobrar los ingresos (ver [Impuestos y rebeliones](#impuestos-y-rebeliones-avanzado)). En la solapa *Ajustes* el interruptor *Básico / Avanzado* añade esta fase; sin el Avanzado no existe.
 
 Debajo de las fases, el panel avisa de lo que trae el turno siguiente: si se cobran ingresos, si hay atrición o si empieza año.
 
@@ -126,7 +127,7 @@ Cada ficha lleva sus propios MP. Una pila llega donde llega **su ficha más just
 
 El terreno del mapa se ha sacado del escaneo de forma automática y puede tener algún error: una carretera que no está, un río de más, un bosque que es claro. La mesa no deja saltarse el límite de movimiento, ni siquiera en ese caso.
 
-Si encontráis un error, apuntad el hex (sale en la barra de arriba al pasar el puntero) y qué tiene de verdad, para corregirlo en el mapa. Mientras tanto, la jugada se puede hacer en dos turnos, o con *Añadir ficha aquí* y la ✕ del inspector si estáis de acuerdo los dos.
+Si encontráis un error, apuntad el hex (sale en la cinta de abajo al pasar el puntero) y qué tiene de verdad, para corregirlo en el mapa. Mientras tanto, la jugada se puede hacer en dos turnos, o con *Añadir ficha aquí* y la ✕ del inspector si estáis de acuerdo los dos.
 
 ### Lo que cuesta moverse
 
@@ -218,7 +219,7 @@ Al acabar el mes (turnos 2, 4, 6…) pulsa *Cobrar*: la mesa suma el valor de tu
 
 ### Impuestos y rebeliones (Avanzado)
 
-Con el interruptor *Avanzado* de *Ajustes de la mesa*, al acabar el mes puedes apretar a tus ciudades antes de cobrar (reglas 1 y 2 del Avanzado). En el panel *Economía*, cada ciudad propia —no los pueblos— tiene dos botones: *Doble* y *Triple*.
+Con el interruptor *Avanzado* de la solapa *Ajustes*, al acabar el mes puedes apretar a tus ciudades antes de cobrar (reglas 1 y 2 del Avanzado). En el panel *Economía*, cada ciudad propia —no los pueblos— tiene dos botones: *Doble* y *Triple*.
 
 - La mesa tira un dado y lo lee en la **hoja de impuestos** (la tabla se abre desde el panel): puedes cobrar el doble, el simple o nada, y algunos resultados, marcados con asterisco, traen una **rebelión**. Cada ciudad se cobra una vez por mes y antes de los ingresos.
 - Cuando hay rebelión, otro dado por el valor de la ciudad da la fuerza de los **rebeldes**: fichas de defensa sin dueño que aparecen en la ciudad (bajo el castillo si lo hay y no hay nadie dentro).
@@ -387,7 +388,7 @@ El panel **Victoria** dice quién sigue en la partida y cómo va cada uno: **niv
 
 ## Ayuda y reglas
 
-- **Modo ayuda:** activa la casilla *Ayuda* de la barra. Deja el puntero quieto sobre cualquier cosa (un hex, una pila, un castillo, una leyenda, un panel) y aparece una ficha con qué es y botones a sus reglas. Escape la cierra.
+- **Modo ayuda:** activa la casilla *Ayuda* de la solapa *Ajustes*. Deja el puntero quieto sobre cualquier cosa (un hex, una pila, un castillo, una leyenda, un panel) y aparece una ficha con qué es y botones a sus reglas. La ✕ o Escape la cierran.
 - **Ventanas de reglas:** cada botón de regla abre una ventana flotante con un resumen, avisos cuando el reglamento se contradice y un enlace a la página del reglamento escaneado. Se arrastran por la cabecera y se cierran con ✕ o Escape.
 - **Registro:** cada acción viene explicada, con sus reglas.
 
