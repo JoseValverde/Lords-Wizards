@@ -136,6 +136,7 @@ export function themeVariables(name: ThemeName): Record<string, string> {
     '--ok': t.ok,
     '--bad': t.bad,
     '--shadow': t.shadow,
+    '--frame': name === 'papel' ? INK : '#6b5f4f',
     '--paper': PAPER,
     '--map-ink': INK,
     '--vermilion': VERMILION,

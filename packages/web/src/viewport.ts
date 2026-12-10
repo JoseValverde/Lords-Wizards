@@ -88,3 +88,18 @@ export function keepVisible(v: Viewport, p: Point, screen: Size, margin: number)
   const dy = s.y < m ? m - s.y : s.y > screen.height - m ? screen.height - m - s.y : 0;
   return dx === 0 && dy === 0 ? v : panBy(v, dx, dy);
 }
+
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/** Como fitToView, pero dentro del hueco que dejan libre las cartelas que flotan sobre el mapa. */
+export function fitInside(world: Size, screen: Size, insets: Insets): Viewport {
+  const inner = { width: screen.width - insets.left - insets.right, height: screen.height - insets.top - insets.bottom };
+  if (inner.width < 200 || inner.height < 200) return fitToView(world, screen);
+  const v = fitToView(world, inner);
+  return { ...v, x: v.x + insets.left, y: v.y + insets.top };
+}

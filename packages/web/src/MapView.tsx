@@ -35,6 +35,7 @@ import {
 import { INK } from './theme.ts';
 import {
   clampViewport,
+  fitInside,
   fitToView,
   keepVisible,
   panBy,
@@ -132,10 +133,19 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     return () => observer.disconnect();
   }, []);
 
+  /** El mapa entero en el hueco libre entre las cartelas (variables --fit-* de la mesa). */
+  const fitView = useCallback((): Viewport => {
+    const el = containerRef.current;
+    if (!el) return fitToView(worldSize, screen);
+    const css = getComputedStyle(el);
+    const px = (name: string) => parseFloat(css.getPropertyValue(name)) || 0;
+    return fitInside(worldSize, screen, { top: px('--fit-top'), right: px('--fit-right'), bottom: px('--fit-bottom'), left: px('--fit-left') });
+  }, [screen]);
+
   // Primera vista: el mapa entero.
   useEffect(() => {
-    if (!view && screen.width > 0) setView(fitToView(worldSize, screen));
-  }, [screen, view]);
+    if (!view && screen.width > 0) setView(fitView());
+  }, [screen, view, fitView]);
 
   const limits = useMemo(() => scaleLimits(worldSize, screen), [screen]);
 
@@ -149,7 +159,7 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     [update, screen, limits],
   );
 
-  const fit = useCallback(() => setView(fitToView(worldSize, screen)), [screen]);
+  const fit = useCallback(() => setView(fitView()), [fitView]);
 
   // La rueda va en un oyente nativo para poder cancelar el zoom de la página
   // (el gesto de pellizco del trackpad llega como rueda con ctrlKey).

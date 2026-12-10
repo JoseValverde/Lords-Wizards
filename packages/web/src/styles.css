@@ -33,38 +33,139 @@ body {
 }
 
 .app {
-  display: flex;
-  flex-direction: column;
   height: 100%;
 }
 
-/* Barra superior */
+/*
+ * La mesa es un atlas: el mapa ocupa toda la pantalla y lo demás flota
+ * encima en cartelas de papel con doble filete, como el marco del mapa.
+ */
+
+.carta {
+  background: var(--panel);
+  border: 1px solid var(--frame);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 3px var(--panel),
+    0 0 0 4px var(--frame),
+    0 12px 30px var(--shadow);
+}
+
+.table {
+  --edge: 24px;
+  --top: 104px;
+  --left-w: 320px;
+  --right-w: 340px;
+  /* Hueco libre para encuadrar el mapa (lo lee MapView): en px, sin calc. */
+  --fit-top: 104px;
+  --fit-right: 388px;
+  --fit-bottom: 24px;
+  --fit-left: 368px;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+.table > .map {
+  position: absolute;
+  inset: 0;
+}
+
+/* Arriba: la cartela del título y el turno, y las herramientas */
+
+.top {
+  position: absolute;
+  z-index: 10;
+  left: var(--edge);
+  right: var(--edge);
+  top: var(--edge);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.top > * {
+  pointer-events: auto;
+}
 
 .bar {
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 8px 16px;
-  background: var(--bar);
-  border-bottom: 1px solid var(--line);
-  min-height: 48px;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  padding: 10px 18px;
+}
+
+.bar__heading {
+  display: flex;
+  flex-direction: column;
 }
 
 .bar__title {
   font-family: var(--font-labels);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
   margin: 0;
   white-space: nowrap;
 }
 
+.bar__when {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.bar__turn {
+  display: flex;
+  flex-direction: column;
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+
+.bar__who {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.bar__phase {
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+
 .bar__message {
-  flex: 1;
+  flex: 1 1 220px;
   margin: 0;
   font-size: 14px;
   color: var(--muted);
   min-width: 0;
+}
+
+/* Herramientas, arriba a la derecha */
+
+.tools {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+}
+
+.table--no-left {
+  --fit-left: 24px;
+}
+
+.table--no-panels {
+  --fit-right: 24px;
 }
 
 .bar__hex {
@@ -180,24 +281,62 @@ body {
 
 /* Mesa: mapa y paneles */
 
-.table {
-  flex: 1;
+/* Columnas flotantes: registro e inspector a la izquierda, paneles a la derecha */
+
+.side {
+  position: absolute;
+  z-index: 5;
+  top: var(--top);
+  bottom: var(--edge);
+}
+
+.side--left {
+  left: var(--edge);
+  width: var(--left-w);
   display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 18px;
+  pointer-events: none;
+}
+
+.side__card {
+  pointer-events: auto;
+  overflow-y: auto;
   min-height: 0;
 }
 
-.side {
-  width: 340px;
-  flex-shrink: 0;
-  overflow-y: auto;
-  background: var(--panel);
-  border-left: 1px solid var(--line);
+.side__card--log {
+  flex: 1 1 0;
+  max-height: 100%;
 }
 
-.side--log {
-  width: 300px;
-  border-left: none;
-  border-right: 1px solid var(--line);
+.side__card--inspector {
+  flex: 0 1 auto;
+  max-height: 62%;
+}
+
+.side__card--inspector .panel {
+  border-bottom: none;
+}
+
+.table--no-log .side__card--inspector {
+  max-height: 100%;
+}
+
+.side--panels {
+  right: var(--edge);
+  width: var(--right-w);
+  overflow-y: auto;
+}
+
+.table .map__controls {
+  right: calc(var(--right-w) + 2 * var(--edge) + 8px);
+  bottom: var(--edge);
+}
+
+.table--no-panels .map__controls {
+  right: var(--edge);
 }
 
 /* Registro */
@@ -991,62 +1130,116 @@ body {
   }
 }
 
-@media (max-width: 1100px) {
-  .side--log {
-    width: 260px;
+@media (max-width: 1180px) {
+  .table {
+    --left-w: 280px;
+    --right-w: 300px;
+    --edge: 16px;
+    --fit-top: 132px;
+    --fit-right: 332px;
+    --fit-bottom: 16px;
+    --fit-left: 312px;
+    --top: 132px;
   }
 
-  .side--panels {
-    width: 300px;
+  .table--no-left {
+    --fit-left: 16px;
+  }
+
+  .table--no-panels {
+    --fit-right: 16px;
+  }
+
+  .tools {
+    flex-wrap: wrap;
+    max-width: 330px;
   }
 }
 
+/* En pantallas estrechas no caben cartelas flotantes: se apilan bajo el mapa. */
 @media (max-width: 900px) {
   .table {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+    display: flex;
     flex-direction: column;
-    overflow-y: auto;
+    gap: 14px;
+    padding: 10px 10px 24px;
+    --fit-top: 0px;
+    --fit-right: 0px;
+    --fit-bottom: 0px;
+    --fit-left: 0px;
   }
 
-  .map {
-    flex: none;
-    height: 62vh;
+  .top {
+    display: contents;
+  }
+
+  .bar,
+  .tools,
+  .side,
+  .table > .map {
+    position: relative;
+    inset: auto;
+    max-width: none;
+    width: auto;
+  }
+
+  .bar {
     order: 1;
   }
 
-  .side {
-    width: auto;
+  .tools {
+    order: 2;
+    justify-content: flex-start;
+  }
+
+  .table > .map {
+    order: 3;
+    height: 62vh;
     flex: none;
-    overflow: visible;
-    border-left: none;
-    border-right: none;
-    border-top: 1px solid var(--line);
+    border: 1px solid var(--frame);
+  }
+
+  .side--left {
+    order: 5;
+    display: contents;
+  }
+
+  .side__card--inspector {
+    order: 4;
+    max-height: none;
+  }
+
+  .side__card--log {
+    order: 6;
+    max-height: 60vh;
+    flex: none;
   }
 
   .side--panels {
-    order: 2;
+    order: 5;
+    overflow: visible;
   }
 
-  .side--log {
-    width: auto;
-    order: 3;
-  }
-}
-
-@media (max-width: 720px) {
-  .bar {
-    flex-wrap: wrap;
-    gap: 8px 12px;
+  .table .map__controls {
+    right: 10px;
+    bottom: 10px;
   }
 
   .bar__message {
-    order: 10;
     flex-basis: 100%;
     font-size: 13px;
   }
 
-  .bar__hex {
-    min-width: 0;
-    margin-left: auto;
+  .bar__turn {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .tools {
+    gap: 0 12px;
   }
 }
 
