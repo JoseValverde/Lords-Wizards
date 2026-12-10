@@ -10,6 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/alegreya": "^5.3.1",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/alegreya-sc": "^5.3.1",
     "@lw/engine": "*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

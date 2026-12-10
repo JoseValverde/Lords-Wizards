@@ -8,9 +8,13 @@ import { MONSTERS, UNIT_TYPES, type LegendCounter, type MonsterId } from '@lw/en
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ALIGNMENT_COLORS, CounterFace, Stack, UNOWNED_COLOR } from './Counter.tsx';
-import { buildMapArt, MAP_FONT, MAP_PALETTE } from './mapArt.ts';
+import { buildMapArt, MAP_PALETTE } from './mapArt.ts';
 import { CastleBadge, LegendToken } from './Markers.tsx';
+import './fonts.ts';
 import './styles.css';
+import { applyTheme, readThemeSetting } from './theme.ts';
+
+applyTheme(readThemeSetting());
 
 const ART = buildMapArt().svg;
 
@@ -43,7 +47,7 @@ const legends: { counter: LegendCounter; revealed: boolean }[] = [
 
 function Sheet() {
   return (
-    <div className="muestras" style={{ fontFamily: MAP_FONT }}>
+    <div className="muestras">
       <h1>Lords &amp; Wizards · hoja de muestras</h1>
       <p>Mapa en vector generado desde data/map, hex plano con trama. Las fichas usan la misma tinta y el mismo papel.</p>
 

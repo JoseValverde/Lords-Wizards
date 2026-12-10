@@ -1,12 +1,13 @@
 import { ITEM_CATEGORY_NAMES, MONSTERS, type LegendCounter } from '@lw/engine';
+import { AlignmentEmblem } from './Counter.tsx';
+import { alignmentOfColor, FONTS, INK, PAPER } from './theme.ts';
 
-const INK = '#2b2219';
-const PAPER = '#f4ecd8';
-const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
+const SERIF = FONTS.display;
 
-/** Insignia de castillo en la esquina del hex, con el color de su dueño. */
+/** Insignia de castillo en la esquina del hex, con el color y el emblema de su dueño. */
 export function CastleBadge({ x, y, size, color, helpId }: { x: number; y: number; size: number; color: string; helpId?: string }) {
   const s = size;
+  const alignment = alignmentOfColor(color);
   return (
     <g
       transform={`translate(${x} ${y})`}
@@ -24,6 +25,11 @@ export function CastleBadge({ x, y, size, color, helpId }: { x: number; y: numbe
         strokeWidth={s * 0.04}
         strokeLinejoin="round"
       />
+      {alignment && (
+        <g transform={`translate(${s * 0.36} ${s * 0.36})`}>
+          <AlignmentEmblem alignment={alignment} r={s * 0.2} />
+        </g>
+      )}
     </g>
   );
 }

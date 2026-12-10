@@ -1,25 +1,52 @@
 import { isLeaderUnit, levelOf, unitType, type Alignment, type Unit, type UnitSymbol } from '@lw/engine';
 import type { PointerEvent, ReactNode } from 'react';
 
+import { ALIGNMENT_COLORS, alignmentOfColor, FONTS, INK, PAPER, UNOWNED_COLOR } from './theme.ts';
+
+export { ALIGNMENT_COLORS, UNOWNED_COLOR };
+
+/** Letra de las cifras de las fichas. */
+export const COUNTER_FONT = FONTS.ui;
+const SERIF = FONTS.display;
+/** Cifras alineadas y de ancho fijo, para que las columnas cuadren. */
+const FIGURES = { fontVariantNumeric: 'lining-nums tabular-nums' } as const;
+
 /**
- * Colores de las fichas del juego: Orden verde, Neutralidad azul, Caos rojo.
- * Algo terrosos, de la familia del mapa, pero más vivos que él para que las
- * fichas se lean por encima.
+ * Emblema de bando, centrado en (0, 0) y de radio `r`: sol para el Orden,
+ * luna para la Neutralidad y la estrella de ocho puntas para el Caos. Así el
+ * bando se reconoce sin ver el color.
  */
-export const ALIGNMENT_COLORS: Record<Alignment, string> = {
-  order: '#3f8f4c',
-  neutral: '#3a69b2',
-  chaos: '#c23a2c',
-};
-
-/** Fichas sin dueño: defensas de ciudad, monstruos, rebeldes. */
-export const UNOWNED_COLOR = '#d6ccb6';
-
-const INK = '#2b2219';
-const PAPER = '#f4ecd8';
-/** Letra de las cifras: robusta y de ancho fijo, para leerse pequeña. */
-export const COUNTER_FONT = "'Avenir Next', 'Helvetica Neue', Helvetica, Arial, sans-serif";
-const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
+export function AlignmentEmblem({ alignment, r }: { alignment: Alignment; r: number }) {
+  const k = r / 0.1;
+  let sign: ReactNode;
+  if (alignment === 'order') {
+    const rays = Array.from({ length: 8 }, (_, i) => {
+      const a = (i * Math.PI) / 4;
+      return `M${(Math.cos(a) * 0.052).toFixed(3)} ${(Math.sin(a) * 0.052).toFixed(3)}L${(Math.cos(a) * 0.074).toFixed(3)} ${(Math.sin(a) * 0.074).toFixed(3)}`;
+    }).join('');
+    sign = (
+      <>
+        <circle r={0.034} fill={PAPER} />
+        <path d={rays} stroke={PAPER} strokeWidth={0.016} strokeLinecap="round" />
+      </>
+    );
+  } else if (alignment === 'neutral') {
+    sign = <path d="M0.012 -0.068 A0.068 0.068 0 1 0 0.012 0.068 A0.05 0.05 0 1 1 0.012 -0.068 Z" fill={PAPER} />;
+  } else {
+    const pts = Array.from({ length: 16 }, (_, i) => {
+      const rr = i % 2 === 0 ? 0.075 : 0.026;
+      const a = -Math.PI / 2 + (i * Math.PI) / 8;
+      return `${(Math.cos(a) * rr).toFixed(3)},${(Math.sin(a) * rr).toFixed(3)}`;
+    }).join(' ');
+    sign = <polygon points={pts} fill={PAPER} />;
+  }
+  return (
+    <g transform={`scale(${k})`}>
+      <circle r={0.1} fill={INK} />
+      {sign}
+    </g>
+  );
+}
 
 export const unitName = (kind: string): string => unitType(kind)?.name ?? kind;
 
@@ -42,6 +69,7 @@ interface CounterFaceProps {
  */
 export function CounterFace({ kind, color, size: s, level }: CounterFaceProps) {
   const type = unitType(kind);
+  const alignment = alignmentOfColor(color);
   // Con cifras de dos dígitos (dragones, rocs) la banda va más apretada.
   const wide = type ? Math.max(type.attack, type.defense, type.move) >= 10 : false;
   const statSize = s * (wide ? 0.2 : 0.25);
@@ -74,16 +102,22 @@ export function CounterFace({ kind, color, size: s, level }: CounterFaceProps) {
                 textAnchor="middle"
                 fill={PAPER}
                 fontFamily={COUNTER_FONT}
+                style={FIGURES}
               >
                 {level}
               </text>
             </g>
           )}
+          {alignment && (
+            <g transform={`translate(${s * 0.37} ${-s * 0.31})`}>
+              <AlignmentEmblem alignment={alignment} r={s * 0.095} />
+            </g>
+          )}
           {type.mark && (
             <text
-              x={s * 0.36}
-              y={-s * 0.13}
-              fontSize={s * 0.24}
+              x={s * 0.37}
+              y={-s * 0.02}
+              fontSize={s * 0.22}
               fontWeight={700}
               textAnchor="middle"
               fill={PAPER}
@@ -103,6 +137,7 @@ export function CounterFace({ kind, color, size: s, level }: CounterFaceProps) {
             fontWeight={700}
             textAnchor="middle"
             fontFamily={COUNTER_FONT}
+            style={FIGURES}
             letterSpacing={wide ? -s * 0.012 : 0}
           >
             <text x={-s * 0.27} y={s * 0.255 + statSize * 0.36}>
@@ -242,7 +277,7 @@ export function Stack({ units, x, y, size, dragging, onPointerDown }: StackProps
       {units.length > 1 && (
         <g transform={`translate(${size * 0.5} ${-size * 0.5})`}>
           <circle r={size * 0.17} fill={INK} stroke={PAPER} strokeWidth={size * 0.03} />
-          <text y={size * 0.072} fontSize={size * 0.2} fontWeight={700} textAnchor="middle" fill={PAPER} fontFamily={COUNTER_FONT}>
+          <text y={size * 0.072} fontSize={size * 0.2} fontWeight={700} textAnchor="middle" fill={PAPER} fontFamily={COUNTER_FONT} style={FIGURES}>
             {units.length}
           </text>
         </g>

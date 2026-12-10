@@ -15,6 +15,7 @@
 
 import { fromOffset, hexCorners, hexKey, hexToPixel, neighbors, PLACES, type Hex, type HexLayout, type Place, type Point } from '@lw/engine';
 import gridJson from '../../../data/map/grid.json';
+import { FONTS, INK, MAP_PAPER, VERMILION } from './theme.ts';
 import terrainJson from '../../../data/map/terrain.json';
 
 interface GridFile {
@@ -47,10 +48,10 @@ const LETTERS: Readonly<Record<string, ArtTerrain>> = { c: 'clear', w: 'woods', 
  * colores vivos sean lo que más resalta.
  */
 export const MAP_PALETTE = {
-  paper: '#efe6cf',
-  ink: '#2b2219',
+  paper: MAP_PAPER,
+  ink: INK,
   inkSoft: '#5b4a39',
-  accent: '#b4432c',
+  accent: VERMILION,
   sea: '#6c93a8',
   seaDeep: '#5d8299',
   seaLine: '#a9c5cf',
@@ -58,7 +59,7 @@ export const MAP_PALETTE = {
   river: '#3e7491',
   road: '#4a3424',
   terrain: {
-    clear: '#efe6cf',
+    clear: MAP_PAPER,
     woods: '#aebd8d',
     desert: '#ead2a2',
     mountain: '#cdac86',
@@ -76,8 +77,8 @@ export const MAP_PALETTE = {
   },
 } as const;
 
-/** Serifa de mapa antiguo, sin descargar fuentes. */
-export const MAP_FONT = "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
+/** Versalitas de rótulo de mapa (ver theme.ts). */
+export const MAP_FONT = FONTS.labels;
 
 // --- Geometría -------------------------------------------------------------
 
@@ -353,7 +354,7 @@ function placeMark(p: Place): string {
       `${esc(p.name)}<tspan dx="${n1(R * 0.08)}" fill="${accent}" font-weight="700">${p.value}</tspan>`,
       R * 0.34,
       R * 0.88,
-      `font-weight="600" letter-spacing="${n1(R * 0.01)}"`,
+      `font-weight="${p.capital ? 700 : 500}" letter-spacing="${n1(R * 0.02)}"`,
     );
   } else if (p.kind === 'village') {
     const s = R * 0.2;
@@ -362,14 +363,14 @@ function placeMark(p: Place): string {
       `${esc(p.name)}<tspan dx="${n1(R * 0.06)}" fill="${accent}" font-weight="700">${p.value}</tspan>`,
       R * 0.26,
       R * 0.84,
-      'font-style="italic"',
+      `font-style="italic" font-family="${esc(FONTS.display)}"`,
     );
   } else {
     const r = R * 0.24;
     mark =
       `<circle r="${n1(r)}" fill="none" stroke="${inkSoft}" stroke-width="${n1(R * 0.04)}" stroke-dasharray="${n1(r * 0.55)} ${n1(r * 0.35)}"/>` +
       `<path d="M${n1(-r * 0.45)} ${n1(r * 0.45)}V${n1(-r * 0.3)}M0 ${n1(r * 0.45)}V${n1(-r * 0.55)}M${n1(r * 0.45)} ${n1(r * 0.45)}V${n1(-r * 0.05)}" stroke="${inkSoft}" stroke-width="${n1(R * 0.05)}" stroke-linecap="round"/>`;
-    label = text('ruinas', R * 0.24, R * 0.84, `font-style="italic" fill-opacity="0.85"`);
+    label = text('ruinas', R * 0.24, R * 0.84, `font-style="italic" fill-opacity="0.85" font-family="${esc(FONTS.display)}"`);
   }
   return `${head}<title>${esc(p.name)}</title>${mark}${label}</g>`;
 }
@@ -506,7 +507,7 @@ export function buildMapArt(): MapArt {
   const coastLine = `<use href="#costa" fill="none" stroke="${P.ink}" stroke-opacity="0.75" stroke-width="${n1(R * 0.03)}" stroke-linejoin="round"/>`;
 
   const places =
-    `<g class="mapa__lugares" font-family="${esc(MAP_FONT)}">` + PLACES.map(placeMark).join('') + `</g>`;
+    `<g class="mapa__lugares" font-family="${esc(MAP_FONT)}" style="font-variant-numeric: lining-nums">` + PLACES.map(placeMark).join('') + `</g>`;
 
   // Marco de mapa impreso: un filete grueso y uno fino por dentro.
   const m = R * 0.05;

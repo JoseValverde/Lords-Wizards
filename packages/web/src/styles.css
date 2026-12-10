@@ -1,18 +1,18 @@
+/*
+ * Los colores y las letras llegan como variables desde theme.ts (applyTheme):
+ * --bg, --bar, --panel, --raised, --field, --field-hover, --ink, --muted,
+ * --line, --accent, --on-accent, --ok, --bad, --shadow, --paper, --map-ink,
+ * --vermilion, --legend y --font-display, --font-labels, --font-ui.
+ */
 :root {
-  --bg: #23262a;
-  --bar: #16181b;
-  --panel: #1c1f23;
-  --field: #2c3036;
-  --field-hover: #383d44;
-  --ink: #ece8df;
-  --muted: #a7a399;
-  --line: #3a3e44;
-  --accent: #e0b44c;
-  --ok: #4cc26a;
-  --bad: #e5483f;
-  --paper: #f3eee2;
-  color-scheme: dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 * {
@@ -51,9 +51,10 @@ body {
 }
 
 .bar__title {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 18px;
-  font-weight: 600;
+  font-family: var(--font-labels);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   margin: 0;
   white-space: nowrap;
 }
@@ -109,12 +110,14 @@ body {
 
 .button--primary {
   width: 100%;
-  background: #5b4a1f;
-  border-color: #7a6427;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
 }
 
 .button--primary:not(:disabled):hover {
-  background: #6d5925;
+  background: color-mix(in oklab, var(--accent) 85%, var(--ink));
 }
 
 .button--small {
@@ -246,10 +249,11 @@ body {
 }
 
 .log__entry--new {
-  margin: 0 -8px;
+  margin: 4px -8px;
   padding: 10px 8px;
-  border-left: 3px solid var(--accent);
-  background: rgb(224 180 76 / 0.06);
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
 }
 
 .log__badge {
@@ -257,7 +261,7 @@ body {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--accent);
-  color: #1c1a17;
+  color: var(--on-accent);
   font-size: 10px;
   font-weight: 700;
 }
@@ -273,9 +277,9 @@ body {
 .legend-box {
   margin: 8px 0 12px;
   padding: 10px 12px;
-  border: 1px solid #4b3f63;
+  border: 1px solid color-mix(in oklab, var(--legend) 55%, var(--line));
   border-radius: 6px;
-  background: rgb(59 47 82 / 0.35);
+  background: color-mix(in oklab, var(--legend) 14%, transparent);
 }
 
 .legend-box__text {
@@ -404,27 +408,28 @@ body {
 }
 
 .button--danger {
-  background: #6b2420;
-  border-color: #8c302a;
+  color: var(--bad);
+  background: color-mix(in oklab, var(--bad) 12%, var(--field));
+  border-color: var(--bad);
 }
 
 .button--danger:not(:disabled):hover {
-  background: #7d2a25;
+  background: color-mix(in oklab, var(--bad) 22%, var(--field));
 }
 
 .rule-chip {
   font: inherit;
   font-size: 11px;
   color: var(--accent);
-  background: rgb(224 180 76 / 0.08);
-  border: 1px solid rgb(224 180 76 / 0.35);
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
   border-radius: 999px;
   padding: 2px 8px;
   cursor: pointer;
 }
 
 .rule-chip:hover {
-  background: rgb(224 180 76 / 0.18);
+  background: color-mix(in oklab, var(--accent) 18%, transparent);
 }
 
 /* Ventanas de reglas */
@@ -440,10 +445,10 @@ body {
   position: fixed;
   max-width: calc(100vw - 16px);
   pointer-events: auto;
-  background: #23272c;
-  border: 1px solid #4a4f57;
+  background: var(--raised);
+  border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+  box-shadow: 0 16px 40px var(--shadow);
 }
 
 .rule-window__head {
@@ -465,7 +470,7 @@ body {
 
 .rule-window__title {
   margin: 2px 0 0;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--font-display);
   font-size: 16px;
   font-weight: 600;
 }
@@ -482,8 +487,9 @@ body {
 
 .rule-window__note {
   padding: 8px 10px;
-  border-left: 3px solid var(--accent);
-  background: rgb(224 180 76 / 0.08);
+  border: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
   font-size: 13px;
 }
 
@@ -505,7 +511,7 @@ body {
 }
 
 .panel--inspector {
-  background: #22262b;
+  background: color-mix(in oklab, var(--panel) 92%, var(--accent));
 }
 
 .panel__head {
@@ -515,7 +521,7 @@ body {
 }
 
 .panel__title {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--font-display);
   font-size: 16px;
   font-weight: 600;
   margin: 0 0 8px;
@@ -565,7 +571,7 @@ body {
 .years__cell--current {
   background: var(--accent);
   border-color: var(--accent);
-  color: #1c1a17;
+  color: var(--on-accent);
   font-weight: 700;
 }
 
@@ -599,18 +605,18 @@ body {
 
 .months__cell--past {
   color: var(--muted);
-  background: #262a2f;
+  background: var(--field);
 }
 
 .months__cell--attrition {
-  border-color: #8a5a32;
-  box-shadow: inset 0 -3px 0 #8a5a32;
+  border-color: var(--vermilion);
+  box-shadow: inset 0 -3px 0 var(--vermilion);
 }
 
 .months__cell--current {
   background: var(--accent);
   border-color: var(--accent);
-  color: #1c1a17;
+  color: var(--on-accent);
   font-weight: 700;
 }
 
@@ -634,8 +640,8 @@ body {
 .gt-track__cell {
   position: relative;
   height: 30px;
-  border: 1px solid #1c1a17;
-  color: #1c1a17;
+  border: 1px solid var(--map-ink);
+  color: var(--map-ink);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -656,7 +662,7 @@ body {
 .gt-track__marker {
   width: 9px;
   height: 9px;
-  border: 1px solid #1c1a17;
+  border: 1px solid var(--map-ink);
 }
 
 .players {
@@ -675,7 +681,7 @@ body {
 .players__chip {
   width: 12px;
   height: 12px;
-  border: 1px solid #1c1a17;
+  border: 1px solid var(--map-ink);
   flex-shrink: 0;
 }
 
@@ -727,12 +733,12 @@ body {
 
 .die rect {
   fill: var(--paper);
-  stroke: #1c1a17;
+  stroke: var(--map-ink);
   stroke-width: 1.5;
 }
 
 .die circle {
-  fill: #1c1a17;
+  fill: var(--map-ink);
 }
 
 .dice__total {
@@ -855,8 +861,8 @@ body {
 }
 
 .grid-numbers text {
-  fill: #2b2219;
-  font-family: system-ui, sans-serif;
+  fill: var(--map-ink);
+  font-family: var(--font-ui);
   font-weight: 600;
   text-anchor: middle;
   font-variant-numeric: tabular-nums;
@@ -871,23 +877,29 @@ body {
 }
 
 .hex-hover {
-  fill: rgb(224 180 76 / 0.12);
-  stroke: var(--accent);
+  fill: color-mix(in oklab, var(--vermilion) 10%, transparent);
+  stroke: var(--vermilion);
 }
 
 .hex-selected {
-  fill: rgb(224 180 76 / 0.2);
-  stroke: var(--accent);
+  fill: color-mix(in oklab, var(--vermilion) 18%, transparent);
+  stroke: var(--vermilion);
+}
+
+.hex-cursor {
+  fill: none;
+  stroke: var(--map-ink);
+  stroke-dasharray: 18 10;
 }
 
 .hex-target {
-  fill: rgb(76 194 106 / 0.18);
-  stroke: var(--ok);
+  fill: color-mix(in oklab, #2f8a45 22%, transparent);
+  stroke: #2f8a45;
 }
 
 .hex-target--invalid {
-  fill: rgb(229 72 63 / 0.18);
-  stroke: var(--bad);
+  fill: color-mix(in oklab, var(--vermilion) 22%, transparent);
+  stroke: var(--vermilion);
 }
 
 /* Alcance de la pila seleccionada o arrastrada */
@@ -897,28 +909,28 @@ body {
 }
 
 .reach__hexes {
-  fill: rgb(76 194 106 / 0.2);
-  stroke: rgb(76 194 106 / 0.55);
+  fill: color-mix(in oklab, #2f8a45 22%, transparent);
+  stroke: color-mix(in oklab, #2f8a45 70%, transparent);
 }
 
 .reach__hexes--one {
-  fill: rgb(224 180 76 / 0.2);
-  stroke: rgb(224 180 76 / 0.6);
+  fill: color-mix(in oklab, #c8901a 24%, transparent);
+  stroke: color-mix(in oklab, #a87412 80%, transparent);
   stroke-dasharray: 6 5;
 }
 
 .drop-label {
-  fill: #fff;
-  stroke: #16181b;
+  fill: var(--paper);
+  stroke: var(--map-ink);
   paint-order: stroke;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-weight: 700;
   text-anchor: middle;
   pointer-events: none;
 }
 
 .drop-label--out {
-  fill: #ffb3ad;
+  fill: color-mix(in oklab, var(--vermilion) 40%, var(--paper));
 }
 
 .stack {
@@ -927,7 +939,7 @@ body {
 
 .stack--dragging {
   cursor: grabbing;
-  filter: drop-shadow(0 18px 14px rgb(0 0 0 / 0.45));
+  filter: drop-shadow(0 18px 14px rgb(43 34 25 / 0.45));
 }
 
 .map__controls {
@@ -940,11 +952,43 @@ body {
 }
 
 .map__controls button {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   font-size: 20px;
   line-height: 1;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+/* Pantallas táctiles: nada que se toque mide menos de 44 px. */
+@media (pointer: coarse) {
+  .button,
+  .mode__option,
+  .guide__name,
+  .field input,
+  .field select {
+    min-height: 44px;
+  }
+
+  .bar__toggle {
+    min-height: 44px;
+    padding: 0 4px;
+  }
+
+  .bar__toggle input {
+    width: 20px;
+    height: 20px;
+  }
+
+  .rule-chip {
+    min-height: 32px;
+    padding: 4px 12px;
+  }
+
+  .map__controls button {
+    width: 52px;
+    height: 52px;
+  }
 }
 
 @media (max-width: 1100px) {
@@ -1062,13 +1106,14 @@ body {
 }
 
 .guide__phase {
-  border-left: 3px solid var(--line);
-  padding: 2px 0 4px 10px;
+  padding: 4px 8px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
 }
 
 .guide__phase--current {
-  border-left-color: var(--accent);
-  background: rgb(224 180 76 / 0.06);
+  border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  background: color-mix(in oklab, var(--accent) 8%, transparent);
 }
 
 .guide__name {
@@ -1122,25 +1167,24 @@ body {
   width: max-content;
   max-width: min(320px, calc(100vw - 16px));
   padding: 10px 12px;
-  background: #2b3036;
+  background: var(--raised);
   color: var(--ink);
-  border: 1px solid #555b63;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  box-shadow: 0 12px 32px var(--shadow);
   font-size: 13px;
   line-height: 1.45;
 }
 
 .help-tip__title {
   margin: 0 0 4px;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--font-display);
   font-weight: 600;
   font-size: 14px;
 }
 
 .help-tip__text {
   margin: 0 0 4px;
-  color: #d4d0c6;
 }
 
 .help-tip__rules {
@@ -1166,8 +1210,11 @@ body {
 }
 
 .combat {
-  background: rgb(229 72 63 / 0.06);
-  box-shadow: inset 3px 0 0 var(--bad);
+  background: color-mix(in oklab, var(--bad) 6%, transparent);
+}
+
+.combat .panel__title {
+  color: var(--bad);
 }
 
 .combat__odds {
@@ -1226,7 +1273,7 @@ body {
 
 .combat__result--rolled {
   border-color: var(--accent);
-  background: rgb(224 180 76 / 0.15);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
 }
 
 .combat__die {
@@ -1298,8 +1345,11 @@ body {
 /* Economía */
 
 .economy {
-  background: rgb(224 180 76 / 0.05);
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: color-mix(in oklab, var(--accent) 6%, transparent);
+}
+
+.economy .panel__title {
+  color: var(--accent);
 }
 
 .economy__player {
@@ -1433,7 +1483,7 @@ body {
 
 .mode__option--on {
   border-color: var(--accent);
-  background: rgb(224 180 76 / 0.15);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
   font-weight: 600;
 }
 
@@ -1492,7 +1542,7 @@ body {
   padding: 8px;
   border: 1px solid var(--accent);
   border-radius: 6px;
-  background: rgb(224 180 76 / 0.15);
+  background: color-mix(in oklab, var(--accent) 15%, transparent);
   font-size: 13px;
 }
 
@@ -1539,7 +1589,7 @@ body {
   width: 96px;
   height: 64px;
   border-radius: 6px;
-  border: 1px solid rgb(0 0 0 / 0.4);
+  border: 1px solid var(--line);
 }
 
 .muestras__map {

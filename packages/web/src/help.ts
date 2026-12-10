@@ -116,6 +116,11 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     body: ['Muestra u oculta el registro de la partida a la izquierda del mapa.'],
     rules: [],
   },
+  'toggle-theme': {
+    title: 'Noche',
+    body: ['Pasa la mesa a tinta oscura para jugar con poca luz. El mapa y las fichas no cambian. Se recuerda en este navegador.'],
+    rules: [],
+  },
   'toggle-grid': {
     title: 'Cuadrícula',
     body: ['Marca más los hexes y pone en cada uno su columna y fila, como salen en la barra de arriba.'],

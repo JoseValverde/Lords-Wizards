@@ -1,3 +1,4 @@
+import { applyTheme, readThemeSetting, writeThemeSetting, type ThemeName } from './theme.ts';
 import {
   continuation,
   counterLabel,
@@ -125,6 +126,7 @@ export function App() {
   const [openRules, setOpenRules] = useState<OpenRule[]>([]);
   const [message, setMessage] = useState('Toca una pila para verla en el inspector; arrástrala para moverla.');
   const [showHelp, setShowHelp] = useState(readHelpSetting);
+  const [theme, setTheme] = useState<ThemeName>(readThemeSetting);
 
   const { state } = game;
   const players = state.playerOrder.map((id) => state.players[id]!).filter(Boolean);
@@ -486,6 +488,19 @@ export function App() {
         <label className="bar__toggle" data-help="toggle-log">
           <input type="checkbox" checked={showLog} onChange={(e) => setShowLog(e.target.checked)} />
           Registro
+        </label>
+        <label className="bar__toggle" data-help="toggle-theme">
+          <input
+            type="checkbox"
+            checked={theme === 'noche'}
+            onChange={(e) => {
+              const next: ThemeName = e.target.checked ? 'noche' : 'papel';
+              setTheme(next);
+              applyTheme(next);
+              writeThemeSetting(next);
+            }}
+          />
+          Noche
         </label>
         <label className="bar__toggle" data-help="toggle-grid">
           <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
