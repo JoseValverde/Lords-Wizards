@@ -11,26 +11,15 @@ import {
   type Unit,
   type UnitId,
 } from '@lw/engine';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { ALIGNMENT_COLORS, levelBadge, Stack, UNOWNED_COLOR } from './Counter.tsx';
 import { CastleBadge, LegendToken } from './Markers.tsx';
-import { gridPath, hexPath, hexPoints, hexRadius, isMapHex, layout, worldSize } from './mapData.ts';
-import {
-  clampViewport,
-  fitToView,
-  panBy,
-  pickDownsample,
-  scaleLimits,
-  screenToWorld,
-  visibleTiles,
-  zoomAt,
-  type Point,
-  type Size,
-  type TileManifest,
-  type Viewport,
-} from './viewport.ts';
+import { buildMapArt } from './mapArt.ts';
+import { gridPath, hexPath, hexPoints, hexRadius, isMapHex, layout, mapHexes, toMapCoord, worldSize } from './mapData.ts';
+import { clampViewport, fitToView, panBy, scaleLimits, screenToWorld, zoomAt, type Point, type Size, type Viewport } from './viewport.ts';
 
-const MAP_URL = '/map';
+/** El mapa en vector: se dibuja una vez, a partir de data/map. */
+const MAP_ART = buildMapArt().svg;
 const COUNTER_SIZE = hexRadius * 1.15;
 const LEGEND_SIZE = hexRadius * 0.95;
 const CASTLE_SIZE = hexRadius * 0.6;
@@ -77,7 +66,6 @@ const unitColor = (state: GameState, unit: Unit): string => {
 
 export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [manifest, setManifest] = useState<TileManifest | null>(null);
   const [screen, setScreen] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Viewport | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -86,17 +74,6 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
   const press = useRef<Press | null>(null);
   const viewRef = useRef<Viewport | null>(null);
   viewRef.current = view;
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`${MAP_URL}/manifest.json`)
-      .then((r) => r.json() as Promise<TileManifest>)
-      .then((m) => !cancelled && setManifest(m))
-      .catch((error: unknown) => console.error('No se pudo cargar el mapa', error));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useLayoutEffect(() => {
     const el = containerRef.current;
@@ -275,9 +252,6 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     if (e.pointerType === 'mouse' && !drag) setHoverHex(null);
   };
 
-  const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
-  const downsample = view && manifest ? pickDownsample(view.scale, pixelRatio, manifest.downsamples) : null;
-  const tiles = view && manifest && downsample ? visibleTiles(view, screen, manifest, downsample) : [];
   const stroke = view ? 1 / view.scale : 1;
   const dragging = drag?.moving ? drag : null;
   const dropHex = dragging ? pixelToHex(layout, dragging.at) : null;
@@ -331,8 +305,7 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
       onPointerCancel={onPointerEnd}
       onPointerLeave={onPointerLeave}
     >
-      {!manifest && <p className="map__loading">Cargando mapa…</p>}
-      {view && manifest && (
+      {view && (
         <div
           className="map__world"
           style={{
@@ -341,19 +314,9 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
           }}
         >
-          <img className="map__tile" src={`${MAP_URL}/base.jpg`} alt="" draggable={false} style={{ width: worldSize.width, height: worldSize.height }} />
-          {tiles.map((t) => (
-            <img
-              key={t.key}
-              className="map__tile"
-              src={`${MAP_URL}/tiles/${t.key}.jpg`}
-              alt=""
-              draggable={false}
-              style={{ left: t.left, top: t.top, width: t.width, height: t.height }}
-            />
-          ))}
+          <MapArt />
           <svg className="map__overlay" width={worldSize.width} height={worldSize.height} viewBox={`0 0 ${worldSize.width} ${worldSize.height}`}>
-            {showGrid && <path d={gridPath} fill="none" stroke="#b3261e" strokeOpacity={0.7} strokeWidth={stroke * 1.2} />}
+            {showGrid && <GridNumbers stroke={stroke} />}
             {reachPaths && (
               <g className="reach">
                 <path d={reachPaths.normal} className="reach__hexes" strokeWidth={stroke * 1.5} />
@@ -438,3 +401,36 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     </div>
   );
 }
+
+/** El dibujo del mapa. No depende de nada, así que React no lo vuelve a tocar. */
+const MapArt = memo(function MapArt() {
+  return (
+    <svg
+      className="map__art"
+      width={worldSize.width}
+      height={worldSize.height}
+      viewBox={`0 0 ${worldSize.width} ${worldSize.height}`}
+      role="img"
+      aria-label="Mapa de Lords & Wizards"
+      dangerouslySetInnerHTML={{ __html: MAP_ART }}
+    />
+  );
+});
+
+/** Cuadrícula marcada y la columna y fila de cada hex, para hablar de posiciones. */
+const GridNumbers = memo(function GridNumbers({ stroke }: { stroke: number }) {
+  return (
+    <g className="grid-numbers" pointerEvents="none">
+      <path d={gridPath} fill="none" stroke="#2b2219" strokeOpacity={0.55} strokeWidth={Math.max(stroke * 1.2, hexRadius * 0.02)} />
+      {mapHexes.map((h) => {
+        const { x, y } = hexToPixel(layout, h);
+        const { col, row } = toMapCoord(h);
+        return (
+          <text key={`${h.q},${h.r}`} x={x} y={y - hexRadius * 0.62} fontSize={hexRadius * 0.2}>
+            {col}, {row}
+          </text>
+        );
+      })}
+    </g>
+  );
+});

@@ -1,17 +1,25 @@
 import { isLeaderUnit, levelOf, unitType, type Alignment, type Unit, type UnitSymbol } from '@lw/engine';
 import type { PointerEvent, ReactNode } from 'react';
 
-/** Colores de las fichas del juego: Orden verde, Neutralidad azul, Caos rojo. */
+/**
+ * Colores de las fichas del juego: Orden verde, Neutralidad azul, Caos rojo.
+ * Algo terrosos, de la familia del mapa, pero más vivos que él para que las
+ * fichas se lean por encima.
+ */
 export const ALIGNMENT_COLORS: Record<Alignment, string> = {
-  order: '#3f9a4a',
-  neutral: '#3b6fc4',
-  chaos: '#d0342c',
+  order: '#3f8f4c',
+  neutral: '#3a69b2',
+  chaos: '#c23a2c',
 };
 
 /** Fichas sin dueño: defensas de ciudad, monstruos, rebeldes. */
-export const UNOWNED_COLOR = '#d9d2c3';
+export const UNOWNED_COLOR = '#d6ccb6';
 
-const INK = '#1c1a17';
+const INK = '#2b2219';
+const PAPER = '#f4ecd8';
+/** Letra de las cifras: robusta y de ancho fijo, para leerse pequeña. */
+export const COUNTER_FONT = "'Avenir Next', 'Helvetica Neue', Helvetica, Arial, sans-serif";
+const SERIF = "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif";
 
 export const unitName = (kind: string): string => unitType(kind)?.name ?? kind;
 
@@ -28,46 +36,96 @@ interface CounterFaceProps {
 }
 
 /**
- * Cara de una ficha al estilo de las originales: símbolo en un recuadro
- * arriba, letra de raza o color al lado, y ataque-defensa-movimiento abajo.
- * Se dibuja centrada en (0, 0).
+ * Cara de una ficha, troquelada como las de cartón: el color del bando, una
+ * ventana de papel con el símbolo y la letra de raza, y una banda de tinta
+ * con ataque, defensa y movimiento. Se dibuja centrada en (0, 0).
  */
 export function CounterFace({ kind, color, size: s, level }: CounterFaceProps) {
   const type = unitType(kind);
+  // Con cifras de dos dígitos (dragones, rocs) la banda va más apretada.
+  const wide = type ? Math.max(type.attack, type.defense, type.move) >= 10 : false;
+  const statSize = s * (wide ? 0.2 : 0.25);
   return (
     <g>
-      <rect x={-s / 2} y={-s / 2} width={s} height={s} rx={s * 0.05} fill={color} stroke={INK} strokeWidth={s * 0.025} />
+      <rect x={-s / 2} y={-s / 2} width={s} height={s} rx={s * 0.08} fill={color} stroke={INK} strokeWidth={s * 0.03} />
+      <rect
+        x={-s * 0.44}
+        y={-s * 0.44}
+        width={s * 0.88}
+        height={s * 0.88}
+        rx={s * 0.05}
+        fill="none"
+        stroke="#fff"
+        strokeOpacity={0.28}
+        strokeWidth={s * 0.02}
+      />
       {type ? (
         <>
-          <rect x={-s * 0.2} y={-s * 0.42} width={s * 0.4} height={s * 0.4} fill="none" stroke={INK} strokeWidth={s * 0.02} />
-          <g transform={`translate(0 ${-s * 0.22}) scale(${s})`}>{symbolGlyph(type.symbol)}</g>
+          <rect x={-s * 0.24} y={-s * 0.4} width={s * 0.48} height={s * 0.42} rx={s * 0.04} fill={PAPER} stroke={INK} strokeWidth={s * 0.022} />
+          <g transform={`translate(0 ${-s * 0.19}) scale(${s})`}>{symbolGlyph(type.symbol)}</g>
           {level !== undefined && (
             <g>
-              <circle cx={-s * 0.34} cy={-s * 0.22} r={s * 0.13} fill={INK} />
-              <text x={-s * 0.34} y={-s * 0.22 + s * 0.085} fontSize={s * 0.22} fontWeight={700} textAnchor="middle" fill="#ece8df" fontFamily="Helvetica, Arial, sans-serif">
+              <circle cx={-s * 0.355} cy={-s * 0.27} r={s * 0.12} fill={INK} stroke={PAPER} strokeWidth={s * 0.02} />
+              <text
+                x={-s * 0.355}
+                y={-s * 0.27 + s * 0.075}
+                fontSize={s * 0.2}
+                fontWeight={700}
+                textAnchor="middle"
+                fill={PAPER}
+                fontFamily={COUNTER_FONT}
+              >
                 {level}
               </text>
             </g>
           )}
           {type.mark && (
-            <text x={s * 0.33} y={-s * 0.12} fontSize={s * 0.26} fontWeight={700} textAnchor="middle" fill={INK} fontFamily="Georgia, serif">
+            <text
+              x={s * 0.36}
+              y={-s * 0.13}
+              fontSize={s * 0.24}
+              fontWeight={700}
+              textAnchor="middle"
+              fill={PAPER}
+              stroke={INK}
+              strokeWidth={s * 0.05}
+              strokeLinejoin="round"
+              paintOrder="stroke"
+              fontFamily={SERIF}
+            >
               {type.mark}
             </text>
           )}
-          <g fill={INK} fontSize={s * 0.25} fontWeight={700} textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">
-            <text x={-s * 0.3} y={s * 0.39}>
+          <rect x={-s * 0.42} y={s * 0.1} width={s * 0.84} height={s * 0.31} rx={s * 0.04} fill={INK} />
+          <g
+            fill={PAPER}
+            fontSize={statSize}
+            fontWeight={700}
+            textAnchor="middle"
+            fontFamily={COUNTER_FONT}
+            letterSpacing={wide ? -s * 0.012 : 0}
+          >
+            <text x={-s * 0.27} y={s * 0.255 + statSize * 0.36}>
               {type.attack}
             </text>
-            <text x={0} y={s * 0.39}>
+            <text x={0} y={s * 0.255 + statSize * 0.36}>
               {type.defense}
             </text>
-            <text x={s * 0.3} y={s * 0.39}>
+            <text x={s * 0.27} y={s * 0.255 + statSize * 0.36}>
               {type.move}
             </text>
           </g>
+          {!wide && (
+            <path
+              d={`M${-s * 0.135} ${s * 0.16}V${s * 0.35}M${s * 0.135} ${s * 0.16}V${s * 0.35}`}
+              stroke={PAPER}
+              strokeOpacity={0.3}
+              strokeWidth={s * 0.012}
+            />
+          )}
         </>
       ) : (
-        <text y={s * 0.08} fontSize={s * 0.2} textAnchor="middle" fill={INK}>
+        <text y={s * 0.08} fontSize={s * 0.3} textAnchor="middle" fill={INK} fontFamily={SERIF}>
           ?
         </text>
       )}
@@ -76,42 +134,49 @@ export function CounterFace({ kind, color, size: s, level }: CounterFaceProps) {
 }
 
 /**
- * Símbolo de cada tipo, en coordenadas de una ficha de lado 1, centrado en el
- * recuadro (que mide 0,4). Son versiones sencillas de los dibujos originales.
+ * Símbolo de cada tipo, en coordenadas de una ficha de lado 1, centrado en la
+ * ventana de papel (que mide 0,48 por 0,42). Trazos de tinta del mismo grueso
+ * que los del mapa, en la tradición de los signos militares.
  */
 function symbolGlyph(symbol: UnitSymbol): ReactNode {
-  const line = { stroke: INK, strokeWidth: 0.035, strokeLinecap: 'round' as const, fill: 'none' };
-  const text = (t: string, size = 0.28) => (
-    <text y={size * 0.36} fontSize={size} textAnchor="middle" fill={INK} fontFamily="Georgia, serif" fontWeight={700}>
+  const line = { stroke: INK, strokeWidth: 0.035, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' };
+  const text = (t: string, size = 0.26) => (
+    <text y={size * 0.36} fontSize={size} textAnchor="middle" fill={INK} fontFamily={SERIF} fontWeight={700}>
       {t}
     </text>
   );
   switch (symbol) {
     case 'light-infantry':
-      return <path d="M0 -0.15 V0.15 M-0.08 -0.05 H0.08" {...line} />;
+      return <path d="M0 -0.14 V0.14 M-0.09 -0.04 H0.09" {...line} />;
     case 'heavy-infantry':
-      return <path d="M-0.12 -0.14 L0.12 0.14 M0.12 -0.14 L-0.12 0.14" {...line} />;
+      return <path d="M-0.15 -0.12 L0.15 0.12 M0.15 -0.12 L-0.15 0.12" {...line} />;
     case 'bow':
-      return <path d="M-0.06 -0.16 Q0.16 0 -0.06 0.16 M-0.06 -0.16 V0.16" {...line} />;
+      return <path d="M-0.06 -0.15 Q0.16 0 -0.06 0.15 M-0.06 -0.15 V0.15 M-0.14 0 H0.12 M0.07 -0.04 L0.12 0 L0.07 0.04" {...line} />;
     case 'crossbow':
-      return <path d="M-0.15 -0.02 Q0 -0.16 0.15 -0.02 M0 -0.1 V0.15 M-0.15 -0.02 H0.15" {...line} />;
+      return <path d="M-0.15 -0.03 Q0 -0.15 0.15 -0.03 M0 -0.11 V0.14 M-0.15 -0.03 H0.15" {...line} />;
     case 'light-horse':
     case 'medium-horse':
     case 'heavy-horse':
-      return text('♞', 0.34);
+      // La diagonal de caballería de los signos militares.
+      return <path d="M-0.17 0.14 L0.17 -0.14" {...line} />;
     case 'lord':
-      return <path d="M-0.14 0.1 L-0.14 -0.08 L-0.07 0 L0 -0.12 L0.07 0 L0.14 -0.08 L0.14 0.1 Z" {...line} strokeWidth={0.025} />;
+      return <path d="M-0.15 0.11 L-0.15 -0.08 L-0.075 0 L0 -0.13 L0.075 0 L0.15 -0.08 L0.15 0.11 Z" {...line} strokeWidth={0.028} />;
     case 'wizard':
-      return text('✶', 0.32);
+      return (
+        <g>
+          <path d="M0 -0.16 L0.04 -0.04 L0.16 0 L0.04 0.04 L0 0.16 L-0.04 0.04 L-0.16 0 L-0.04 -0.04 Z" fill={INK} />
+          <path d="M-0.1 -0.1 L0.1 0.1 M0.1 -0.1 L-0.1 0.1" {...line} strokeWidth={0.022} />
+        </g>
+      );
     case 'fleet':
-      return <path d="M-0.15 0.06 H0.15 L0.1 0.13 H-0.1 Z M0 0.06 V-0.15 L0.11 0.02 H0" {...line} strokeWidth={0.025} />;
+      return <path d="M-0.16 0.05 H0.16 L0.1 0.13 H-0.1 Z M0 0.05 V-0.15 L0.12 0.02 H0" {...line} strokeWidth={0.026} />;
     case 'dragon':
-      return <path d="M-0.15 0.08 Q-0.1 -0.14 0 -0.02 Q0.1 -0.14 0.15 0.08 M0 -0.02 V0.14" {...line} />;
+      return <path d="M-0.16 0.08 Q-0.1 -0.14 0 -0.02 Q0.1 -0.14 0.16 0.08 M0 -0.02 V0.14" {...line} />;
     case 'ent':
       return (
         <g>
-          <circle cy={-0.05} r={0.09} fill="none" stroke={INK} strokeWidth={0.03} />
-          <path d="M0 0.04 V0.16" {...line} />
+          <circle cy={-0.05} r={0.09} fill="none" stroke={INK} strokeWidth={0.032} />
+          <path d="M0 0.04 V0.15 M-0.06 0.15 H0.06" {...line} />
         </g>
       );
     case 'troll':
@@ -119,11 +184,11 @@ function symbolGlyph(symbol: UnitSymbol): ReactNode {
     case 'giant':
       return text('G');
     case 'flyer':
-      return <path d="M-0.15 -0.04 Q-0.07 -0.1 0 0.06 Q0.07 -0.1 0.15 -0.04" {...line} />;
+      return <path d="M-0.16 -0.04 Q-0.07 -0.11 0 0.06 Q0.07 -0.11 0.16 -0.04" {...line} />;
     case 'city-defense':
-      return <path d="M-0.12 0.14 V-0.06 H-0.06 V-0.12 H0.06 V-0.06 H0.12 V0.14 Z" {...line} strokeWidth={0.025} />;
+      return <path d="M-0.13 0.14 V-0.06 H-0.065 V-0.13 H0.065 V-0.06 H0.13 V0.14 Z M-0.03 0.14 V0.06 H0.03 V0.14" {...line} strokeWidth={0.026} />;
     case 'monster':
-      return <path d="M-0.14 0.1 L-0.1 -0.12 L-0.03 0.02 L0.03 0.02 L0.1 -0.12 L0.14 0.1" {...line} />;
+      return <path d="M-0.15 0.11 L-0.1 -0.12 L-0.03 0.02 L0.03 0.02 L0.1 -0.12 L0.15 0.11" {...line} />;
   }
 }
 
@@ -157,6 +222,15 @@ export function Stack({ units, x, y, size, dragging, onPointerDown }: StackProps
       role="img"
       aria-label={label}
     >
+      <rect
+        x={-size / 2 + size * 0.05}
+        y={-size / 2 + size * 0.07}
+        width={size + (shown.length - 1) * step}
+        height={size + (shown.length - 1) * step}
+        rx={size * 0.1}
+        fill={INK}
+        opacity={0.28}
+      />
       {shown.map((u, i) => {
         const depth = shown.length - 1 - i;
         return (
@@ -167,8 +241,8 @@ export function Stack({ units, x, y, size, dragging, onPointerDown }: StackProps
       })}
       {units.length > 1 && (
         <g transform={`translate(${size * 0.5} ${-size * 0.5})`}>
-          <circle r={size * 0.17} fill="#16181b" stroke="#ece8df" strokeWidth={size * 0.02} />
-          <text y={size * 0.075} fontSize={size * 0.2} fontWeight={700} textAnchor="middle" fill="#ece8df" fontFamily="Helvetica, Arial, sans-serif">
+          <circle r={size * 0.17} fill={INK} stroke={PAPER} strokeWidth={size * 0.03} />
+          <text y={size * 0.072} fontSize={size * 0.2} fontWeight={700} textAnchor="middle" fill={PAPER} fontFamily={COUNTER_FONT}>
             {units.length}
           </text>
         </g>

@@ -59,9 +59,11 @@ packages/engine/     motor de reglas: puro, sin interfaz
   src/leaders.ts     niveles, duelos de Lord contra Lord y de Wizard contra Wizard, experiencia y estudio (reglas 5, 8f a 8h y 23g a 23i)
   test/              pruebas con Vitest
 packages/web/        mesa digital (Vite + React)
-  src/viewport.ts    zoom, desplazamiento y teselas visibles (cálculo puro)
-  src/MapView.tsx    mapa por teselas, gestos y fichas que encajan en los hexes
+  src/viewport.ts    zoom y desplazamiento (cálculo puro)
+  src/mapArt.ts      el mapa en vector, dibujado desde data/map
+  src/MapView.tsx    mapa, gestos y fichas que encajan en los hexes
   src/Counter.tsx    fichas y pilas en SVG
+  src/muestras.tsx   hoja de muestras del estilo (muestras.html, solo en desarrollo)
   src/panels/        inspector, combate, economía, turnos, dados, Talentos de Oro, objetos mágicos, partida y registro
   src/Markers.tsx    castillos y fichas de leyenda en el mapa
   src/scenario.ts    preparación de la partida de estreno
@@ -75,7 +77,6 @@ packages/web/        mesa digital (Vite + React)
   src/battleFlow.ts  curso de una batalla en la mesa: rondas, bajas, retirada y avance
   src/economyFlow.ts lo que falta de la economía en el turno, para el panel de fases
   src/App.tsx        barra superior, paneles y mesa inicial
-  public/map/        teselas del escaneo (generadas, fuera del control de versiones)
 data/map/grid.json   cuadrícula del mapa girado y recortado (generado)
 data/map/places.json ciudades, pueblos y ruinas con su hex, valor e imperio
 data/map/terrain.json terreno de cada hex, ríos, carreteras, caminos y acantilados (generado)
@@ -146,12 +147,12 @@ python3 tools/extract_terrain.py --preview /tmp/terreno
 
 ## Mesa digital
 
-Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
+Es una mesa sin reglas sobre el mapa, preparada para la partida de estreno:
 
 - En Delvor (Orden) y en Lavidian (Caos): un Lord, un Wizard, 3 de infantería ligera y 2 de ballesteros, 195 GT por bando y un castillo en la capital.
 - Leyendas repartidas según las reglas 11 y 23: cada bando recibe una por ciudad de su imperio (4) y se queda los objetos mágicos; las 20 ciudades neutrales y las 2 ruinas reciben una boca abajo. Cada partida nueva usa una semilla al azar, así que el reparto cambia.
 
-- **Mapa:** zoom con la rueda, el pellizco, los botones + y − o las teclas `+`, `-` y `0` (mapa entero). Se desplaza arrastrándolo. "Cuadrícula" dibuja los 1.760 hexes calibrados.
+- **Mapa:** zoom con la rueda, el pellizco, los botones + y − o las teclas `+`, `-` y `0` (mapa entero). Se desplaza arrastrándolo. "Cuadrícula" marca los 1.760 hexes y pone en cada uno su columna y fila.
 - **Pilas:** las fichas de un hex se apilan, con la de arriba centrada y una cifra con cuántas hay. Al arrastrar una pila se mueve entera y encaja en el hex donde se suelta; fuera del mapa vuelve a su sitio.
 - **Movimiento y alcance:** cada ficha tiene sus MP del turno. Al tocar o arrastrar una pila, el mapa marca en verde hasta dónde llega desde donde está con los MP que le quedan, según el terreno, los ríos, las carreteras y caminos, las fichas enemigas y las ciudades que aún tienen leyenda. En ámbar, los hexes que solo alcanza moviendo ese único hex (regla 7b.5), que gasta todo su movimiento. Cada paso cobra el camino más barato y queda apuntado en el fichero; al pasar el turno vuelven todos los MP. Una pila llega donde llega su ficha más justa: para seguir con las que aún tienen MP, se marcan solas en el inspector, que muestra lo que le queda a cada una. Al arrastrar, una etiqueta dice los MP que quedarán; soltar fuera del alcance devuelve la pila a su sitio. Nunca se gasta más movimiento del que queda: ni la mesa ni el motor lo aceptan, tampoco desde un fichero.
 - **Qué puedes hacer:** primer panel de la derecha. Lista las fases del turno con cómo se hace cada una en la mesa y sus reglas; tocando una se marca por dónde vas. Añade pistas sobre lo seleccionado (cuánto mueve, enemigos o ciudades con leyenda al lado) y lo que trae el turno siguiente.
@@ -184,11 +185,13 @@ Los símbolos de las fichas son versiones sencillas de los originales. Los resú
 
 El servidor de desarrollo sirve el reglamento escaneado en `/reglamento.pdf` sin copiarlo (ver `packages/web/vite.config.ts`).
 
-El escaneo original pesa 35 MB, demasiado para el navegador. Se gira y se recorta igual que en la calibración, y se corta en teselas de 512 px en cinco niveles de resolución (14 MB en total). La vista carga solo las que se ven:
+### El mapa en vector
 
-```bash
-npm run tiles
-```
+El mapa ya no usa el escaneo: `packages/web/src/mapArt.ts` lo dibuja en SVG a partir de `data/map` (cuadrícula, terreno, ríos, carreteras, caminos, acantilados y lugares), con un estilo propio de hex plano con trama. Cada hex lleva el color de su terreno y un signo en el centro (árboles, picos, punteado de arena, juncos, olas), hecho con patrones SVG alineados con la cuadrícula. La costa y los ríos se suavizan para que no parezcan escaleras, con líneas de agua junto a la orilla; las carreteras van de centro a centro, con un puente donde cruzan un río. El dibujo se genera al cargar la página (unos 20 ms) y no añade ningún fichero: la web construida pesa unos 560 KB.
+
+Para revisar el estilo sin montar una partida, con `npm run dev` abre `/muestras.html`: paleta, trozos del mapa, todas las fichas, pilas y marcadores. Si cambias `data/map`, el mapa cambia solo.
+
+Las teselas del escaneo de antes (`packages/web/public/map/`, fuera del control de versiones) ya no se usan y se pueden borrar. El escaneo sigue sirviendo para calibrar y sacar el terreno (`tools/`).
 
 ## Guardar y jugar a distancia
 
@@ -207,7 +210,6 @@ Hace falta Node 22 o superior (hay un `.nvmrc` con la 24).
 ```bash
 nvm use
 npm install
-npm run tiles
 npm run dev
 ```
 

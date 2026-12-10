@@ -46,7 +46,7 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 | Acercar o alejar | Rueda del ratón, pellizco, botones + y − del mapa, o teclas `+` y `-` |
 | Ver el mapa entero | Botón ⤢ o tecla `0` |
 | Desplazarte | Arrastra el mapa (fuera de las fichas) |
-| Ver los hexes | Casilla *Cuadrícula* |
+| Ver los hexes y su columna y fila | Casilla *Cuadrícula* |
 
 ## Un turno, paso a paso
 

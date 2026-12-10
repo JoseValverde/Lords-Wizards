@@ -118,7 +118,7 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
   },
   'toggle-grid': {
     title: 'Cuadrícula',
-    body: ['Dibuja la cuadrícula calibrada encima del mapa, para ver qué hex es cada uno.'],
+    body: ['Marca más los hexes y pone en cada uno su columna y fila, como salen en la barra de arriba.'],
     rules: [],
   },
   'toggle-help': {

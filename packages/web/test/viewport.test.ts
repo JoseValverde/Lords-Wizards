@@ -3,18 +3,14 @@ import {
   clampViewport,
   fitToView,
   MAX_SCALE,
-  pickDownsample,
   scaleLimits,
   screenToWorld,
-  visibleTiles,
   worldToScreen,
   zoomAt,
-  type TileManifest,
 } from '../src/viewport.ts';
 
 const world = { width: 7016, height: 9921 };
 const screen = { width: 1200, height: 800 };
-const manifest: TileManifest = { width: 7016, height: 9921, tileSize: 512, downsamples: [1, 2, 4, 8, 16], baseDownsample: 16 };
 
 describe('vista del mapa', () => {
   it('encaja el mapa entero centrado', () => {
@@ -55,39 +51,5 @@ describe('vista del mapa', () => {
     const v = clampViewport({ x: 50000, y: -90000, scale: 0.5 }, world, screen, 120);
     expect(v.x).toBe(1200 - 120);
     expect(v.y).toBe(120 - world.height * 0.5);
-  });
-});
-
-describe('teselas', () => {
-  it('elige el nivel según el zoom y la densidad de la pantalla', () => {
-    expect(pickDownsample(2, 1, manifest.downsamples)).toBe(1);
-    expect(pickDownsample(0.5, 1, manifest.downsamples)).toBe(2);
-    expect(pickDownsample(0.5, 2, manifest.downsamples)).toBe(1);
-    expect(pickDownsample(0.1, 1, manifest.downsamples)).toBe(8);
-    expect(pickDownsample(0.01, 1, manifest.downsamples)).toBe(16);
-  });
-
-  it('con el mapa entero a la vista basta con pocas teselas', () => {
-    const v = fitToView(world, screen);
-    const d = pickDownsample(v.scale, 1, manifest.downsamples);
-    const tiles = visibleTiles(v, screen, manifest, d);
-    expect(d).toBe(8);
-    expect(tiles).toHaveLength(2 * 3);
-  });
-
-  it('cubre la pantalla y recorta las teselas del borde', () => {
-    // Esquina inferior derecha del mapa a tamaño real.
-    const v = { x: screen.width - world.width, y: screen.height - world.height, scale: 1 };
-    const tiles = visibleTiles(v, screen, manifest, 1);
-    const last = tiles.find((t) => t.col === 13 && t.row === 19);
-    expect(last).toMatchObject({ width: 7016 - 13 * 512, height: 9921 - 19 * 512 });
-    for (const t of tiles) {
-      expect(t.left + t.width).toBeLessThanOrEqual(world.width);
-      expect(t.top + t.height).toBeLessThanOrEqual(world.height);
-    }
-  });
-
-  it('fuera del mapa no pide teselas', () => {
-    expect(visibleTiles({ x: 5000, y: 0, scale: 1 }, screen, manifest, 1)).toEqual([]);
   });
 });
