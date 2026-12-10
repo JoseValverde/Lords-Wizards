@@ -31,7 +31,12 @@ export function AlignmentEmblem({ alignment, r }: { alignment: Alignment; r: num
       </>
     );
   } else if (alignment === 'neutral') {
-    sign = <path d="M0.012 -0.068 A0.068 0.068 0 1 0 0.012 0.068 A0.05 0.05 0 1 1 0.012 -0.068 Z" fill={PAPER} />;
+    sign = (
+      <>
+        <circle r={0.068} fill={PAPER} />
+        <circle cx={0.034} cy={-0.018} r={0.056} fill={INK} />
+      </>
+    );
   } else {
     const pts = Array.from({ length: 16 }, (_, i) => {
       const rr = i % 2 === 0 ? 0.075 : 0.026;
@@ -109,8 +114,8 @@ export function CounterFace({ kind, color, size: s, level }: CounterFaceProps) {
             </g>
           )}
           {alignment && (
-            <g transform={`translate(${s * 0.37} ${-s * 0.31})`}>
-              <AlignmentEmblem alignment={alignment} r={s * 0.095} />
+            <g transform={`translate(${s * 0.36} ${-s * 0.3})`}>
+              <AlignmentEmblem alignment={alignment} r={s * 0.11} />
             </g>
           )}
           {type.mark && (

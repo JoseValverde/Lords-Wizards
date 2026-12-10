@@ -47,6 +47,8 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 | Ver el mapa entero | Botón ⤢ o tecla `0` |
 | Desplazarte | Arrastra el mapa (fuera de las fichas) |
 | Ver los hexes y su columna y fila | Casilla *Cuadrícula* |
+| Jugar con el teclado | Tab hasta el mapa; flechas, Intro para elegir, M para mover, Escape para soltar |
+| Mesa oscura para poca luz | Casilla *Noche* |
 
 ## Un turno, paso a paso
 

@@ -103,7 +103,7 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
   },
   zoom: {
     title: 'Zoom',
-    body: ['Acerca, aleja o ve el mapa entero. También con las teclas + − y 0, la rueda del ratón o pellizcando.'],
+    body: ['Acerca, aleja o ve el mapa entero. También con las teclas + − y 0, la rueda del ratón o pellizcando.', 'Con el teclado: Tab hasta el mapa, flechas para moverte de hex en hex, Intro para elegir uno, M para mover ahí sus fichas y Escape para soltar.'],
     rules: [],
   },
   undo: {

@@ -76,3 +76,15 @@ export function clampViewport(v: Viewport, world: Size, screen: Size, keep = 120
     y: clamp(v.y, keepY - h, screen.height - keepY),
   };
 }
+
+/**
+ * Desplaza la vista lo justo para que un punto del mapa quede dentro de la
+ * pantalla con un margen; si ya se ve, la deja igual.
+ */
+export function keepVisible(v: Viewport, p: Point, screen: Size, margin: number): Viewport {
+  const s = worldToScreen(v, p);
+  const m = Math.min(margin, screen.width / 2, screen.height / 2);
+  const dx = s.x < m ? m - s.x : s.x > screen.width - m ? screen.width - m - s.x : 0;
+  const dy = s.y < m ? m - s.y : s.y > screen.height - m ? screen.height - m - s.y : 0;
+  return dx === 0 && dy === 0 ? v : panBy(v, dx, dy);
+}
