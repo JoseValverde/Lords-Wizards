@@ -167,3 +167,19 @@ describe('duelos antes de la primera ronda en árbitro (reglas 8f y 8g)', () => 
     expect(run(combat, round(combat, 1)).state.battles[hexKey(DELVOR)]?.rounds).toBe(1);
   });
 });
+
+describe('poner fichas a mano', () => {
+  const setup = (mode: 'council' | 'referee') =>
+    run(createGame('mano'), { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' }, { type: 'joinPlayer', playerId: 'caos', name: 'Caos', alignment: 'chaos' }, ...(mode === 'referee' ? [{ type: 'setMode', mode } as Command] : []));
+
+  it('en árbitro no se ponen: ni un Wizard gratis ni tropas sin pagar (regla 5)', () => {
+    const game = setup('referee');
+    expect(rejection(game, { type: 'placeUnit', owner: 'orden', kind: 'wizard', hex: NEAR })).toMatch(/no se ponen fichas a mano/);
+    expect(rejection(game, { type: 'placeUnit', owner: 'orden', kind: 'man-light-infantry', hex: NEAR })).toMatch(/fase de contratación/);
+  });
+
+  it('en consejo se pueden poner para preparar o corregir la mesa', () => {
+    const game = run(setup('council'), { type: 'placeUnit', owner: 'orden', kind: 'wizard', hex: NEAR });
+    expect(Object.values(game.state.units).some((u) => u.kind === 'wizard' && u.owner === 'orden')).toBe(true);
+  });
+});

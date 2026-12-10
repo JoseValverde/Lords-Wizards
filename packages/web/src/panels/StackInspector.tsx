@@ -2,6 +2,7 @@ import { counterLabel, isLeaderUnit, leaderName, levelOf, MAX_LEVEL, MONSTERS, m
 import { useEffect, useState } from 'react';
 import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { describeHex, placeAt } from '../mapData.ts';
+import { Gate } from '../Gate.tsx';
 
 const RACE_NAMES: Record<Race, string> = {
   leader: 'Líderes',
@@ -24,6 +25,8 @@ interface StackInspectorProps {
   readonly onSelectAll: (all: boolean) => void;
   readonly onRemove: (unitId: UnitId) => void;
   readonly onAdd: (owner: PlayerId | null, kind: string) => void;
+  /** Por qué no se pueden poner fichas a mano (modo árbitro), o null. */
+  readonly manualProblem?: string | null;
   readonly onClose: () => void;
   /** Castillo del hex; su dueño es quien tiene fichas dentro (regla 9c). */
   readonly castle: Castle | null;
@@ -78,6 +81,7 @@ export function StackInspector({
   onSelectAll,
   onRemove,
   onAdd,
+  manualProblem = null,
   onClose,
   castle,
   onSetCastle,
@@ -115,7 +119,7 @@ export function StackInspector({
   const kinds = UNIT_TYPES.filter(
     (t) => showAll || !ownerPlayer || t.alignments.includes(ownerPlayer.alignment) || t.race === 'leader',
   );
-  const [kind, setKind] = useState(kinds[0]?.id ?? '');
+  const [kind, setKind] = useState((kinds.find((t) => t.race !== 'leader') ?? kinds[0])?.id ?? '');
   const kindValid = kinds.some((t) => t.id === kind);
   const groups = [...new Set(kinds.map((t) => t.race))];
   const topFirst = [...units].reverse();
@@ -338,8 +342,12 @@ export function StackInspector({
         </>
       )}
 
-      <div className="add-unit">
-        <h3 className="add-unit__title">Añadir ficha aquí</h3>
+      <details className="add-unit">
+        <summary className="add-unit__title">Poner una ficha a mano</summary>
+        <p className="panel__hint">
+          Para preparar o corregir la mesa: la ficha aparece aquí <strong>sin pagar nada</strong> y sin mirar fase ni reglas. Contratar tropas de verdad es en la solapa Economía; los Lords y los Wizards no se contratan, cada jugador empieza con los suyos (regla 5).
+        </p>
+        <Gate problem={manualProblem}>
         <label className="field">
           Dueño
           <select value={owner} onChange={(e) => setOwner(e.target.value)}>
@@ -362,7 +370,7 @@ export function StackInspector({
                   .map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name} {strengthLabel(t)}
-                      {t.cost !== null ? ` · ${t.cost} GT` : ''}
+                      {t.race === 'leader' ? ' · no se contrata' : t.cost !== null ? ` · ${t.cost} GT` : ''}
                     </option>
                   ))}
               </optgroup>
@@ -374,10 +382,10 @@ export function StackInspector({
           Ver también los de otros alineamientos
         </label>
         <button type="button" className="button" disabled={!kindValid} onClick={() => onAdd(owner === '' ? null : owner, kind)}>
-          Añadir
+          Poner sin coste
         </button>
-        <p className="panel__hint">Añadir a mano no cobra el coste. Para contratar con sus reglas, usa el panel Economía.</p>
-      </div>
+        </Gate>
+      </details>
     </section>
   );
 }

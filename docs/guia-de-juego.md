@@ -129,7 +129,7 @@ Cada ficha lleva sus propios MP. Una pila llega donde llega **su ficha más just
 
 El terreno del mapa se ha sacado del escaneo de forma automática y puede tener algún error: una carretera que no está, un río de más, un bosque que es claro. La mesa no deja saltarse el límite de movimiento, ni siquiera en ese caso.
 
-Si encontráis un error, apuntad el hex (sale en la cinta de abajo al pasar el puntero) y qué tiene de verdad, para corregirlo en el mapa. Mientras tanto, la jugada se puede hacer en dos turnos, o con *Añadir ficha aquí* y la ✕ del inspector si estáis de acuerdo los dos.
+Si encontráis un error, apuntad el hex (sale en la cinta de abajo al pasar el puntero) y qué tiene de verdad, para corregirlo en el mapa. Mientras tanto, la jugada se puede hacer en dos turnos, o con *Poner una ficha a mano* y la ✕ del inspector si estáis de acuerdo los dos (solo en modo consejo: en árbitro no se ponen fichas a mano).
 
 ### Lo que cuesta moverse
 

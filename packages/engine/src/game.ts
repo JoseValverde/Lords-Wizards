@@ -102,6 +102,10 @@ export function createGame(seed: string): Game {
 }
 
 /** Valida una orden contra el estado y devuelve los eventos que produce. No cambia nada. */
+/** En modo árbitro las fichas solo entran por sus reglas: contratándolas, invocándolas o al salir de una leyenda. */
+export const MANUAL_PLACE_REFEREE =
+  'En modo árbitro no se ponen fichas a mano: las tropas se contratan en la fase de contratación (panel Economía), y los Lords y Wizards no se contratan nunca (regla 5). Para corregir la mesa, pasa a modo consejo.';
+
 export function decide(state: GameState, command: Command): DecideResult {
   const fail = (error: string): DecideResult => ({ ok: false, error });
   const ok = (...events: GameEvent[]): DecideResult => ({ ok: true, events });
@@ -109,6 +113,7 @@ export function decide(state: GameState, command: Command): DecideResult {
   // En modo árbitro la mesa hace cumplir el orden de las fases y de los jugadores (reglas 15a y 15b).
   if (state.mode === 'referee') {
     if (state.ended && command.type !== 'setMode') return fail('La partida ha terminado. Puedes deshacer, o cambiar el modo para seguir tocando la mesa.');
+    if (command.type === 'placeUnit') return fail(MANUAL_PLACE_REFEREE);
     const problem = phaseProblem(state, command);
     if (problem) return fail(problem);
   }

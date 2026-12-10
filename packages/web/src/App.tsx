@@ -26,6 +26,7 @@ import {
   isPort,
   parseGameFile,
   phaseProblem,
+  MANUAL_PLACE_REFEREE,
   readGameFile,
   stackReach,
   strengthLabel,
@@ -567,6 +568,7 @@ export function App() {
                       onSelectAll={(all) => setSelectedIds(all ? unitsHere.map((u) => u.id) : [])}
                       onRemove={(id) => run({ type: 'removeUnit', unitId: id }, () => `${unitName(state.units[id]?.kind ?? '')} retirada del mapa.`)}
                       onAdd={addUnit}
+                manualProblem={state.mode === 'referee' ? MANUAL_PLACE_REFEREE : null}
                       onClose={() => selectHex(null)}
                       castle={castleHere ? { ...castleHere, owner: castleController(state, castleHere) } : null}
                       onSetCastle={(unitIds, inside) =>
