@@ -60,11 +60,12 @@ La **cartela del turno**, arriba y siempre a la vista, dice qué bando juega, su
 
 ### Dos modos: consejo y árbitro
 
-Arriba del panel eliges cómo trabaja la mesa. Se puede cambiar en cualquier momento y queda en el registro.
+En la solapa *Ajustes* eliges cómo trabaja la mesa. Se puede cambiar en cualquier momento y queda en el registro.
 
 - **Consejo** (el de siempre): la mesa calcula, sugiere y **avisa**, pero deja hacer cualquier cosa en cualquier momento. Si haces algo que no toca ahora (mover en la fase de combate, contratar antes de tiempo, jugar fuera de tu turno), lo hace igual y añade un aviso. Las fases se marcan a mano tocándolas.
 - **Árbitro**: la mesa **hace cumplir** el orden.
   - Cada orden se hace en su fase y la hace el jugador al que le toca: mover y embarcar, en el movimiento; atacar, los duelos, los objetos, la retirada y el avance, en el combate; la atrición, en su fase; cobrar y contratar, en la contratación. El **primer turno** se contrata antes de mover (regla 18).
+  - Lo que no toca se ve **apagado**: el bloque o el botón queda gris y deshabilitado, con un recuadro *Ahora no* que dice por qué (la fase o el jugador). Por ejemplo, desde el turno 2 *Contratar tropas* está apagado salvo en la contratación.
   - La **primera ronda de una batalla no se tira** sin los duelos de líderes que toquen: primero el de Lord contra Lord y luego el de Wizard contra Wizard, cada uno una sola vez y antes de que empiece el combate.
   - Los objetos tienen su fase: **invocar y construir** con ellos, en la contratación; **moverse más o volar**, en el movimiento, antes de mover al líder; **leer un pergamino de control**, en el combate y antes de la primera ronda. No se sale del combate mientras queden fichas arrebatadas por un pergamino (se quitan al cerrar la batalla).
   - Las leyendas se investigan en su fase o en el combate. Lo que no depende de la fase (oro, dados, niveles a mano, pasar objetos, quitar las bajas) se hace siempre.

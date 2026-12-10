@@ -2313,3 +2313,45 @@ p.guide__name {
 .ribbon__line .button {
   flex: none;
 }
+
+/* Acciones apagadas en modo árbitro: no tocan en esta fase o no es tu turno */
+
+.gate {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.gate__body {
+  opacity: 0.5;
+  filter: grayscale(0.6);
+}
+
+.gate__why {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 10px 0 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--vermilion) 10%, var(--panel));
+  border: 1px solid color-mix(in oklab, var(--vermilion) 40%, var(--line));
+  border-radius: 4px;
+}
+
+.gate__why--inline {
+  display: block;
+}
+
+.gate__mark {
+  color: var(--vermilion);
+  font-weight: 700;
+}
+
+button:disabled,
+.button:disabled {
+  cursor: not-allowed;
+}

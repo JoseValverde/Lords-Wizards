@@ -42,6 +42,10 @@ interface StackInspectorProps {
   /** Jugadores que pueden atacar este hex; vacío si nadie puede. */
   readonly attackers: readonly Player[];
   readonly onAttack: (attacker: PlayerId) => void;
+  /** Por qué ese bando no puede atacar ahora (modo árbitro), o null. */
+  readonly attackProblem?: (attacker: PlayerId) => string | null;
+  /** Por qué la leyenda no se puede descubrir ahora (modo árbitro), o null. */
+  readonly legendProblem?: string | null;
   /** Jugadores con fichas en este mismo hex que pueden atacar a otros de dentro: la ciudad contra el castillo (regla 9f). */
   readonly insideAttackers: readonly PlayerId[];
   /** Mar (regla 7c): solo si hay una flota o fichas embarcadas en el hex. */
@@ -86,6 +90,8 @@ export function StackInspector({
   onSetControl,
   attackers,
   onAttack,
+  attackProblem = () => null,
+  legendProblem = null,
   insideAttackers,
   sea,
   onEmbark,
@@ -193,10 +199,11 @@ export function StackInspector({
       {attackers.length > 0 && (
         <div className="attack-box">
           {attackers.map((p) => (
-            <button key={p.id} type="button" className="button button--primary" onClick={() => onAttack(p.id)}>
+            <button key={p.id} type="button" className="button button--primary" disabled={attackProblem(p.id) !== null} title={attackProblem(p.id) ?? ''} onClick={() => onAttack(p.id)}>
               {insideAttackers.includes(p.id) ? `Atacar ${castleOf(units, p.id) ? 'la ciudad desde el castillo' : 'el castillo desde la ciudad'} con ${p.name}` : attackers.length === 1 ? (units.length === 0 ? 'Atacar esta ciudad' : 'Atacar este hex') : `Atacar con ${p.name}`}
             </button>
           ))}
+          {attackers.some((p) => attackProblem(p.id) !== null) && <p className="gate__why gate__why--inline">{attackProblem(attackers[0]!.id)}</p>}
         </div>
       )}
 
@@ -222,9 +229,10 @@ export function StackInspector({
                   )}
                 </div>
               )}
-              <button type="button" className="button button--small" onClick={onRevealLegend}>
+              <button type="button" className="button button--small" disabled={legendProblem !== null} title={legendProblem ?? ''} onClick={onRevealLegend}>
                 Darle la vuelta
               </button>
+              {legendProblem && <p className="gate__why gate__why--inline">{legendProblem}</p>}
             </>
           ) : (
             <>

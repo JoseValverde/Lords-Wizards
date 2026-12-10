@@ -67,6 +67,7 @@ import { TurnGuide } from './panels/TurnGuide.tsx';
 import { VictoryPanel } from './panels/VictoryPanel.tsx';
 import { TurnHud } from './TurnHud.tsx';
 import { SideTabs } from './SideTabs.tsx';
+import { refereeBlock } from './Gate.tsx';
 import { RulesIndex } from './panels/RulesIndex.tsx';
 import { SettingsPanel } from './panels/SettingsPanel.tsx';
 import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
@@ -150,8 +151,8 @@ export function App() {
     selectedHex && (fleetHere || toDebark.length > 0)
       ? {
           port: isPort(terrain, selectedHex),
-          embark: { ids: toEmbark.map((u) => u.id), problem: toEmbark.length === 0 ? 'Marca las fichas que embarcan.' : embarkProblem(state, terrain, fleetHere, toEmbark) },
-          debark: { ids: toDebark.map((u) => u.id), problem: toDebark.length === 0 ? 'Marca las fichas embarcadas que desembarcan.' : debarkProblem(state, terrain, toDebark) },
+          embark: { ids: toEmbark.map((u) => u.id), problem: refereeBlock(state, { type: 'embark', fleetId: fleetHere?.id ?? '' }) ?? (toEmbark.length === 0 ? 'Marca las fichas que embarcan.' : embarkProblem(state, terrain, fleetHere, toEmbark)) },
+          debark: { ids: toDebark.map((u) => u.id), problem: refereeBlock(state, { type: 'debark', unitIds: toDebark.map((u) => u.id) }) ?? (toDebark.length === 0 ? 'Marca las fichas embarcadas que desembarcan.' : debarkProblem(state, terrain, toDebark)) },
         }
       : null;
   const castleHere = selectedHex ? (Object.values(state.castles).find((c) => hexEquals(c.hex, selectedHex)) ?? null) : null;
@@ -588,6 +589,8 @@ export function App() {
                       }
                       attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
                       onAttack={(attacker) => combat.start(selectedHex, attacker)}
+                attackProblem={(attacker) => refereeBlock(state, { type: 'attackCity', attacker })}
+                legendProblem={legendHere ? refereeBlock(state, { type: 'revealLegend', legendId: legendHere.id }) : null}
                       insideAttackers={unitsHere.filter((u) => canAttackFrom(state, terrain, u, selectedHex)).flatMap((u) => (u.owner ? [u.owner] : []))}
                       sea={sea}
                       onEmbark={(ids) => fleetHere && run({ type: 'embark', fleetId: fleetHere.id, unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha embarca' : `${ids.length} fichas embarcan`} por ${ids.length} GT: todas gastan su movimiento este turno.`)}

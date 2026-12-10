@@ -42,6 +42,7 @@ import {
 import { useEffect, useState } from 'react';
 import { ALIGNMENT_COLORS, unitName } from '../Counter.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
+import { Gate, refereeBlock } from '../Gate.tsx';
 
 type Run = (command: Command, success: (events: readonly GameEvent[]) => string) => readonly GameEvent[] | null;
 type PlaceName = (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
@@ -101,12 +102,29 @@ export function EconomyPanel({ state, map, players, placeName, run, activeId, on
         {info.endsMonth ? ' · este turno cierra el mes' : ''}
       </p>
 
-      {info.attrition && <Attrition key={`a-${player.id}-${state.turn}`} state={state} player={player} run={run} placeName={placeName} />}
-      {state.advanced && info.endsMonth && <Taxes state={state} player={player} run={run} placeName={placeName} onRebellion={onRebellion} onOpenRule={onOpenRule} />}
-      {info.endsMonth && <Income key={`i-${player.id}-${state.turn}`} state={state} player={player} run={run} />}
+      {info.attrition && (
+        <Gate problem={refereeBlock(state, { type: 'rollAttrition', playerId: player.id })}>
+          <Attrition key={`a-${player.id}-${state.turn}`} state={state} player={player} run={run} placeName={placeName} />
+        </Gate>
+      )}
+      {state.advanced && info.endsMonth && (
+        <Gate problem={refereeBlock(state, { type: 'taxCity', playerId: player.id })}>
+          <Taxes state={state} player={player} run={run} placeName={placeName} onRebellion={onRebellion} onOpenRule={onOpenRule} />
+        </Gate>
+      )}
+      {info.endsMonth && (
+        <Gate problem={refereeBlock(state, { type: 'collectIncome', playerId: player.id })}>
+          <Income key={`i-${player.id}-${state.turn}`} state={state} player={player} run={run} />
+        </Gate>
+      )}
 
-      <Hire state={state} player={player} run={run} />
-      <Specials state={state} map={map} player={player} run={run} placeName={placeName} />
+      {state.turn === 1 && state.phase === 'move' && (
+        <p className="panel__hint">Primer turno: se contrata antes de mover. Desde el turno 2, solo en la fase de contratación (regla 18).</p>
+      )}
+      <Gate problem={refereeBlock(state, { type: 'hireUnits', playerId: player.id })}>
+        <Hire state={state} player={player} run={run} />
+        <Specials state={state} map={map} player={player} run={run} placeName={placeName} />
+      </Gate>
       <Control state={state} players={players} noControl={noControl} run={run} placeName={placeName} onClaimEstreno={onClaimEstreno} />
 
       <div className="log__rules combat__rules">
