@@ -65,7 +65,7 @@ import { LogPanel } from './panels/LogPanel.tsx';
 import { StackInspector } from './panels/StackInspector.tsx';
 import { TurnGuide } from './panels/TurnGuide.tsx';
 import { VictoryPanel } from './panels/VictoryPanel.tsx';
-import { TurnTrack } from './panels/TurnTrack.tsx';
+import { TurnHud } from './TurnHud.tsx';
 import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
 import { ESTRENO_CONTROL, ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
 import { browserStore, createSaveStore, downloadGameFile, exportFileName, type SavedGame } from './storage.ts';
@@ -171,7 +171,6 @@ export function App() {
   );
   const selectionReach = useMemo(() => (selectionHere.length > 0 ? reachOf(selectionHere) : null), [reachOf, selectionHere.join(',')]);
   const activeId = activePlayer(state);
-  const when = turnInfo(state.turn);
   const ownerName = (owner: PlayerId | null) => (owner ? (state.players[owner]?.name ?? owner) : 'nadie');
 
   /** Pistas del panel "Qué puedes hacer" sobre lo que hay seleccionado. */
@@ -466,31 +465,55 @@ export function App() {
     setMessage('Partida nueva: Delvor contra Lavidian.');
   };
 
+  const turnLocked =
+    state.mode === 'referee' && activeId !== null && state.phase !== 'done'
+      ? `Aún no han acabado todos: ahora es la fase de ${PHASE_NAMES[state.phase].toLowerCase()} de ${ownerName(activeId)}.`
+      : null;
+  const advanceTurn = () =>
+    run({ type: 'advanceTurn' }, () => {
+      const next = turnInfo(state.turn + 1);
+      return `Empieza el turno ${next.turnOfYear} del año ${next.year} (${next.monthName}).`;
+    });
+
   return (
     <div className="app">
       <main className={['table', showLog ? '' : 'table--no-log', showLog || selectedHex ? '' : 'table--no-left', showPanels ? '' : 'table--no-panels'].filter(Boolean).join(' ')}>
+        <h1 className="visually-hidden">Lords &amp; Wizards</h1>
         <div className="top">
-          <header className="bar carta">
-            <div className="bar__heading">
-              <h1 className="bar__title">Lords &amp; Wizards</h1>
-              <p className="bar__when">
-                Año {when.year} · {when.monthName} · turno {when.turnOfYear}
-              </p>
-            </div>
-            {activeId && (
-              <div className="bar__turn">
-                <span className="bar__who">Turno de {ownerName(activeId)}</span>
-                <span className="bar__phase">{PHASE_NAMES[state.phase]}</span>
-              </div>
-            )}
-            <p className="bar__message" role="status">
+          <TurnHud
+            state={state}
+            activeId={activeId}
+            mode={state.mode}
+            onPhase={(id) => run({ type: 'setPhase', phase: id }, () => `Fase marcada: ${PHASE_NAMES[id].toLowerCase()}.`)}
+            onNextPhase={() => run({ type: 'nextPhase' }, () => 'Siguiente fase.')}
+            onEndTurn={() => run({ type: 'endTurn' }, () => `${ownerName(activeId)} acaba su turno.`)}
+            onAdvance={advanceTurn}
+            locked={turnLocked}
+          />
+        </div>
+        <MapView
+          state={state}
+          showGrid={showGrid}
+          selectedHex={selectedHex}
+          selectedUnitIds={selectionHere}
+          onHoverHex={setHover}
+          onSelectHex={selectHex}
+          onMoveUnits={moveUnits}
+          reachOf={reachOf}
+        />
+        <footer className="ribbon carta">
+          <div className="ribbon__line">
+            <p className="ribbon__message" role="status">
               {message}
             </p>
-            <span className="bar__hex" aria-live="off">
-              {hover && isMapHex(hover) ? `Hex ${describeHex(hover)} · ${terrainName(hover)}` : ' '}
+            <span className="ribbon__hex" aria-live="off">
+              {hover && isMapHex(hover) ? `Hex ${describeHex(hover)} · ${terrainName(hover)}` : ''}
             </span>
-          </header>
-          <div className="tools carta" role="toolbar" aria-label="Herramientas de la mesa">
+          </div>
+          <div className="tools" role="toolbar" aria-label="Herramientas de la mesa">
+            <span className="tools__title" aria-hidden="true">
+              Lords &amp; Wizards
+            </span>
             <label className="bar__toggle" data-help="toggle-help">
               <input
                 type="checkbox"
@@ -540,17 +563,7 @@ export function App() {
               Deshacer
             </button>
           </div>
-        </div>
-        <MapView
-          state={state}
-          showGrid={showGrid}
-          selectedHex={selectedHex}
-          selectedUnitIds={selectionHere}
-          onHoverHex={setHover}
-          onSelectHex={selectHex}
-          onMoveUnits={moveUnits}
-          reachOf={reachOf}
-        />
+        </footer>
         <div className="side side--left">
           {showLog && (
             <aside className="carta side__card side__card--log" aria-label="Registro de la partida">
@@ -615,9 +628,6 @@ export function App() {
               advanced={state.advanced}
               onAdvanced={(on) => run({ type: 'setAdvanced', on }, () => (on ? 'Avanzado: al acabar cada mes hay una fase de impuestos.' : 'Solo el Básico: sin fase de impuestos.'))}
               flow={activeId ? { player: ownerName(activeId), phase: state.phase } : null}
-              onPhase={(id) => run({ type: 'setPhase', phase: id }, () => `Fase marcada: ${PHASE_NAMES[id].toLowerCase()}.`)}
-              onNextPhase={() => run({ type: 'nextPhase' }, () => 'Siguiente fase.')}
-              onEndTurn={() => run({ type: 'endTurn' }, () => `${ownerName(activeId)} acaba su turno.`)}
               hints={hints}
               onOpenRule={openRule}
             />
@@ -628,16 +638,6 @@ export function App() {
               const e = ev[0];
               return e?.type === 'GameEnded' ? `Fin de la partida: ${END_REASON_NAMES[e.reason]}.` : '';
             })} onOpenRule={openRule} />
-            <TurnTrack
-              locked={state.mode === 'referee' && activeId !== null && state.phase !== 'done' ? `Aún no han acabado todos: ahora es la fase de ${PHASE_NAMES[state.phase].toLowerCase()} de ${ownerName(activeId)}.` : null}
-              turn={state.turn}
-              onAdvance={() =>
-                run({ type: 'advanceTurn' }, () => {
-                  const next = turnInfo(state.turn + 1);
-                  return `Empieza el turno ${next.turnOfYear} del año ${next.year} (${next.monthName}).`;
-                })
-              }
-            />
             <DicePanel
               history={game.history}
               onOpenRule={openRule}

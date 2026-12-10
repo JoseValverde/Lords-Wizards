@@ -29,6 +29,8 @@ export function HelpLayer({ enabled, resolve, onOpenRule }: HelpLayerProps) {
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const resolveRef = useRef(resolve);
+  /** La ficha que se cerró a mano: no vuelve a salir hasta pasar a otra cosa. */
+  const dismissed = useRef<string | null>(null);
   resolveRef.current = resolve;
 
   useEffect(() => {
@@ -50,12 +52,19 @@ export function HelpLayer({ enabled, resolve, onOpenRule }: HelpLayerProps) {
       const el = target?.closest?.('[data-help]') ?? null;
       const { clientX: x, clientY: y } = e;
       timer = window.setTimeout(() => {
-        const content = el ? resolveRef.current(el.getAttribute('data-help')!, el.getAttribute('data-help-arg')) : null;
+        let content = el ? resolveRef.current(el.getAttribute('data-help')!, el.getAttribute('data-help-arg')) : null;
+        if (content?.title !== dismissed.current) dismissed.current = null;
+        else content = null;
         setTip((current) => (content && current?.content.title === content.title ? current : content ? { content, x, y } : null));
       }, DELAY_MS);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setTip(null);
+      if (e.key === 'Escape') {
+        setTip((current) => {
+          if (current) dismissed.current = current.content.title;
+          return null;
+        });
+      }
     };
     const onLeave = () => {
       window.clearTimeout(timer);
@@ -91,10 +100,25 @@ export function HelpLayer({ enabled, resolve, onOpenRule }: HelpLayerProps) {
     <div
       ref={tipRef}
       className="help-tip"
-      role="tooltip"
+      role="dialog"
+      aria-label={tip.content.title}
       style={place ? { left: place.left, top: place.top } : { left: -9999, top: 0 }}
     >
-      <p className="help-tip__title">{tip.content.title}</p>
+      <div className="help-tip__head">
+        <p className="help-tip__title">{tip.content.title}</p>
+        <button
+          type="button"
+          className="help-tip__close"
+          aria-label="Cerrar la ayuda"
+          title="Cerrar (Escape)"
+          onClick={() => {
+            dismissed.current = tip.content.title;
+            setTip(null);
+          }}
+        >
+          ✕
+        </button>
+      </div>
       {tip.content.body.map((p, i) => (
         <p key={i} className="help-tip__text">
           {p}

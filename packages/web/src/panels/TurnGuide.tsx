@@ -1,4 +1,4 @@
-import { LAST_TURN, MODE_NAMES, MODE_SUMMARIES, PHASE_NAMES, turnInfo, type GameMode, type PhaseId } from '@lw/engine';
+import { LAST_TURN, MODE_NAMES, MODE_SUMMARIES, turnInfo, type GameMode, type PhaseId } from '@lw/engine';
 import { rule } from '../rules.ts';
 
 /** La guía para jugadores, en el repositorio. */
@@ -84,91 +84,39 @@ interface TurnGuideProps {
   /** Si se juega el Avanzado (Fase 4): añade los impuestos y lo que sigue. */
   readonly advanced: boolean;
   readonly onAdvanced: (on: boolean) => void;
-  /** A quién le toca y en qué fase está; null si todavía no hay jugadores. */
+  /** A quién le toca y en qué fase está, para explicar la fase; null si todavía no hay jugadores. */
   readonly flow: { readonly player: string; readonly phase: PhaseId } | null;
-  /** Marca la fase a mano (solo en consejo). */
-  readonly onPhase: (id: PhaseId) => void;
-  readonly onNextPhase: () => void;
-  readonly onEndTurn: () => void;
   /** Pistas sobre lo seleccionado: alcance, enemigos o ciudades al lado. */
   readonly hints: readonly string[];
   readonly onOpenRule: (id: string) => void;
 }
 
-export function TurnGuide({ turn, mode, onMode, advanced, onAdvanced, flow, onPhase, onNextPhase, onEndTurn, hints, onOpenRule }: TurnGuideProps) {
+export function TurnGuide({ turn, mode, onMode, advanced, onAdvanced, flow, hints, onOpenRule }: TurnGuideProps) {
   const phases = phasesOf(turn, advanced);
   const phase = flow?.phase ?? null;
-  const order = phases.map((p) => p.id);
+  const current = phases.find((p) => p.id === phase) ?? null;
+  const chips = (p: Phase) => (
+    <div className="log__rules">
+      {p.rules.map((id) => (
+        <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id)}>
+          {id === 'crt' ? 'Tabla de combate' : id === 'tec' ? 'Tabla de terreno' : rule(id).label}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <section className="panel guide" aria-labelledby="guide-title" data-help="guide">
       <h2 id="guide-title" className="panel__title">
-        Qué puedes hacer
+        {current ? `Cómo se juega: ${current.name.toLowerCase()}` : phase === 'done' ? 'Todos han acabado' : 'Qué puedes hacer'}
       </h2>
-      <div className="mode" role="radiogroup" aria-label="Modo de la mesa">
-        {(['council', 'referee'] as const).map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'mode__option mode__option--on' : 'mode__option'} onClick={() => mode !== m && onMode(m)} title={MODE_SUMMARIES[m]}>
-            {MODE_NAMES[m]}
-          </button>
-        ))}
-      </div>
-      <p className="panel__hint guide__mode">{MODE_SUMMARIES[mode]}</p>
-      <div className="mode" role="radiogroup" aria-label="Reglas de la partida">
-        {([false, true] as const).map((on) => (
-          <button
-            key={String(on)}
-            type="button"
-            role="radio"
-            aria-checked={advanced === on}
-            className={advanced === on ? 'mode__option mode__option--on' : 'mode__option'}
-            onClick={() => advanced !== on && onAdvanced(on)}
-            title={on ? 'El Avanzado añade impuestos y rebeliones, y lo que vendrá en la Fase 4, sobre el Básico.' : 'Solo las reglas del Básico.'}
-          >
-            {on ? 'Avanzado' : 'Básico'}
-          </button>
-        ))}
-      </div>
-      {flow && (
-        <div className="guide__turn">
-          <p className="guide__now">
-            {flow.phase === 'done' ? (
-              <strong>Todos han acabado el turno</strong>
-            ) : (
-              <>
-                Turno de <strong>{flow.player}</strong> · fase de <strong>{PHASE_NAMES[flow.phase].toLowerCase()}</strong>
-              </>
-            )}
-          </p>
-          <div className="combat__choice">
-            <button type="button" className="button button--small" disabled={flow.phase === 'done'} onClick={onNextPhase}>
-              Siguiente fase
-            </button>
-            <button type="button" className="button button--small" disabled={flow.phase === 'done'} onClick={onEndTurn}>
-              Acabo mi turno
-            </button>
-          </div>
+      {current ? (
+        <div className="guide__current">
+          <p className="guide__lead">{current.how}</p>
+          {chips(current)}
         </div>
+      ) : (
+        phase === 'done' && <p className="guide__lead">Ya han jugado todos: pasa al turno siguiente desde la cartela de arriba.</p>
       )}
-      <ol className="guide__phases">
-        {phases.map((p) => {
-          const current = p.id === phase;
-          const past = phase !== null && (phase === 'done' || order.indexOf(p.id as never) < order.indexOf(phase as never));
-          return (
-            <li key={p.id} className={current ? 'guide__phase guide__phase--current' : past && mode === 'referee' ? 'guide__phase guide__phase--past' : 'guide__phase'}>
-              <button type="button" className="guide__name" aria-pressed={current} disabled={mode === 'referee'} title={mode === 'referee' ? 'En modo árbitro se pasa con "Siguiente fase"' : 'Marcar esta fase'} onClick={() => !current && onPhase(p.id as PhaseId)}>
-                {p.name}
-              </button>
-              <p className="guide__how">{p.how}</p>
-              <div className="log__rules">
-                {p.rules.map((id) => (
-                  <button key={id} type="button" className="rule-chip" onClick={() => onOpenRule(id)}>
-                    {id === 'crt' ? 'Tabla de combate' : id === 'tec' ? 'Tabla de terreno' : rule(id).label}
-                  </button>
-                ))}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
       {hints.length > 0 && (
         <ul className="panel__notes guide__hints" aria-label="Lo seleccionado">
           {hints.map((h, i) => (
@@ -179,6 +127,46 @@ export function TurnGuide({ turn, mode, onMode, advanced, onAdvanced, flow, onPh
       <p className="guide__next">
         <strong>Siguiente turno.</strong> {nextTurnNote(turn, advanced)}
       </p>
+      <details className="guide__more">
+        <summary>Las demás fases</summary>
+        <ol className="guide__phases">
+          {phases
+            .filter((p) => p !== current)
+            .map((p) => (
+              <li key={p.id} className="guide__phase">
+                <p className="guide__name">{p.name}</p>
+                <p className="guide__how">{p.how}</p>
+                {chips(p)}
+              </li>
+            ))}
+        </ol>
+      </details>
+      <details className="guide__more">
+        <summary>Ajustes de la mesa</summary>
+        <div className="mode" role="radiogroup" aria-label="Modo de la mesa">
+          {(['council', 'referee'] as const).map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'mode__option mode__option--on' : 'mode__option'} onClick={() => mode !== m && onMode(m)} title={MODE_SUMMARIES[m]}>
+              {MODE_NAMES[m]}
+            </button>
+          ))}
+        </div>
+        <p className="panel__hint guide__mode">{MODE_SUMMARIES[mode]}</p>
+        <div className="mode" role="radiogroup" aria-label="Reglas de la partida">
+          {([false, true] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              role="radio"
+              aria-checked={advanced === on}
+              className={advanced === on ? 'mode__option mode__option--on' : 'mode__option'}
+              onClick={() => advanced !== on && onAdvanced(on)}
+              title={on ? 'El Avanzado añade impuestos y rebeliones, y lo que vendrá en la Fase 4, sobre el Básico.' : 'Solo las reglas del Básico.'}
+            >
+              {on ? 'Avanzado' : 'Básico'}
+            </button>
+          ))}
+        </div>
+      </details>
       <a className="rule-window__link guide__manual" href={GUIDE_URL} target="_blank" rel="noreferrer">
         Guía de juego ↗
       </a>

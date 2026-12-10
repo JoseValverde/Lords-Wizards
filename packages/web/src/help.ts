@@ -116,6 +116,13 @@ export const HELP: Readonly<Record<string, HelpContent>> = {
     body: ['Muestra u oculta el registro de la partida a la izquierda del mapa.'],
     rules: [],
   },
+  hud: {
+    title: 'El turno',
+    body: [
+      'Quién juega ahora, su tesoro y lo que cobra al mes, las fases de su turno (la marcada es la de ahora) y en qué punto del año estáis. Con "Siguiente fase" se avanza; con "Pasar al turno" empieza el siguiente cuando han jugado todos.',
+    ],
+    rules: ['15', '17'],
+  },
   'toggle-panels': {
     title: 'Paneles',
     body: ['Muestra u oculta la columna de paneles de la derecha, para ver más mapa.'],

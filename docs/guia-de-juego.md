@@ -12,7 +12,7 @@ Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
-La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en el panel *Qué puedes hacer* (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
+La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en *Ajustes de la mesa*, dentro del panel *Cómo se juega* (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
 
 ## La partida de estreno
 
@@ -35,7 +35,7 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 - **Izquierda, el registro:** todo lo que ha pasado, de lo más nuevo a lo más antiguo, con enlaces a las reglas de cada acción.
 - **Centro, el mapa.**
 - **Derecha, los paneles:**
-  - *Qué puedes hacer*: las fases del turno y pistas sobre lo que tienes seleccionado.
+  - *Cómo se juega*: cómo se hace la fase de ahora, pistas sobre lo que tienes seleccionado y, plegadas, las demás fases y los ajustes de la mesa.
   - El inspector del hex tocado.
   - Turno, dados, Talentos de Oro (GT), objetos mágicos y partida.
 
@@ -54,7 +54,7 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 
 En un turno, cada jugador pasa por **todas sus fases** y después empieza el siguiente, en el orden de la mesa. Cuando han jugado todos, se pasa el turno con el botón del panel *Turno*.
 
-El panel **Qué puedes hacer** dice a quién le toca y en qué fase está, y lista las fases en orden. *Siguiente fase* pasa a la que sigue; *Acabo mi turno* da por acabado el tuyo y empieza el siguiente jugador. Al pasar de turno empieza otra vez el primer jugador, en su movimiento.
+La **cartela del turno**, arriba y siempre a la vista, dice qué bando juega, su tesoro y lo que cobra al mes, marca la fase en la que está entre las de su turno y muestra el punto del año (con la atrición en rojo). *Siguiente fase* pasa a la que sigue; *Acabo mi turno* da por acabado el tuyo y empieza el siguiente jugador. Al pasar de turno (*Pasar al turno…*, en la misma cartela) empieza otra vez el primer jugador, en su movimiento.
 
 ### Dos modos: consejo y árbitro
 
@@ -77,7 +77,7 @@ Arriba del panel eliges cómo trabaja la mesa. Se puede cambiar en cualquier mom
 4. **Atrición**, solo en los turnos 6, 12 y 18 de cada año, y antes de cobrar y contratar: las tropas que contrates ese turno no la sufren. La pista de turnos marca esas casillas y el panel lo avisa. Se hace en el panel *Economía* (ver [Economía](#economía)).
 5. **Contratación.** Si el turno cierra el mes, cobra primero los ingresos de tus ciudades y pueblos. Después contrata tropas en tus ciudades y busca unidades especiales con un líder. Todo en el panel *Economía*.
 
-6. **Impuestos** (fase opcional que va entre la atrición y la contratación), solo con el Avanzado y al acabar el mes: va antes de cobrar los ingresos (ver [Impuestos y rebeliones](#impuestos-y-rebeliones-avanzado)). En el panel *Qué puedes hacer* el interruptor *Básico / Avanzado* añade esta fase; sin el Avanzado no existe.
+6. **Impuestos** (fase opcional que va entre la atrición y la contratación), solo con el Avanzado y al acabar el mes: va antes de cobrar los ingresos (ver [Impuestos y rebeliones](#impuestos-y-rebeliones-avanzado)). En *Ajustes de la mesa* el interruptor *Básico / Avanzado* añade esta fase; sin el Avanzado no existe.
 
 Debajo de las fases, el panel avisa de lo que trae el turno siguiente: si se cobran ingresos, si hay atrición o si empieza año.
 
@@ -118,7 +118,7 @@ Puedes mover una pila en varios tramos: cada tramo gasta MP y la zona verde enco
 Cada ficha lleva sus propios MP. Una pila llega donde llega **su ficha más justa**: la más lenta, o la que más ha gastado. El inspector muestra lo que le queda a cada una ("quedan 1,5 de 3 MP"; en rojo, las que ya no tienen).
 
 - **Para dividir una pila,** toca su hex y, en el inspector, deja marcadas solo las fichas que quieres mover. Al arrastrar esa pila se mueven solo las marcadas; las demás se quedan.
-- **Para seguir con las fichas rápidas** cuando la lenta ya no puede, márcalas solas. El panel *Qué puedes hacer* te avisa cuando pasa esto.
+- **Para seguir con las fichas rápidas** cuando la lenta ya no puede, márcalas solas. El panel *Cómo se juega* te avisa cuando pasa esto.
 - **Las pilas que no están abiertas en el inspector** se mueven enteras.
 - **Puedes juntar en un hex todas las fichas propias que quieras.** Al juntarse, cada una conserva lo que le quedaba.
 
@@ -195,7 +195,7 @@ Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar
 
 El panel **Economía** es el de la atrición, los ingresos y la contratación. Arriba eliges el jugador; debajo ves su oro y lo que ingresa al mes. Cada paso es una acción normal: queda en el registro, se deshace y viaja en el fichero de partida. La mesa hace las cuentas y tira el dado; tú eliges qué fichas pierdes y qué contratas. Nada de esto es obligatorio: si te saltas un paso, la mesa solo te lo recuerda.
 
-El panel *Qué puedes hacer* avisa de lo que falta: quién no ha tirado la atrición o cobrado sus ingresos.
+El panel *Cómo se juega* avisa de lo que falta: quién no ha tirado la atrición o cobrado sus ingresos.
 
 ### Ciudades y pueblos que controlas
 
@@ -218,7 +218,7 @@ Al acabar el mes (turnos 2, 4, 6…) pulsa *Cobrar*: la mesa suma el valor de tu
 
 ### Impuestos y rebeliones (Avanzado)
 
-Con el interruptor *Avanzado* del panel *Qué puedes hacer*, al acabar el mes puedes apretar a tus ciudades antes de cobrar (reglas 1 y 2 del Avanzado). En el panel *Economía*, cada ciudad propia —no los pueblos— tiene dos botones: *Doble* y *Triple*.
+Con el interruptor *Avanzado* de *Ajustes de la mesa*, al acabar el mes puedes apretar a tus ciudades antes de cobrar (reglas 1 y 2 del Avanzado). En el panel *Economía*, cada ciudad propia —no los pueblos— tiene dos botones: *Doble* y *Triple*.
 
 - La mesa tira un dado y lo lee en la **hoja de impuestos** (la tabla se abre desde el panel): puedes cobrar el doble, el simple o nada, y algunos resultados, marcados con asterisco, traen una **rebelión**. Cada ciudad se cobra una vez por mes y antes de los ingresos.
 - Cuando hay rebelión, otro dado por el valor de la ciudad da la fuerza de los **rebeldes**: fichas de defensa sin dueño que aparecen en la ciudad (bajo el castillo si lo hay y no hay nadie dentro).

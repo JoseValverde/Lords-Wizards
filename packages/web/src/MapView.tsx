@@ -142,15 +142,21 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     return fitInside(worldSize, screen, { top: px('--fit-top'), right: px('--fit-right'), bottom: px('--fit-bottom'), left: px('--fit-left') });
   }, [screen]);
 
-  // Primera vista: el mapa entero.
+  /** Si la vista es la del mapa entero: entonces se reencuadra al cambiar el tamaño de la ventana. */
+  const fitted = useRef(true);
+
+  // Primera vista, y cada cambio de tamaño mientras nadie haya movido el mapa: el mapa entero.
   useEffect(() => {
-    if (!view && screen.width > 0) setView(fitView());
-  }, [screen, view, fitView]);
+    if (screen.width > 0 && (!viewRef.current || fitted.current)) setView(fitView());
+  }, [screen, fitView]);
 
   const limits = useMemo(() => scaleLimits(worldSize, screen), [screen]);
 
   const update = useCallback(
-    (change: (v: Viewport) => Viewport) => setView((v) => (v ? clampViewport(change(v), worldSize, screen) : v)),
+    (change: (v: Viewport) => Viewport) => {
+      fitted.current = false;
+      setView((v) => (v ? clampViewport(change(v), worldSize, screen) : v));
+    },
     [screen],
   );
 
@@ -159,7 +165,10 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     [update, screen, limits],
   );
 
-  const fit = useCallback(() => setView(fitView()), [fitView]);
+  const fit = useCallback(() => {
+    fitted.current = true;
+    setView(fitView());
+  }, [fitView]);
 
   // La rueda va en un oyente nativo para poder cancelar el zoom de la página
   // (el gesto de pellizco del trackpad llega como rueda con ctrlKey).
