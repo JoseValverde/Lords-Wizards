@@ -74,6 +74,8 @@ interface Press {
 }
 
 interface MapViewProps {
+  /** Cambia cuando cambia el hueco libre entre cartelas: el mapa entero se reencuadra. */
+  readonly layoutKey?: string;
   readonly state: GameState;
   readonly showGrid: boolean;
   readonly selectedHex: Hex | null;
@@ -108,7 +110,7 @@ const unitColor = (state: GameState, unit: Unit): string => {
   return owner ? ALIGNMENT_COLORS[owner.alignment] : UNOWNED_COLOR;
 };
 
-export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf }: MapViewProps) {
+export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [screen, setScreen] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Viewport | null>(null);
@@ -148,7 +150,8 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
   // Primera vista, y cada cambio de tamaño mientras nadie haya movido el mapa: el mapa entero.
   useEffect(() => {
     if (screen.width > 0 && (!viewRef.current || fitted.current)) setView(fitView());
-  }, [screen, fitView]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, fitView, layoutKey]);
 
   const limits = useMemo(() => scaleLimits(worldSize, screen), [screen]);
 

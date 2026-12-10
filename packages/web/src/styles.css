@@ -61,7 +61,7 @@ body {
   --fit-top: 196px;
   --fit-right: 448px;
   --fit-bottom: 100px;
-  --fit-left: 368px;
+  --fit-left: 428px;
   position: relative;
   height: 100%;
   overflow: hidden;
@@ -312,7 +312,7 @@ body {
 .ribbon {
   position: absolute;
   z-index: 10;
-  left: calc(var(--left-w) + 2 * var(--edge));
+  left: calc(var(--left-w) + var(--tab-w) + 2 * var(--edge));
   right: calc(var(--right-w) + var(--tab-w) + 2 * var(--edge) + 72px);
   bottom: var(--edge);
   display: flex;
@@ -322,7 +322,7 @@ body {
 }
 
 .table--no-left .ribbon {
-  left: var(--edge);
+  left: calc(var(--tab-w) + 2 * var(--edge));
 }
 
 .table--no-panels .ribbon {
@@ -374,7 +374,7 @@ body {
 }
 
 .table--no-left {
-  --fit-left: 24px;
+  --fit-left: 108px;
 }
 
 .table--no-panels {
@@ -496,12 +496,44 @@ body {
 
 .side--left {
   left: var(--edge);
-  width: var(--left-w);
+  width: calc(var(--left-w) + var(--tab-w));
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 18px;
-  pointer-events: none;
+}
+
+.table--no-left .side--left,
+.table--no-panels .side--panels {
+  width: var(--tab-w);
+}
+
+/* A la izquierda, en espejo: la hoja primero y las solapas a su derecha */
+.drawer--left {
+  flex-direction: row-reverse;
+}
+
+.drawer--left .drawer__tabs {
+  margin: 0 0 0 -1px;
+}
+
+.drawer--left .drawer__tab {
+  border-right: 1px solid var(--line);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  box-shadow: inset 6px 0 8px -6px var(--shadow);
+}
+
+.drawer--left .drawer__tab--on {
+  border-color: var(--frame);
+  box-shadow: none;
+}
+
+.drawer--left .drawer__tab--on::after {
+  right: auto;
+  left: -1px;
+}
+
+.drawer--left.drawer--closed .drawer__tab {
+  border-left: 1px solid var(--line);
+  border-radius: 8px;
 }
 
 .side__card {
@@ -1484,12 +1516,12 @@ body {
     --fit-top: 250px;
     --fit-right: 392px;
     --fit-bottom: 100px;
-    --fit-left: 312px;
+    --fit-left: 372px;
     --top: 250px;
   }
 
   .table--no-left {
-    --fit-left: 16px;
+    --fit-left: 92px;
   }
 
   .table--no-panels {
@@ -1554,25 +1586,44 @@ body {
   }
 
   .side--left {
-    order: 5;
-    display: contents;
-  }
-
-  .side__card--inspector {
     order: 4;
-    max-height: none;
+    width: auto;
   }
 
-  .side__card--log {
-    order: 6;
-    max-height: 60vh;
-    flex: none;
+  .side--left .drawer__page {
+    max-height: 70vh;
+    overflow-y: auto;
   }
 
   .side--panels {
     order: 5;
     overflow: visible;
     width: auto;
+  }
+
+  .table--no-left .side--left,
+  .table--no-panels .side--panels {
+    width: auto;
+  }
+
+  .drawer--left {
+    flex-direction: column;
+  }
+
+  .drawer--left .drawer__tabs {
+    margin: 0 0 -1px;
+  }
+
+  .drawer--left .drawer__tab,
+  .drawer--left.drawer--closed .drawer__tab {
+    border: 1px solid var(--line);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    box-shadow: none;
+  }
+
+  .drawer--left .drawer__tab--on::after {
+    left: 0;
   }
 
   .drawer {

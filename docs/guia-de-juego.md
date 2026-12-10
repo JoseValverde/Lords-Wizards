@@ -32,7 +32,8 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 ## La pantalla
 
 - **Cinta de abajo:** el último mensaje de la mesa, el hex que tienes bajo el puntero y su terreno y, a la derecha, **Deshacer**.
-- **Solapa *Ajustes*:** el modo de juego (consejo o árbitro, Básico o Avanzado) y las casillas *Ayuda*, *Registro*, *Noche* y *Cuadrícula*. Tocar la solapa abierta pliega el archivador.
+- **Solapa *Ajustes*:** el modo de juego (consejo o árbitro, Básico o Avanzado) y las casillas *Ayuda*, *Noche* y *Cuadrícula*. Tocar la solapa abierta pliega el archivador.
+- **Archivador de la izquierda:** dos solapas, *Hex* (el inspector del hex que tocas en el mapa; se abre solo al tocarlo) y *Registro*. También se pliega tocando la solapa abierta.
 - **Izquierda, el registro:** todo lo que ha pasado, de lo más nuevo a lo más antiguo, con enlaces a las reglas de cada acción.
 - **Centro, el mapa.**
 - **Derecha, los paneles:**

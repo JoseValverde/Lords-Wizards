@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type TabIcon = 'turn' | 'combat' | 'economy' | 'legends' | 'fleet' | 'rules' | 'game' | 'settings';
+export type TabIcon = 'turn' | 'combat' | 'economy' | 'legends' | 'fleet' | 'rules' | 'game' | 'settings' | 'hex' | 'log';
 
 /** Iconos de trazo de las solapas, a 24 px, con el color del texto. */
 const ICONS: Readonly<Record<TabIcon, ReactNode>> = {
@@ -49,6 +49,14 @@ const ICONS: Readonly<Record<TabIcon, ReactNode>> = {
       <path d="M5 12h2M17 12h2" />
     </>
   ),
+  // Hexágono
+  hex: <path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" />,
+  // Pluma sobre renglones
+  log: (
+    <>
+      <path d="M4 20h9M4 16h6M20 4c-5 1-9 5-10 10l2 1c3-2 6-6 8-11z" />
+    </>
+  ),
   // Sello de lacre
   game: (
     <>
@@ -73,13 +81,16 @@ interface SideTabsProps {
   /** Si la hoja está abierta; cerrada, solo se ven las solapas. */
   readonly open?: boolean;
   readonly onChange: (id: string) => void;
+  /** De qué lado de la mesa está: a la izquierda las solapas van a la derecha de la hoja. */
+  readonly side?: 'left' | 'right';
+  readonly label?: string;
 }
 
 /**
  * Archivador de la columna derecha: solapas verticales con icono y, al lado,
  * la hoja de la solapa abierta. Solo se ve una hoja a la vez.
  */
-export function SideTabs({ tabs, active, open = true, onChange }: SideTabsProps) {
+export function SideTabs({ tabs, active, open = true, onChange, side = 'right', label = 'Paneles de la mesa' }: SideTabsProps) {
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   const move = (delta: number) => {
     const i = tabs.findIndex((t) => t.id === current?.id);
@@ -90,8 +101,8 @@ export function SideTabs({ tabs, active, open = true, onChange }: SideTabsProps)
     }
   };
   return (
-    <div className={open ? 'drawer' : 'drawer drawer--closed'}>
-      <div className="drawer__tabs" role="tablist" aria-orientation="vertical" aria-label="Paneles de la mesa">
+    <div className={['drawer', `drawer--${side}`, open ? '' : 'drawer--closed'].filter(Boolean).join(' ')}>
+      <div className="drawer__tabs" role="tablist" aria-orientation="vertical" aria-label={label}>
         {tabs.map((t) => {
           const on = open && t.id === current?.id;
           return (

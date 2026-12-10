@@ -124,6 +124,7 @@ export function App() {
   const [hover, setHover] = useState<Hex | null>(null);
   const [showGrid, setShowGrid] = useState(false);
   const [showLog, setShowLog] = useState(true);
+  const [leftTab, setLeftTab] = useState('registro');
   const [showPanels, setShowPanels] = useState(true);
   const [tab, setTab] = useState('turno');
   const [selectedHex, setSelectedHex] = useState<Hex | null>(null);
@@ -339,6 +340,10 @@ export function App() {
 
   const selectHex = (h: Hex | null) => {
     setSelectedHex(h);
+    if (h) {
+      setLeftTab('hex');
+      setShowLog(true);
+    } else setLeftTab('registro');
     setSelectedIds(h ? unitsAt(state, h).map((u) => u.id) : []);
   };
 
@@ -486,7 +491,7 @@ export function App() {
 
   return (
     <div className="app">
-      <main className={['table', showLog ? '' : 'table--no-log', showLog || selectedHex ? '' : 'table--no-left', showPanels ? '' : 'table--no-panels'].filter(Boolean).join(' ')}>
+      <main className={['table', showLog ? '' : 'table--no-left', showPanels ? '' : 'table--no-panels'].filter(Boolean).join(' ')}>
         <h1 className="visually-hidden">Lords &amp; Wizards</h1>
         <div className="top">
           <TurnHud
@@ -501,6 +506,7 @@ export function App() {
           />
         </div>
         <MapView
+          layoutKey={`${showLog}-${showPanels}`}
           state={state}
           showGrid={showGrid}
           selectedHex={selectedHex}
@@ -532,58 +538,84 @@ export function App() {
             </button>
           </div>
         </footer>
-        <div className="side side--left">
-          {showLog && (
-            <aside className="carta side__card side__card--log" aria-label="Registro de la partida">
-              <LogPanel entries={log} newSince={session.newSince} onOpenRule={openRule} />
-            </aside>
-          )}
-          {selectedHex && (
-            <section className="carta side__card side__card--inspector" aria-label="Inspector del hex">
-              <StackInspector
-                hex={selectedHex}
-                units={unitsHere}
-                selected={selectionHere}
-                players={players}
-                onToggle={(id) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))}
-                onSelectAll={(all) => setSelectedIds(all ? unitsHere.map((u) => u.id) : [])}
-                onRemove={(id) => run({ type: 'removeUnit', unitId: id }, () => `${unitName(state.units[id]?.kind ?? '')} retirada del mapa.`)}
-                onAdd={addUnit}
-                onClose={() => selectHex(null)}
-                castle={castleHere ? { ...castleHere, owner: castleController(state, castleHere) } : null}
-                onSetCastle={(unitIds, inside) =>
-                  run({ type: 'setCastle', unitIds, inside }, () => `${unitIds.length === 1 ? 'Una ficha' : `${unitIds.length} fichas`} ${inside ? 'entra' : 'sale'}${unitIds.length === 1 ? '' : 'n'} ${inside ? 'en el' : 'del'} castillo.`)
-                }
-                legend={legendHere}
-                spies={legendHere && selectedHex ? players.filter((p) => dealingsAt(state, selectedHex).spies.includes(p.id)) : []}
-                onRevealLegend={() =>
-                  legendHere &&
-                  run({ type: 'revealLegend', legendId: legendHere.id }, () => `La leyenda era: ${counterLabel(legendHere.counter)}.`)
-                }
-                onTakeItem={(playerId) =>
-                  legendHere &&
-                  run({ type: 'takeLegendItem', legendId: legendHere.id, playerId }, () => `${state.players[playerId]?.name} se queda ${legendName(legendHere.id)}.`)
-                }
-                onRemoveLegend={() => legendHere && run({ type: 'removeLegend', legendId: legendHere.id }, () => 'Leyenda retirada del mapa.')}
-                controller={state.control[hexKey(selectedHex)] ?? null}
-                onSetControl={(owner) =>
-                  run({ type: 'setControl', places: [{ hex: selectedHex, owner }] }, () => `${nameOf(selectedHex) ?? 'El lugar'} ${owner ? `pasa a ${ownerName(owner)}` : 'queda sin dueño'}.`)
-                }
-                attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
-                onAttack={(attacker) => combat.start(selectedHex, attacker)}
-                insideAttackers={unitsHere.filter((u) => canAttackFrom(state, terrain, u, selectedHex)).flatMap((u) => (u.owner ? [u.owner] : []))}
-                sea={sea}
-                onEmbark={(ids) => fleetHere && run({ type: 'embark', fleetId: fleetHere.id, unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha embarca' : `${ids.length} fichas embarcan`} por ${ids.length} GT: todas gastan su movimiento este turno.`)}
-                onDebark={(ids) => run({ type: 'debark', unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha desembarca' : `${ids.length} fichas desembarcan`}: ellas y la flota gastan su movimiento este turno.`)}
-                turn={state.turn}
-                studyProblem={(unit) => studyProblem(state, unit)}
-                onStartStudy={(id) => run({ type: 'startStudy', leaderId: id }, () => 'El Wizard empieza a estudiar magia: cuatro turnos seguidos aquí, sin moverse ni combatir.')}
-                onStopStudy={(id) => run({ type: 'stopStudy', leaderId: id }, () => 'El Wizard deja de estudiar.')}
-                onSetLevel={(id, level) => run({ type: 'setLevel', unitId: id, level }, () => `Nivel puesto a ${level}.`)}
-              />
-            </section>
-          )}
-        </div>
+        <aside className="side side--left" aria-label="Registro e inspector">
+          <SideTabs
+            side="left"
+            label="Registro e inspector"
+            active={leftTab}
+            open={showLog}
+            onChange={(id) => {
+              if (id === leftTab && showLog) setShowLog(false);
+              else {
+                setLeftTab(id);
+                setShowLog(true);
+              }
+            }}
+            tabs={[
+              {
+                id: 'hex',
+                label: 'Hex',
+                icon: 'hex',
+                content: selectedHex ? (
+                    <StackInspector
+                      hex={selectedHex}
+                      units={unitsHere}
+                      selected={selectionHere}
+                      players={players}
+                      onToggle={(id) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))}
+                      onSelectAll={(all) => setSelectedIds(all ? unitsHere.map((u) => u.id) : [])}
+                      onRemove={(id) => run({ type: 'removeUnit', unitId: id }, () => `${unitName(state.units[id]?.kind ?? '')} retirada del mapa.`)}
+                      onAdd={addUnit}
+                      onClose={() => selectHex(null)}
+                      castle={castleHere ? { ...castleHere, owner: castleController(state, castleHere) } : null}
+                      onSetCastle={(unitIds, inside) =>
+                        run({ type: 'setCastle', unitIds, inside }, () => `${unitIds.length === 1 ? 'Una ficha' : `${unitIds.length} fichas`} ${inside ? 'entra' : 'sale'}${unitIds.length === 1 ? '' : 'n'} ${inside ? 'en el' : 'del'} castillo.`)
+                      }
+                      legend={legendHere}
+                      spies={legendHere && selectedHex ? players.filter((p) => dealingsAt(state, selectedHex).spies.includes(p.id)) : []}
+                      onRevealLegend={() =>
+                        legendHere &&
+                        run({ type: 'revealLegend', legendId: legendHere.id }, () => `La leyenda era: ${counterLabel(legendHere.counter)}.`)
+                      }
+                      onTakeItem={(playerId) =>
+                        legendHere &&
+                        run({ type: 'takeLegendItem', legendId: legendHere.id, playerId }, () => `${state.players[playerId]?.name} se queda ${legendName(legendHere.id)}.`)
+                      }
+                      onRemoveLegend={() => legendHere && run({ type: 'removeLegend', legendId: legendHere.id }, () => 'Leyenda retirada del mapa.')}
+                      controller={state.control[hexKey(selectedHex)] ?? null}
+                      onSetControl={(owner) =>
+                        run({ type: 'setControl', places: [{ hex: selectedHex, owner }] }, () => `${nameOf(selectedHex) ?? 'El lugar'} ${owner ? `pasa a ${ownerName(owner)}` : 'queda sin dueño'}.`)
+                      }
+                      attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
+                      onAttack={(attacker) => combat.start(selectedHex, attacker)}
+                      insideAttackers={unitsHere.filter((u) => canAttackFrom(state, terrain, u, selectedHex)).flatMap((u) => (u.owner ? [u.owner] : []))}
+                      sea={sea}
+                      onEmbark={(ids) => fleetHere && run({ type: 'embark', fleetId: fleetHere.id, unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha embarca' : `${ids.length} fichas embarcan`} por ${ids.length} GT: todas gastan su movimiento este turno.`)}
+                      onDebark={(ids) => run({ type: 'debark', unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha desembarca' : `${ids.length} fichas desembarcan`}: ellas y la flota gastan su movimiento este turno.`)}
+                      turn={state.turn}
+                      studyProblem={(unit) => studyProblem(state, unit)}
+                      onStartStudy={(id) => run({ type: 'startStudy', leaderId: id }, () => 'El Wizard empieza a estudiar magia: cuatro turnos seguidos aquí, sin moverse ni combatir.')}
+                      onStopStudy={(id) => run({ type: 'stopStudy', leaderId: id }, () => 'El Wizard deja de estudiar.')}
+                      onSetLevel={(id, level) => run({ type: 'setLevel', unitId: id, level }, () => `Nivel puesto a ${level}.`)}
+                    />
+                ) : (
+                  <section className="panel">
+                    <h2 className="panel__title">Inspector del hex</h2>
+                    <p className="panel__hint">Toca un hex del mapa para ver sus fichas, su castillo o su leyenda, y lo que puedes hacer allí.</p>
+                  </section>
+                ),
+              },
+              {
+                id: 'registro',
+                label: 'Registro',
+                icon: 'log',
+                content: (
+                  <LogPanel entries={log} newSince={session.newSince} onOpenRule={openRule} />
+                ),
+              },
+            ]}
+          />
+        </aside>
           <aside className="side side--panels" aria-label="Paneles de la mesa">
             <SideTabs
               active={tab}
@@ -753,10 +785,6 @@ export function App() {
                           }}
                         />
                         Ayuda
-                      </label>
-                      <label className="bar__toggle" data-help="toggle-log">
-                        <input type="checkbox" checked={showLog} onChange={(e) => setShowLog(e.target.checked)} />
-                        Registro
                       </label>
                       <label className="bar__toggle" data-help="toggle-theme">
                         <input
