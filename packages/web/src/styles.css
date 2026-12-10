@@ -55,10 +55,11 @@ body {
   --edge: 24px;
   --left-w: 320px;
   --right-w: 340px;
+  --tab-w: 60px;
   /* Hueco libre para encuadrar el mapa (lo lee MapView): en px, sin calc. */
   --top: 196px;
   --fit-top: 196px;
-  --fit-right: 388px;
+  --fit-right: 448px;
   --fit-bottom: 150px;
   --fit-left: 368px;
   position: relative;
@@ -312,7 +313,7 @@ body {
   position: absolute;
   z-index: 10;
   left: calc(var(--left-w) + 2 * var(--edge));
-  right: calc(var(--right-w) + 2 * var(--edge) + 72px);
+  right: calc(var(--right-w) + var(--tab-w) + 2 * var(--edge) + 72px);
   bottom: var(--edge);
   display: flex;
   flex-direction: column;
@@ -525,12 +526,149 @@ body {
 
 .side--panels {
   right: var(--edge);
-  width: var(--right-w);
+  width: calc(var(--right-w) + var(--tab-w));
+  display: flex;
+}
+
+/* Archivador: solapas verticales con icono y la hoja abierta al lado */
+
+.drawer {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.drawer__tabs {
+  flex: none;
+  width: var(--tab-w);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 14px;
+  position: relative;
+  z-index: 1;
+  margin-right: -1px;
+}
+
+.drawer__tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 56px;
+  padding: 8px 2px 6px;
+  font: inherit;
+  color: var(--muted);
+  background: color-mix(in oklab, var(--panel) 70%, var(--bg));
+  border: 1px solid var(--line);
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  box-shadow: inset -6px 0 8px -6px var(--shadow);
+  cursor: pointer;
+}
+
+.drawer__tab:hover {
+  color: var(--ink);
+  background: color-mix(in oklab, var(--panel) 88%, var(--bg));
+}
+
+.drawer__tab--on {
+  color: var(--ink);
+  background: var(--panel);
+  border-color: var(--frame);
+  box-shadow: none;
+}
+
+.drawer__tab--on::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -1px;
+  width: 2px;
+  background: var(--panel);
+}
+
+.drawer__icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.drawer__tab--on .drawer__icon {
+  color: var(--accent);
+}
+
+.drawer__label {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+.drawer__alert {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vermilion);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+.drawer__page {
+  flex: 1;
+  min-width: 0;
   overflow-y: auto;
 }
 
+/* Índice del reglamento */
+
+.rules-index {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.rules-index__item {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 4px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: var(--ink);
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.rules-index__item:hover {
+  background: var(--field-hover);
+}
+
+.rules-index__label {
+  flex: none;
+  min-width: 70px;
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .table .map__controls {
-  right: calc(var(--right-w) + 2 * var(--edge) + 8px);
+  right: calc(var(--right-w) + var(--tab-w) + 2 * var(--edge) + 8px);
   bottom: var(--edge);
 }
 
@@ -1335,7 +1473,7 @@ body {
     --right-w: 300px;
     --edge: 16px;
     --fit-top: 250px;
-    --fit-right: 332px;
+    --fit-right: 392px;
     --fit-bottom: 150px;
     --fit-left: 312px;
     --top: 250px;
@@ -1424,6 +1562,48 @@ body {
 
   .side--panels {
     order: 5;
+    overflow: visible;
+    width: auto;
+  }
+
+  .drawer {
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .drawer__label {
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .drawer__tabs {
+    width: auto;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 0 6px;
+    gap: 3px;
+    margin: 0 0 -1px;
+  }
+
+  .drawer__tab {
+    flex: 1 1 0;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    min-height: 52px;
+  }
+
+  .drawer__tab--on::after {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    width: auto;
+    height: 2px;
+  }
+
+  .drawer__page {
     overflow: visible;
   }
 

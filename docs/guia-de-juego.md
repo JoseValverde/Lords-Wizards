@@ -12,7 +12,7 @@ Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
-La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en *Ajustes de la mesa*, dentro del panel *Cómo se juega* (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
+La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en *Ajustes de la mesa*, dentro del panel *Cómo se juega* de la solapa *Turno* (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
 
 ## La partida de estreno
 

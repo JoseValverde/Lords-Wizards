@@ -66,6 +66,8 @@ import { StackInspector } from './panels/StackInspector.tsx';
 import { TurnGuide } from './panels/TurnGuide.tsx';
 import { VictoryPanel } from './panels/VictoryPanel.tsx';
 import { TurnHud } from './TurnHud.tsx';
+import { SideTabs } from './SideTabs.tsx';
+import { RulesIndex } from './panels/RulesIndex.tsx';
 import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
 import { ESTRENO_CONTROL, ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
 import { browserStore, createSaveStore, downloadGameFile, exportFileName, type SavedGame } from './storage.ts';
@@ -122,6 +124,7 @@ export function App() {
   const [showGrid, setShowGrid] = useState(false);
   const [showLog, setShowLog] = useState(true);
   const [showPanels, setShowPanels] = useState(true);
+  const [tab, setTab] = useState('turno');
   const [selectedHex, setSelectedHex] = useState<Hex | null>(null);
   const [selectedIds, setSelectedIds] = useState<UnitId[]>([]);
   const [openRules, setOpenRules] = useState<OpenRule[]>([]);
@@ -160,6 +163,11 @@ export function App() {
 
   const placeName = (h: Hex, preposition: 'a' | 'de' | 'en' = 'en') => place(h, nameOf, preposition);
   const combat = useBattle({ state, map: terrain, run: (command, success) => run(command, success), setMessage, placeName });
+  // Al abrirse un combate, el archivador pasa a su solapa.
+  const battleOpen = Boolean(combat.battle);
+  useEffect(() => {
+    if (battleOpen) setTab('combate');
+  }, [battleOpen]);
 
   /**
    * Hasta dónde llegan unas fichas: en una retirada, de uno a tres hexes sin
@@ -617,99 +625,176 @@ export function App() {
           )}
         </div>
         {showPanels && (
-          <aside className="side side--panels carta" aria-label="Paneles de la mesa">
-            {combat.battle && (
-              <CombatPanel controls={combat} state={state} map={terrain} players={players} placeName={placeName} onOpenRule={openRule} />
-            )}
-            <TurnGuide
-              turn={state.turn}
-              mode={state.mode}
-              onMode={(mode) => run({ type: 'setMode', mode }, () => (mode === 'referee' ? 'Modo árbitro: la mesa hace cumplir el orden de las fases y de los jugadores.' : 'Modo consejo: la mesa calcula y avisa, y deja hacer.'))}
-              advanced={state.advanced}
-              onAdvanced={(on) => run({ type: 'setAdvanced', on }, () => (on ? 'Avanzado: al acabar cada mes hay una fase de impuestos.' : 'Solo el Básico: sin fase de impuestos.'))}
-              flow={activeId ? { player: ownerName(activeId), phase: state.phase } : null}
-              hints={hints}
-              onOpenRule={openRule}
-            />
-            <NavalPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
-            <DealingsPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
-            <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onRebellion={combat.startRebellion} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
-            <VictoryPanel state={state} players={players} onEnd={(reason) => run({ type: 'endGame', reason }, (ev) => {
-              const e = ev[0];
-              return e?.type === 'GameEnded' ? `Fin de la partida: ${END_REASON_NAMES[e.reason]}.` : '';
-            })} onOpenRule={openRule} />
-            <DicePanel
-              history={game.history}
-              onOpenRule={openRule}
-              onRoll={(count, purpose) =>
-                run({ type: 'rollDice', count, purpose }, (ev) => {
-                  const roll = ev[0];
-                  return roll?.type === 'DiceRolled' ? `Tirada${purpose ? ` (${purpose})` : ''}: ${roll.values.join(' + ')}.` : '';
-                })
-              }
-            />
-            <GoldTrack
-              players={players}
-              onAdjust={(playerId, amount) =>
-                run({ type: 'adjustGold', playerId, amount }, () => `${state.players[playerId]?.name}: ${amount > 0 ? '+' : '−'}${Math.abs(amount)} GT.`)
-              }
-              onTransfer={(from, to, amount) =>
-                run({ type: 'transferGold', from, to, amount }, () => `${state.players[from]?.name} da ${amount} GT a ${state.players[to]?.name}.`)
-              }
-            />
-            <ItemsPanel
-              state={state}
-              players={players}
-              items={heldItems}
-              onSummon={(legendId, leaderId, kinds) =>
-                run({ type: 'summon', legendId, leaderId, kinds }, (ev) => {
-                  const e = ev.find((x) => x.type === 'ItemActed');
-                  const made = ev.filter((x) => x.type === 'UnitPlaced').length;
-                  return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${made > 0 ? ` y aparece${made === 1 ? ' una ficha' : `n ${made} fichas`}` : ' y no aparece nada'}.` : '';
-                })
-              }
-              onBuild={(legendId, leaderId) =>
-                run({ type: 'buildCastle', legendId, leaderId }, (ev) => {
-                  const e = ev.find((x) => x.type === 'ItemActed');
-                  return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${ev.some((x) => x.type === 'CastlePlaced') ? ' y se construye el castillo' : ' y no se construye nada'}.` : '';
-                })
-              }
-              onWealth={(legendId, leaderId) =>
-                run({ type: 'claimWealth', legendId, leaderId }, (ev) => {
-                  const e = ev.find((x) => x.type === 'WealthClaimed');
-                  return e?.type === 'WealthClaimed' ? `${legendName(legendId)}: cobra ${e.amount} GT.` : '';
-                })
-              }
-              onElementals={(legendId, leaderId) => run({ type: 'callElementals', legendId, leaderId }, () => `${legendName(legendId)}: los Elementales se ponen con el líder.`)}
-              onMoveItem={(legendId, leaderId, mode) =>
-                run({ type: 'setMoveItem', legendId, leaderId, ...(mode ? { mode } : {}) }, () => `${legendName(legendId)}: el líder se mueve con el objeto este turno.`)
-              }
-              onOpenRule={openRule}
-              onIdentify={(legendId) =>
-                run({ type: 'identifyItem', legendId }, (ev) => {
-                  const e = ev[0];
-                  return e?.type === 'ItemIdentified' ? `Identificado: ${magicItem(e.item)?.name}.` : '';
-                })
-              }
-              onTransfer={(legendId, to) =>
-                run({ type: 'transferItem', legendId, to }, () => `${legendName(legendId)} pasa a ${state.players[to]?.name}.`)
-              }
-            />
-            <GamePanel
-              name={session.name}
-              autosave={autosave}
-              saves={saves}
-              onRename={(name) => setSession((s) => ({ ...s, name }))}
-              onSave={saveCopy}
-              onLoad={loadSave}
-              onDelete={(id) => {
-                const result = store.deleteSave(id);
-                setSaves(store.listSaves());
-                if (!result.ok) setMessage(result.error);
-              }}
-              onExport={exportGame}
-              onImport={(file) => void importFile(file)}
-              onNew={newGame}
+          <aside className="side side--panels" aria-label="Paneles de la mesa">
+            <SideTabs
+              active={tab}
+              onChange={setTab}
+              tabs={[
+                {
+                  id: 'turno',
+                  label: 'Turno',
+                  icon: 'turn',
+                  content: (
+                    <>
+                    <TurnGuide
+                      turn={state.turn}
+                      mode={state.mode}
+                      onMode={(mode) => run({ type: 'setMode', mode }, () => (mode === 'referee' ? 'Modo árbitro: la mesa hace cumplir el orden de las fases y de los jugadores.' : 'Modo consejo: la mesa calcula y avisa, y deja hacer.'))}
+                      advanced={state.advanced}
+                      onAdvanced={(on) => run({ type: 'setAdvanced', on }, () => (on ? 'Avanzado: al acabar cada mes hay una fase de impuestos.' : 'Solo el Básico: sin fase de impuestos.'))}
+                      flow={activeId ? { player: ownerName(activeId), phase: state.phase } : null}
+                      hints={hints}
+                      onOpenRule={openRule}
+                    />
+                    <VictoryPanel state={state} players={players} onEnd={(reason) => run({ type: 'endGame', reason }, (ev) => {
+                      const e = ev[0];
+                      return e?.type === 'GameEnded' ? `Fin de la partida: ${END_REASON_NAMES[e.reason]}.` : '';
+                    })} onOpenRule={openRule} />
+                    </>
+                  ),
+                },
+                {
+                  id: 'combate',
+                  label: 'Combate',
+                  icon: 'combat',
+                  alert: Boolean(combat.battle),
+                  content: (
+                    <>
+                    {!combat.battle && (
+                      <section className="panel">
+                        <h2 className="panel__title">Combate</h2>
+                        <p className="panel__hint">No hay ningún combate abierto. Toca un hex enemigo en el mapa y pulsa «Atacar este hex» en el inspector.</p>
+                      </section>
+                    )}
+                    {combat.battle && (
+                      <CombatPanel controls={combat} state={state} map={terrain} players={players} placeName={placeName} onOpenRule={openRule} />
+                    )}
+                    <DicePanel
+                      history={game.history}
+                      onOpenRule={openRule}
+                      onRoll={(count, purpose) =>
+                        run({ type: 'rollDice', count, purpose }, (ev) => {
+                          const roll = ev[0];
+                          return roll?.type === 'DiceRolled' ? `Tirada${purpose ? ` (${purpose})` : ''}: ${roll.values.join(' + ')}.` : '';
+                        })
+                      }
+                    />
+                    </>
+                  ),
+                },
+                {
+                  id: 'economia',
+                  label: 'Economía',
+                  icon: 'economy',
+                  content: (
+                    <>
+                    <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onRebellion={combat.startRebellion} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
+                    <GoldTrack
+                      players={players}
+                      onAdjust={(playerId, amount) =>
+                        run({ type: 'adjustGold', playerId, amount }, () => `${state.players[playerId]?.name}: ${amount > 0 ? '+' : '−'}${Math.abs(amount)} GT.`)
+                      }
+                      onTransfer={(from, to, amount) =>
+                        run({ type: 'transferGold', from, to, amount }, () => `${state.players[from]?.name} da ${amount} GT a ${state.players[to]?.name}.`)
+                      }
+                    />
+                    </>
+                  ),
+                },
+                {
+                  id: 'leyendas',
+                  label: 'Leyendas',
+                  icon: 'legends',
+                  content: (
+                    <>
+                    <DealingsPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
+                    <ItemsPanel
+                      state={state}
+                      players={players}
+                      items={heldItems}
+                      onSummon={(legendId, leaderId, kinds) =>
+                        run({ type: 'summon', legendId, leaderId, kinds }, (ev) => {
+                          const e = ev.find((x) => x.type === 'ItemActed');
+                          const made = ev.filter((x) => x.type === 'UnitPlaced').length;
+                          return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${made > 0 ? ` y aparece${made === 1 ? ' una ficha' : `n ${made} fichas`}` : ' y no aparece nada'}.` : '';
+                        })
+                      }
+                      onBuild={(legendId, leaderId) =>
+                        run({ type: 'buildCastle', legendId, leaderId }, (ev) => {
+                          const e = ev.find((x) => x.type === 'ItemActed');
+                          return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${ev.some((x) => x.type === 'CastlePlaced') ? ' y se construye el castillo' : ' y no se construye nada'}.` : '';
+                        })
+                      }
+                      onWealth={(legendId, leaderId) =>
+                        run({ type: 'claimWealth', legendId, leaderId }, (ev) => {
+                          const e = ev.find((x) => x.type === 'WealthClaimed');
+                          return e?.type === 'WealthClaimed' ? `${legendName(legendId)}: cobra ${e.amount} GT.` : '';
+                        })
+                      }
+                      onElementals={(legendId, leaderId) => run({ type: 'callElementals', legendId, leaderId }, () => `${legendName(legendId)}: los Elementales se ponen con el líder.`)}
+                      onMoveItem={(legendId, leaderId, mode) =>
+                        run({ type: 'setMoveItem', legendId, leaderId, ...(mode ? { mode } : {}) }, () => `${legendName(legendId)}: el líder se mueve con el objeto este turno.`)
+                      }
+                      onOpenRule={openRule}
+                      onIdentify={(legendId) =>
+                        run({ type: 'identifyItem', legendId }, (ev) => {
+                          const e = ev[0];
+                          return e?.type === 'ItemIdentified' ? `Identificado: ${magicItem(e.item)?.name}.` : '';
+                        })
+                      }
+                      onTransfer={(legendId, to) =>
+                        run({ type: 'transferItem', legendId, to }, () => `${legendName(legendId)} pasa a ${state.players[to]?.name}.`)
+                      }
+                    />
+                    </>
+                  ),
+                },
+                ...(state.advanced
+                  ? [
+                      {
+                        id: 'flotas',
+                        label: 'Flotas',
+                        icon: 'fleet' as const,
+                        content: (
+                          <>
+                          <NavalPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
+                          </>
+                        ),
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'reglas',
+                  label: 'Reglas',
+                  icon: 'rules',
+                  content: <RulesIndex onOpenRule={openRule} />,
+                },
+                {
+                  id: 'partida',
+                  label: 'Partida',
+                  icon: 'game',
+                  content: (
+                    <>
+                    <GamePanel
+                      name={session.name}
+                      autosave={autosave}
+                      saves={saves}
+                      onRename={(name) => setSession((s) => ({ ...s, name }))}
+                      onSave={saveCopy}
+                      onLoad={loadSave}
+                      onDelete={(id) => {
+                        const result = store.deleteSave(id);
+                        setSaves(store.listSaves());
+                        if (!result.ok) setMessage(result.error);
+                      }}
+                      onExport={exportGame}
+                      onImport={(file) => void importFile(file)}
+                      onNew={newGame}
+                    />
+                    </>
+                  ),
+                },
+              ]}
             />
           </aside>
         )}
