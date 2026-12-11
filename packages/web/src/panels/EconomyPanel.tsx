@@ -42,7 +42,7 @@ import {
 import { useEffect, useState } from 'react';
 import { ALIGNMENT_COLORS, unitName } from '../Counter.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
-import { Gate, refereeBlock } from '../Gate.tsx';
+import { Gate, manualBlock, refereeBlock } from '../Gate.tsx';
 
 type Run = (command: Command, success: (events: readonly GameEvent[]) => string) => readonly GameEvent[] | null;
 type PlaceName = (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
@@ -546,14 +546,16 @@ function Control({
 }) {
   const suggestions = controlSuggestions(state);
   const name = (id: string | null) => (id ? (players.find((p) => p.id === id)?.name ?? id) : 'nadie');
+  const lock = manualBlock(state, 'setControl');
   if (suggestions.length === 0 && !noControl) return null;
   return (
     <div className="economy__section">
       <h3 className="add-unit__title">Control de ciudades</h3>
+      {lock && <p className="gate__why gate__why--inline">{lock}</p>}
       {noControl && (
         <>
           <p className="panel__hint">Esta partida no tiene apuntado quién controla cada ciudad y pueblo, y sin eso no hay ingresos.</p>
-          <button type="button" className="button" onClick={onClaimEstreno}>
+          <button type="button" className="button" disabled={lock !== null} title={lock ?? ''} onClick={onClaimEstreno}>
             Apuntar los imperios del estreno
           </button>
         </>
@@ -569,6 +571,8 @@ function Control({
                 <button
                   type="button"
                   className="button button--small"
+                  disabled={lock !== null}
+                  title={lock ?? ''}
                   onClick={() => run({ type: 'setControl', places: [{ hex: s.place.hex, owner: s.to }] }, () => `${s.place.name} pasa a ${name(s.to)}.`)}
                 >
                   Pasa a {name(s.to)}
@@ -580,6 +584,8 @@ function Control({
             <button
               type="button"
               className="button button--small"
+              disabled={lock !== null}
+              title={lock ?? ''}
               onClick={() => run({ type: 'setControl', places: suggestions.map((s) => ({ hex: s.place.hex, owner: s.to })) }, () => `${suggestions.length} lugares cambian de manos.`)}
             >
               Apuntarlas todas

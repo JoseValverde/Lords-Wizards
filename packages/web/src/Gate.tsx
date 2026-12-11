@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { phaseProblem, type Command, type GameState } from '@lw/engine';
+import { MANUAL_REFEREE, phaseProblem, type Command, type GameState } from '@lw/engine';
 
 /**
  * Por qué una orden no se puede dar ahora en modo árbitro (fase o jugador equivocados), o null.
@@ -8,6 +8,9 @@ import { phaseProblem, type Command, type GameState } from '@lw/engine';
 export function refereeBlock(state: GameState, command: { readonly type: Command['type'] } & Record<string, unknown>): string | null {
   return state.mode === 'referee' ? phaseProblem(state, command as unknown as Command) : null;
 }
+
+/** Por qué una corrección a mano (oro, niveles, quitar fichas, control de ciudades) no se hace en modo árbitro, o null. */
+export const manualBlock = (state: GameState, type: keyof typeof MANUAL_REFEREE): string | null => (state.mode === 'referee' ? MANUAL_REFEREE[type] : null);
 
 /**
  * Apaga un bloque de acciones que no tocan ahora: todo lo de dentro queda deshabilitado y se dice por qué.

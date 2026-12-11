@@ -195,8 +195,10 @@ describe('registro', () => {
   });
 
   it('cuenta las bajas de una ronda y la retirada', () => {
-    const game = setup();
-    const ids = Object.keys(game.state.units);
+    const start = run(setup(), { type: 'placeUnit', owner: null, kind: 'man-light-infantry', hex: { q: LAVIDIAN.q + 1, r: LAVIDIAN.r } });
+    const ids = Object.keys(start.state.units);
+    // La retirada sale de un combate de este turno.
+    const game = run(start, { type: 'rollRound', attacker: 'caos', attackerIds: [ids[0]!], defenderIds: [ids[4]!], round: 1 });
     const after = run(
       game,
       { type: 'removeUnits', unitIds: ids.slice(1, 3) },

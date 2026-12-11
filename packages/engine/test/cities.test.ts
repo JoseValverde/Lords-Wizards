@@ -209,6 +209,7 @@ describe('atacar una ciudad con leyenda (reglas 10 y 22)', () => {
 
     // Con la leyenda en el hex y las defensas dentro, no pasa nada: no está conquistada.
     expect(table.state.control).toEqual({});
+    table = run(table, { type: 'rollRound', attacker: 'orden', attackerIds: [id], defenderIds: cityDefenders(table.state, STABERSTAR.hex).map((u) => u.id), round: 1 });
     table = run(table, { type: 'removeUnits', unitIds: cityDefenders(table.state, STABERSTAR.hex).map((u) => u.id) });
     const early = run(table, { type: 'moveUnits', unitIds: [id], to: STABERSTAR.hex, reason: 'advance' });
     expect(early.state.control).toEqual({});

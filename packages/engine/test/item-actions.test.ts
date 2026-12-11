@@ -306,8 +306,9 @@ describe('controlar (pergaminos de control, regla 21d)', () => {
     const released = run(after, { type: 'releaseControlled' });
     expect(released.state.units[troll.id]).toBeUndefined();
     expect(rejection(released, { type: 'releaseControlled' })).toMatch(/Ninguna|ninguna/);
-    // Retirarse o avanzar sí es un movimiento de la batalla.
-    expect(dispatch(after, { type: 'moveUnits', unitIds: [troll.id], to: { q: NEAR.q, r: NEAR.r + 1 }, reason: 'retreat' }).ok).toBe(true);
+    // Retirarse o avanzar sí es un movimiento de la batalla, una vez librada.
+    const fought = run(after, { type: 'rollRound', attacker: 'orden', attackerIds: ids(unitsOf(after, 'orden')), defenderIds: ids(unitsOf(after, 'rival')), round: 1 });
+    expect(dispatch(fought, { type: 'moveUnits', unitIds: [troll.id], to: { q: NEAR.q, r: NEAR.r + 1 }, reason: 'retreat' }).ok).toBe(true);
   });
 
   it('en árbitro se lee antes de la primera ronda, en el combate, y no se sale del combate con fichas arrebatadas', () => {

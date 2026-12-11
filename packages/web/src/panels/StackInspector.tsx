@@ -49,6 +49,14 @@ interface StackInspectorProps {
   readonly attackProblem?: (attacker: PlayerId) => string | null;
   /** Por qué la leyenda no se puede descubrir ahora (modo árbitro), o null. */
   readonly legendProblem?: string | null;
+  /** Por qué no se puede coger el objeto o retirar la leyenda ahora (modo árbitro), según quién lo coja. */
+  readonly takeProblem?: (playerId: PlayerId) => string | null;
+  /** Por qué las fichas marcadas no entran ni salen del castillo ahora (modo árbitro). */
+  /** Por qué no se corrigen a mano el nivel, las fichas ni el control del lugar (modo árbitro). */
+  readonly manualLocks?: { readonly setLevel: string | null; readonly removeUnit: string | null; readonly setControl: string | null };
+  readonly castleProblem?: (unitIds: readonly UnitId[]) => string | null;
+  /** El jugador al que le toca, para proponerlo como quien coge el objeto. */
+  readonly activeId?: PlayerId | null;
   /** Jugadores con fichas en este mismo hex que pueden atacar a otros de dentro: la ciudad contra el castillo (regla 9f). */
   readonly insideAttackers: readonly PlayerId[];
   /** Mar (regla 7c): solo si hay una flota o fichas embarcadas en el hex. */
@@ -96,6 +104,10 @@ export function StackInspector({
   onAttack,
   attackProblem = () => null,
   legendProblem = null,
+  takeProblem = () => null,
+  castleProblem = () => null,
+  manualLocks = { setLevel: null, removeUnit: null, setControl: null },
+  activeId = null,
   insideAttackers,
   sea,
   onEmbark,
@@ -106,7 +118,8 @@ export function StackInspector({
   onStopStudy,
   onSetLevel,
 }: StackInspectorProps) {
-  const [taker, setTaker] = useState<PlayerId>(players[0]?.id ?? '');
+  const [chosenTaker, setTaker] = useState<PlayerId | null>(null);
+  const taker = chosenTaker ?? activeId ?? players[0]?.id ?? '';
   const [peek, setPeek] = useState<PlayerId | null>(null);
   // Lo que se mira en secreto se tapa al cambiar de hex.
   useEffect(() => setPeek(null), [hex.q, hex.r]);
@@ -157,7 +170,7 @@ export function StackInspector({
       {placeHere && placeHere.kind !== 'ruins' && (
         <label className="field field--inline control-line">
           Lo controla
-          <select value={controller ?? ''} onChange={(e) => onSetControl(e.target.value === '' ? null : e.target.value)} aria-label="Quién controla este lugar">
+          <select value={controller ?? ''} disabled={manualLocks.setControl !== null} title={manualLocks.setControl ?? ''} onChange={(e) => onSetControl(e.target.value === '' ? null : e.target.value)} aria-label="Quién controla este lugar">
             <option value="">Nadie</option>
             {players.map((p) => (
               <option key={p.id} value={p.id}>
@@ -174,13 +187,14 @@ export function StackInspector({
             Dentro del castillo: {insideCombat} de 5 fichas de combate{inside.length > insideCombat ? ' y los líderes' : ''}. Cada una suma 1 a su defensa y no se retira.
           </p>
           <div className="combat__choice">
-            <button type="button" className="button button--small" disabled={canEnter.length === 0} onClick={() => onSetCastle(canEnter.map((u) => u.id), true)}>
+            <button type="button" className="button button--small" disabled={canEnter.length === 0 || castleProblem(canEnter.map((u) => u.id)) !== null} title={castleProblem(canEnter.map((u) => u.id)) ?? ''} onClick={() => onSetCastle(canEnter.map((u) => u.id), true)}>
               Meter las marcadas
             </button>
-            <button type="button" className="button button--small" disabled={canLeave.length === 0} onClick={() => onSetCastle(canLeave.map((u) => u.id), false)}>
+            <button type="button" className="button button--small" disabled={canLeave.length === 0 || castleProblem(canLeave.map((u) => u.id)) !== null} title={castleProblem(canLeave.map((u) => u.id)) ?? ''} onClick={() => onSetCastle(canLeave.map((u) => u.id), false)}>
               Sacar las marcadas
             </button>
           </div>
+          {(canEnter.length > 0 || canLeave.length > 0) && castleProblem([...canEnter, ...canLeave].map((u) => u.id)) && <p className="gate__why gate__why--inline">{castleProblem([...canEnter, ...canLeave].map((u) => u.id))}</p>}
         </div>
       )}
 
@@ -254,14 +268,18 @@ export function StackInspector({
                       </option>
                     ))}
                   </select>
-                  <button type="button" className="button button--small" onClick={() => onTakeItem(taker)} disabled={!taker}>
+                  <button type="button" className="button button--small" onClick={() => onTakeItem(taker)} disabled={!taker || takeProblem(taker) !== null} title={(taker && takeProblem(taker)) || ''}>
                     Coger
                   </button>
+                  {taker && takeProblem(taker) && <p className="gate__why gate__why--inline">{takeProblem(taker)}</p>}
                 </div>
               ) : (
-                <button type="button" className="button button--small" onClick={onRemoveLegend}>
-                  Retirar del mapa
-                </button>
+                <>
+                  <button type="button" className="button button--small" onClick={onRemoveLegend} disabled={takeProblem('') !== null} title={takeProblem('') ?? ''}>
+                    Retirar del mapa
+                  </button>
+                  {takeProblem('') && <p className="gate__why gate__why--inline">{takeProblem('')}</p>}
+                </>
               )}
             </>
           )}
@@ -322,16 +340,16 @@ export function StackInspector({
                               Estudiar
                             </button>
                           ))}
-                        <button type="button" className="button button--small" disabled={levelOf(u) <= START_LEVEL} onClick={() => onSetLevel(u.id, levelOf(u) - 1)} aria-label={`Bajar a mano el nivel de ${unitName(u.kind)}`} title="Corregir el nivel a mano">
+                        <button type="button" className="button button--small" disabled={levelOf(u) <= START_LEVEL || manualLocks.setLevel !== null} onClick={() => onSetLevel(u.id, levelOf(u) - 1)} aria-label={`Bajar a mano el nivel de ${unitName(u.kind)}`} title={manualLocks.setLevel ?? 'Corregir el nivel a mano'}>
                           −
                         </button>
-                        <button type="button" className="button button--small" disabled={levelOf(u) >= MAX_LEVEL} onClick={() => onSetLevel(u.id, levelOf(u) + 1)} aria-label={`Subir a mano el nivel de ${unitName(u.kind)}`} title="Corregir el nivel a mano">
+                        <button type="button" className="button button--small" disabled={levelOf(u) >= MAX_LEVEL || manualLocks.setLevel !== null} onClick={() => onSetLevel(u.id, levelOf(u) + 1)} aria-label={`Subir a mano el nivel de ${unitName(u.kind)}`} title={manualLocks.setLevel ?? 'Corregir el nivel a mano'}>
                           +
                         </button>
                       </span>
                     )}
                   </span>
-                  <button type="button" className="button button--ghost" onClick={() => onRemove(u.id)} aria-label={`Retirar ${unitName(u.kind)}`} title="Retirar del mapa">
+                  <button type="button" className="button button--ghost" disabled={manualLocks.removeUnit !== null} onClick={() => onRemove(u.id)} aria-label={`Retirar ${unitName(u.kind)}`} title={manualLocks.removeUnit ?? 'Retirar del mapa'}>
                     ✕
                   </button>
                 </li>

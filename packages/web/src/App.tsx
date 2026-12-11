@@ -24,6 +24,7 @@ import {
   embarkProblem,
   isFleet,
   isPort,
+  legendKeepProblem,
   parseGameFile,
   phaseProblem,
   MANUAL_PLACE_REFEREE,
@@ -68,7 +69,8 @@ import { TurnGuide } from './panels/TurnGuide.tsx';
 import { VictoryPanel } from './panels/VictoryPanel.tsx';
 import { TurnHud } from './TurnHud.tsx';
 import { SideTabs } from './SideTabs.tsx';
-import { refereeBlock } from './Gate.tsx';
+import { manualBlock, refereeBlock } from './Gate.tsx';
+import { blockedRule } from './blocked.ts';
 import { RulesIndex } from './panels/RulesIndex.tsx';
 import { SettingsPanel } from './panels/SettingsPanel.tsx';
 import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
@@ -132,6 +134,7 @@ export function App() {
   const [selectedHex, setSelectedHex] = useState<Hex | null>(null);
   const [selectedIds, setSelectedIds] = useState<UnitId[]>([]);
   const [openRules, setOpenRules] = useState<OpenRule[]>([]);
+  const [blocked, setBlocked] = useState<{ readonly text: string; readonly rule: string | null } | null>(null);
   const [message, setMessage] = useState('Toca una pila para verla en el inspector; arrástrala para moverla.');
   const [showHelp, setShowHelp] = useState(readHelpSetting);
   const [theme, setTheme] = useState<ThemeName>(readThemeSetting);
@@ -328,8 +331,10 @@ export function App() {
     const result = dispatch(latestGame.current, command);
     if (!result.ok) {
       setMessage(result.error);
+      setBlocked({ text: result.error, rule: blockedRule(result.error) });
       return null;
     }
+    setBlocked(null);
     latestGame.current = result.game;
     setGame(result.game);
     setMessage(`${success(result.events)}${warning ? ` Aviso: ${warning}` : ''}`.trim());
@@ -377,9 +382,11 @@ export function App() {
     if (!costs) {
       const reach = reachOf(unitIds);
       const left = reach ? mpText(reach.left) : '0 MP';
-      setMessage(
-        `No ${unitIds.length === 1 ? 'llega' : 'llegan'} ${place(to, nameOf, 'a')}: ${reach && reach.left > 0 ? `${unitIds.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left}` : 'no quedan MP este turno'}. Vuelven a su sitio.`,
-      );
+      const why = 
+        `No ${unitIds.length === 1 ? 'llega' : 'llegan'} ${place(to, nameOf, 'a')}: ${reach && reach.left > 0 ? `${unitIds.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left}` : 'no quedan MP este turno'}. Vuelven a su sitio.`;
+      ;
+      setMessage(why);
+      setBlocked({ text: why, rule: '7' });
       return;
     }
     const moved = run({ type: 'moveUnits', unitIds, to, mp: costs }, () => {
@@ -523,6 +530,22 @@ export function App() {
             <p className="ribbon__message" role="status">
               {message}
             </p>
+            {blocked && (
+              <div className="blocked-alert" role="alert">
+                <span className="gate__mark" aria-hidden="true">
+                  ⊘
+                </span>
+                <span className="blocked-alert__text">{blocked.text}</span>
+                {blocked.rule && (
+                  <button type="button" className="button button--small" onClick={() => openRule(blocked.rule!)}>
+                    Ver la regla {blocked.rule}
+                  </button>
+                )}
+                <button type="button" className="button button--small" onClick={() => setBlocked(null)} aria-label="Cerrar el aviso">
+                  ✕
+                </button>
+              </div>
+            )}
             <span className="ribbon__hex" aria-live="off">
               {hover && isMapHex(hover) ? `Hex ${describeHex(hover)} · ${terrainName(hover)}` : ''}
             </span>
@@ -593,14 +616,23 @@ export function App() {
                       onAttack={(attacker) => combat.start(selectedHex, attacker)}
                 attackProblem={(attacker) => refereeBlock(state, { type: 'attackCity', attacker })}
                 legendProblem={legendHere ? refereeBlock(state, { type: 'revealLegend', legendId: legendHere.id }) : null}
+                      takeProblem={(playerId) =>
+                        !legendHere
+                          ? null
+                          : (playerId === '' ? refereeBlock(state, { type: 'removeLegend', legendId: legendHere.id }) : refereeBlock(state, { type: 'takeLegendItem', legendId: legendHere.id, playerId })) ??
+                            (state.mode === 'referee' ? legendKeepProblem(state, legendHere.place.at === 'hex' ? legendHere.place.hex : selectedHex!) : null)
+                      }
                       insideAttackers={unitsHere.filter((u) => canAttackFrom(state, terrain, u, selectedHex)).flatMap((u) => (u.owner ? [u.owner] : []))}
                       sea={sea}
                       onEmbark={(ids) => fleetHere && run({ type: 'embark', fleetId: fleetHere.id, unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha embarca' : `${ids.length} fichas embarcan`} por ${ids.length} GT: todas gastan su movimiento este turno.`)}
                       onDebark={(ids) => run({ type: 'debark', unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha desembarca' : `${ids.length} fichas desembarcan`}: ellas y la flota gastan su movimiento este turno.`)}
                       turn={state.turn}
-                      studyProblem={(unit) => studyProblem(state, unit)}
+                      studyProblem={(unit) => refereeBlock(state, { type: 'startStudy', leaderId: unit.id }) ?? studyProblem(state, unit)}
+                      castleProblem={(unitIds) => refereeBlock(state, { type: 'setCastle', unitIds })}
+                      activeId={activeId}
                       onStartStudy={(id) => run({ type: 'startStudy', leaderId: id }, () => 'El Wizard empieza a estudiar magia: cuatro turnos seguidos aquí, sin moverse ni combatir.')}
                       onStopStudy={(id) => run({ type: 'stopStudy', leaderId: id }, () => 'El Wizard deja de estudiar.')}
+                      manualLocks={{ setLevel: manualBlock(state, 'setLevel'), removeUnit: manualBlock(state, 'removeUnit'), setControl: manualBlock(state, 'setControl') }}
                       onSetLevel={(id, level) => run({ type: 'setLevel', unitId: id, level }, () => `Nivel puesto a ${level}.`)}
                     />
                 ) : (
@@ -691,6 +723,7 @@ export function App() {
                     <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onRebellion={combat.startRebellion} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
                     <GoldTrack
                       players={players}
+                      adjustProblem={manualBlock(state, 'adjustGold')}
                       onAdjust={(playerId, amount) =>
                         run({ type: 'adjustGold', playerId, amount }, () => `${state.players[playerId]?.name}: ${amount > 0 ? '+' : '−'}${Math.abs(amount)} GT.`)
                       }

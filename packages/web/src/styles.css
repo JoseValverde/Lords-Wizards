@@ -2355,3 +2355,28 @@ button:disabled,
 .button:disabled {
   cursor: not-allowed;
 }
+
+/* Aviso al intentar algo que las reglas o el turno no dejan: dice por qué y enlaza la regla. */
+.blocked-alert {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: min(720px, calc(100vw - 32px));
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--vermilion) 12%, var(--panel));
+  border: 1px solid color-mix(in oklab, var(--vermilion) 55%, var(--line));
+  border-radius: 6px;
+  box-shadow: 0 6px 22px rgb(0 0 0 / 0.28);
+}
+
+.blocked-alert__text {
+  flex: 1;
+}
