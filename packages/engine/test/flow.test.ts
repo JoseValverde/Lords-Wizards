@@ -131,6 +131,15 @@ describe('las fases de un jugador en modo árbitro (reglas 15a y 15b)', () => {
     expect(rejection(phase, { ...hire, playerId: 'caos', hex: LAVIDIAN })).toMatch(/Es el turno de Orden/);
   });
 
+  it('en árbitro también se contrata solo en ciudades propias (regla 13b)', () => {
+    const phase = run(toReferee(advance(table(), 1)), { type: 'nextPhase' }, { type: 'nextPhase' }, { type: 'nextPhase' });
+    expect(phase.state.phase).toBe('hire');
+    const hire: Command = { type: 'hireUnits', playerId: 'orden', kind: 'man-light-infantry', hex: LAVIDIAN, count: 1 };
+    expect(rejection(phase, hire)).toMatch(/solo se contrata en ciudades que controlas/);
+    // Tampoco en el primer turno, cuando se contrata antes de mover.
+    expect(rejection(table('referee'), hire)).toMatch(/solo se contrata en ciudades que controlas/);
+  });
+
   it('la atrición tiene su fase y no se sale de ella sin hacerla', () => {
     let game = advance(table(), 5);
     game = run(game, { type: 'setMode', mode: 'referee' });
