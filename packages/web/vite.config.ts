@@ -26,7 +26,7 @@ function rulebook(): Plugin {
 
 export default defineConfig({
   // En GitHub Pages el juego vive en /<repo>/
-  base: process.env.GITHUB_PAGES ? '/App-Wargame-Lords---Wizards--1977-/' : '/',
+  base: process.env.GITHUB_PAGES ? '/Lords-Wizards/' : '/',
   plugins: [react(), rulebook()],
   server: { port: 5173, strictPort: true },
 });
