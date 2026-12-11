@@ -17,6 +17,7 @@ import {
 import { useEffect, useState } from 'react';
 import { ALIGNMENT_COLORS } from '../Counter.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
+import { refereeBlock } from '../Gate.tsx';
 
 type Run = (command: Command, success: (events: readonly GameEvent[]) => string) => readonly GameEvent[] | null;
 type PlaceName = (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
@@ -110,7 +111,7 @@ function Battle({ state, player, hex, run, placeName }: BattleProps) {
   const needsTarget = typeof sides !== 'string' && sides.attackers.length > sides.enemyWar.length && transports.length > 1;
   const aim = target !== '' && transports.some((u) => u.id === target) ? target : transports[0]?.id;
   const checked = typeof sides === 'string' ? null : transportTarget(sides, needsTarget ? aim : undefined);
-  const block = problem ?? (typeof checked === 'string' ? checked : null);
+  const block = refereeBlock(state, { type: 'fleetBattle', playerId: player.id }) ?? problem ?? (typeof checked === 'string' ? checked : null);
 
   return (
     <div className="economy__section">

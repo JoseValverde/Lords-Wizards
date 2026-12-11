@@ -1,10 +1,13 @@
 import { ITEM_CATEGORY_NAMES, MONSTERS, type LegendCounter } from '@lw/engine';
+import { AlignmentEmblem } from './Counter.tsx';
+import { alignmentOfColor, FONTS, INK, PAPER } from './theme.ts';
 
-const INK = '#1c1a17';
+const SERIF = FONTS.display;
 
-/** Insignia de castillo en la esquina del hex, con el color de su dueño. */
+/** Insignia de castillo en la esquina del hex, con el color y el emblema de su dueño. */
 export function CastleBadge({ x, y, size, color, helpId }: { x: number; y: number; size: number; color: string; helpId?: string }) {
   const s = size;
+  const alignment = alignmentOfColor(color);
   return (
     <g
       transform={`translate(${x} ${y})`}
@@ -17,11 +20,16 @@ export function CastleBadge({ x, y, size, color, helpId }: { x: number; y: numbe
       <circle r={s * 0.5} fill={color} stroke={INK} strokeWidth={s * 0.05} />
       <path
         d={`M${-s * 0.26} ${s * 0.24} V${-s * 0.06} H${-s * 0.15} V${-s * 0.2} H${-s * 0.05} V${-s * 0.06} H${s * 0.05} V${-s * 0.2} H${s * 0.15} V${-s * 0.06} H${s * 0.26} V${s * 0.24} Z`}
-        fill="#f3eee2"
+        fill={PAPER}
         stroke={INK}
         strokeWidth={s * 0.04}
         strokeLinejoin="round"
       />
+      {alignment && (
+        <g transform={`translate(${s * 0.36} ${s * 0.36})`}>
+          <AlignmentEmblem alignment={alignment} r={s * 0.2} />
+        </g>
+      )}
     </g>
   );
 }
@@ -35,7 +43,7 @@ const ALIGN_LETTER = { order: 'O', neutral: 'N', chaos: 'C' } as const;
 export function LegendToken({ x, y, size, counter, revealed }: { x: number; y: number; size: number; counter: LegendCounter; revealed: boolean }) {
   const s = size;
   const text = (t: string, dy: number, fs: number, weight = 700) => (
-    <text y={dy} fontSize={fs} fontWeight={weight} textAnchor="middle" fill={revealed ? INK : '#e9e2cf'} fontFamily="Georgia, serif">
+    <text y={dy} fontSize={fs} fontWeight={weight} textAnchor="middle" fill={revealed ? INK : PAPER} fontFamily={SERIF}>
       {t}
     </text>
   );
@@ -63,7 +71,7 @@ export function LegendToken({ x, y, size, counter, revealed }: { x: number; y: n
   }
   return (
     <g transform={`translate(${x} ${y})`} role="img" aria-label={revealed ? 'Leyenda descubierta' : 'Leyenda boca abajo'}>
-      <rect x={-s / 2} y={-s / 2} width={s} height={s} rx={s * 0.06} fill={revealed ? '#f3eee2' : '#3b2f52'} stroke={INK} strokeWidth={s * 0.04} />
+      <rect x={-s / 2} y={-s / 2} width={s} height={s} rx={s * 0.06} fill={revealed ? PAPER : '#3d2f55'} stroke={INK} strokeWidth={s * 0.04} />
       {!revealed && <rect x={-s * 0.4} y={-s * 0.4} width={s * 0.8} height={s * 0.8} rx={s * 0.04} fill="none" stroke="#8d7bb0" strokeWidth={s * 0.03} />}
       {face}
     </g>

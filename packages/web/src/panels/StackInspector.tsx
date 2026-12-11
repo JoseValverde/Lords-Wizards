@@ -2,6 +2,7 @@ import { counterLabel, isLeaderUnit, leaderName, levelOf, MAX_LEVEL, MONSTERS, m
 import { useEffect, useState } from 'react';
 import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { describeHex, placeAt } from '../mapData.ts';
+import { Gate } from '../Gate.tsx';
 
 const RACE_NAMES: Record<Race, string> = {
   leader: 'Líderes',
@@ -24,6 +25,8 @@ interface StackInspectorProps {
   readonly onSelectAll: (all: boolean) => void;
   readonly onRemove: (unitId: UnitId) => void;
   readonly onAdd: (owner: PlayerId | null, kind: string) => void;
+  /** Por qué no se pueden poner fichas a mano (modo árbitro), o null. */
+  readonly manualProblem?: string | null;
   readonly onClose: () => void;
   /** Castillo del hex; su dueño es quien tiene fichas dentro (regla 9c). */
   readonly castle: Castle | null;
@@ -42,6 +45,18 @@ interface StackInspectorProps {
   /** Jugadores que pueden atacar este hex; vacío si nadie puede. */
   readonly attackers: readonly Player[];
   readonly onAttack: (attacker: PlayerId) => void;
+  /** Por qué ese bando no puede atacar ahora (modo árbitro), o null. */
+  readonly attackProblem?: (attacker: PlayerId) => string | null;
+  /** Por qué la leyenda no se puede descubrir ahora (modo árbitro), o null. */
+  readonly legendProblem?: string | null;
+  /** Por qué no se puede coger el objeto o retirar la leyenda ahora (modo árbitro), según quién lo coja. */
+  readonly takeProblem?: (playerId: PlayerId) => string | null;
+  /** Por qué las fichas marcadas no entran ni salen del castillo ahora (modo árbitro). */
+  /** Por qué no se corrigen a mano el nivel, las fichas ni el control del lugar (modo árbitro). */
+  readonly manualLocks?: { readonly setLevel: string | null; readonly removeUnit: string | null; readonly setControl: string | null };
+  readonly castleProblem?: (unitIds: readonly UnitId[]) => string | null;
+  /** El jugador al que le toca, para proponerlo como quien coge el objeto. */
+  readonly activeId?: PlayerId | null;
   /** Jugadores con fichas en este mismo hex que pueden atacar a otros de dentro: la ciudad contra el castillo (regla 9f). */
   readonly insideAttackers: readonly PlayerId[];
   /** Mar (regla 7c): solo si hay una flota o fichas embarcadas en el hex. */
@@ -74,6 +89,7 @@ export function StackInspector({
   onSelectAll,
   onRemove,
   onAdd,
+  manualProblem = null,
   onClose,
   castle,
   onSetCastle,
@@ -86,6 +102,12 @@ export function StackInspector({
   onSetControl,
   attackers,
   onAttack,
+  attackProblem = () => null,
+  legendProblem = null,
+  takeProblem = () => null,
+  castleProblem = () => null,
+  manualLocks = { setLevel: null, removeUnit: null, setControl: null },
+  activeId = null,
   insideAttackers,
   sea,
   onEmbark,
@@ -96,7 +118,8 @@ export function StackInspector({
   onStopStudy,
   onSetLevel,
 }: StackInspectorProps) {
-  const [taker, setTaker] = useState<PlayerId>(players[0]?.id ?? '');
+  const [chosenTaker, setTaker] = useState<PlayerId | null>(null);
+  const taker = chosenTaker ?? activeId ?? players[0]?.id ?? '';
   const [peek, setPeek] = useState<PlayerId | null>(null);
   // Lo que se mira en secreto se tapa al cambiar de hex.
   useEffect(() => setPeek(null), [hex.q, hex.r]);
@@ -109,7 +132,7 @@ export function StackInspector({
   const kinds = UNIT_TYPES.filter(
     (t) => showAll || !ownerPlayer || t.alignments.includes(ownerPlayer.alignment) || t.race === 'leader',
   );
-  const [kind, setKind] = useState(kinds[0]?.id ?? '');
+  const [kind, setKind] = useState((kinds.find((t) => t.race !== 'leader') ?? kinds[0])?.id ?? '');
   const kindValid = kinds.some((t) => t.id === kind);
   const groups = [...new Set(kinds.map((t) => t.race))];
   const topFirst = [...units].reverse();
@@ -147,7 +170,7 @@ export function StackInspector({
       {placeHere && placeHere.kind !== 'ruins' && (
         <label className="field field--inline control-line">
           Lo controla
-          <select value={controller ?? ''} onChange={(e) => onSetControl(e.target.value === '' ? null : e.target.value)} aria-label="Quién controla este lugar">
+          <select value={controller ?? ''} disabled={manualLocks.setControl !== null} title={manualLocks.setControl ?? ''} onChange={(e) => onSetControl(e.target.value === '' ? null : e.target.value)} aria-label="Quién controla este lugar">
             <option value="">Nadie</option>
             {players.map((p) => (
               <option key={p.id} value={p.id}>
@@ -164,13 +187,14 @@ export function StackInspector({
             Dentro del castillo: {insideCombat} de 5 fichas de combate{inside.length > insideCombat ? ' y los líderes' : ''}. Cada una suma 1 a su defensa y no se retira.
           </p>
           <div className="combat__choice">
-            <button type="button" className="button button--small" disabled={canEnter.length === 0} onClick={() => onSetCastle(canEnter.map((u) => u.id), true)}>
+            <button type="button" className="button button--small" disabled={canEnter.length === 0 || castleProblem(canEnter.map((u) => u.id)) !== null} title={castleProblem(canEnter.map((u) => u.id)) ?? ''} onClick={() => onSetCastle(canEnter.map((u) => u.id), true)}>
               Meter las marcadas
             </button>
-            <button type="button" className="button button--small" disabled={canLeave.length === 0} onClick={() => onSetCastle(canLeave.map((u) => u.id), false)}>
+            <button type="button" className="button button--small" disabled={canLeave.length === 0 || castleProblem(canLeave.map((u) => u.id)) !== null} title={castleProblem(canLeave.map((u) => u.id)) ?? ''} onClick={() => onSetCastle(canLeave.map((u) => u.id), false)}>
               Sacar las marcadas
             </button>
           </div>
+          {(canEnter.length > 0 || canLeave.length > 0) && castleProblem([...canEnter, ...canLeave].map((u) => u.id)) && <p className="gate__why gate__why--inline">{castleProblem([...canEnter, ...canLeave].map((u) => u.id))}</p>}
         </div>
       )}
 
@@ -193,10 +217,11 @@ export function StackInspector({
       {attackers.length > 0 && (
         <div className="attack-box">
           {attackers.map((p) => (
-            <button key={p.id} type="button" className="button button--primary" onClick={() => onAttack(p.id)}>
+            <button key={p.id} type="button" className="button button--primary" disabled={attackProblem(p.id) !== null} title={attackProblem(p.id) ?? ''} onClick={() => onAttack(p.id)}>
               {insideAttackers.includes(p.id) ? `Atacar ${castleOf(units, p.id) ? 'la ciudad desde el castillo' : 'el castillo desde la ciudad'} con ${p.name}` : attackers.length === 1 ? (units.length === 0 ? 'Atacar esta ciudad' : 'Atacar este hex') : `Atacar con ${p.name}`}
             </button>
           ))}
+          {attackers.some((p) => attackProblem(p.id) !== null) && <p className="gate__why gate__why--inline">{attackProblem(attackers[0]!.id)}</p>}
         </div>
       )}
 
@@ -222,9 +247,10 @@ export function StackInspector({
                   )}
                 </div>
               )}
-              <button type="button" className="button button--small" onClick={onRevealLegend}>
+              <button type="button" className="button button--small" disabled={legendProblem !== null} title={legendProblem ?? ''} onClick={onRevealLegend}>
                 Darle la vuelta
               </button>
+              {legendProblem && <p className="gate__why gate__why--inline">{legendProblem}</p>}
             </>
           ) : (
             <>
@@ -242,14 +268,18 @@ export function StackInspector({
                       </option>
                     ))}
                   </select>
-                  <button type="button" className="button button--small" onClick={() => onTakeItem(taker)} disabled={!taker}>
+                  <button type="button" className="button button--small" onClick={() => onTakeItem(taker)} disabled={!taker || takeProblem(taker) !== null} title={(taker && takeProblem(taker)) || ''}>
                     Coger
                   </button>
+                  {taker && takeProblem(taker) && <p className="gate__why gate__why--inline">{takeProblem(taker)}</p>}
                 </div>
               ) : (
-                <button type="button" className="button button--small" onClick={onRemoveLegend}>
-                  Retirar del mapa
-                </button>
+                <>
+                  <button type="button" className="button button--small" onClick={onRemoveLegend} disabled={takeProblem('') !== null} title={takeProblem('') ?? ''}>
+                    Retirar del mapa
+                  </button>
+                  {takeProblem('') && <p className="gate__why gate__why--inline">{takeProblem('')}</p>}
+                </>
               )}
             </>
           )}
@@ -310,16 +340,16 @@ export function StackInspector({
                               Estudiar
                             </button>
                           ))}
-                        <button type="button" className="button button--small" disabled={levelOf(u) <= START_LEVEL} onClick={() => onSetLevel(u.id, levelOf(u) - 1)} aria-label={`Bajar a mano el nivel de ${unitName(u.kind)}`} title="Corregir el nivel a mano">
+                        <button type="button" className="button button--small" disabled={levelOf(u) <= START_LEVEL || manualLocks.setLevel !== null} onClick={() => onSetLevel(u.id, levelOf(u) - 1)} aria-label={`Bajar a mano el nivel de ${unitName(u.kind)}`} title={manualLocks.setLevel ?? 'Corregir el nivel a mano'}>
                           −
                         </button>
-                        <button type="button" className="button button--small" disabled={levelOf(u) >= MAX_LEVEL} onClick={() => onSetLevel(u.id, levelOf(u) + 1)} aria-label={`Subir a mano el nivel de ${unitName(u.kind)}`} title="Corregir el nivel a mano">
+                        <button type="button" className="button button--small" disabled={levelOf(u) >= MAX_LEVEL || manualLocks.setLevel !== null} onClick={() => onSetLevel(u.id, levelOf(u) + 1)} aria-label={`Subir a mano el nivel de ${unitName(u.kind)}`} title={manualLocks.setLevel ?? 'Corregir el nivel a mano'}>
                           +
                         </button>
                       </span>
                     )}
                   </span>
-                  <button type="button" className="button button--ghost" onClick={() => onRemove(u.id)} aria-label={`Retirar ${unitName(u.kind)}`} title="Retirar del mapa">
+                  <button type="button" className="button button--ghost" disabled={manualLocks.removeUnit !== null} onClick={() => onRemove(u.id)} aria-label={`Retirar ${unitName(u.kind)}`} title={manualLocks.removeUnit ?? 'Retirar del mapa'}>
                     ✕
                   </button>
                 </li>
@@ -330,8 +360,12 @@ export function StackInspector({
         </>
       )}
 
-      <div className="add-unit">
-        <h3 className="add-unit__title">Añadir ficha aquí</h3>
+      <details className="add-unit">
+        <summary className="add-unit__title">Poner una ficha a mano</summary>
+        <p className="panel__hint">
+          Para preparar o corregir la mesa: la ficha aparece aquí <strong>sin pagar nada</strong> y sin mirar fase ni reglas. Contratar tropas de verdad es en la solapa Economía; los Lords y los Wizards no se contratan, cada jugador empieza con los suyos (regla 5).
+        </p>
+        <Gate problem={manualProblem}>
         <label className="field">
           Dueño
           <select value={owner} onChange={(e) => setOwner(e.target.value)}>
@@ -354,7 +388,7 @@ export function StackInspector({
                   .map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name} {strengthLabel(t)}
-                      {t.cost !== null ? ` · ${t.cost} GT` : ''}
+                      {t.race === 'leader' ? ' · no se contrata' : t.cost !== null ? ` · ${t.cost} GT` : ''}
                     </option>
                   ))}
               </optgroup>
@@ -366,10 +400,10 @@ export function StackInspector({
           Ver también los de otros alineamientos
         </label>
         <button type="button" className="button" disabled={!kindValid} onClick={() => onAdd(owner === '' ? null : owner, kind)}>
-          Añadir
+          Poner sin coste
         </button>
-        <p className="panel__hint">Añadir a mano no cobra el coste. Para contratar con sus reglas, usa el panel Economía.</p>
-      </div>
+        </Gate>
+      </details>
     </section>
   );
 }

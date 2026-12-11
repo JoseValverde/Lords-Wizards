@@ -1,8 +1,9 @@
 /**
- * Vista del mapa: cálculo puro de zoom, desplazamiento y teselas visibles.
+ * Vista del mapa: cálculo puro de zoom y desplazamiento.
  *
- * El "mundo" son píxeles del escaneo original. Un punto del mundo se ve en
- * pantalla en `mundo · scale + (x, y)`.
+ * El "mundo" son las coordenadas de la cuadrícula (data/map/grid.json), en
+ * las que un hex mide unos 112 de radio. Un punto del mundo se ve en pantalla
+ * en `mundo · scale + (x, y)`.
  */
 
 export interface Point {
@@ -26,29 +27,7 @@ export interface ScaleLimits {
   readonly max: number;
 }
 
-/** Descripción de las teselas que genera tools/build_map_tiles.py. */
-export interface TileManifest {
-  readonly width: number;
-  readonly height: number;
-  readonly tileSize: number;
-  /** Reducciones disponibles, de la más fina a la más gruesa: 1, 2, 4... */
-  readonly downsamples: readonly number[];
-  readonly baseDownsample: number;
-}
-
-export interface Tile {
-  readonly key: string;
-  readonly downsample: number;
-  readonly col: number;
-  readonly row: number;
-  /** Rectángulo que cubre la tesela, en píxeles del mundo. */
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** Zoom máximo: un píxel del escaneo ocupa dos de pantalla. */
+/** Zoom máximo: un hex ocupa unos 450 píxeles de pantalla de ancho. */
 export const MAX_SCALE = 2;
 
 export const screenToWorld = (v: Viewport, p: Point): Point => ({ x: (p.x - v.x) / v.scale, y: (p.y - v.y) / v.scale });
@@ -99,45 +78,28 @@ export function clampViewport(v: Viewport, world: Size, screen: Size, keep = 120
 }
 
 /**
- * Nivel de teselas para un zoom: la reducción más gruesa que todavía da al
- * menos un píxel de imagen por píxel físico de pantalla.
+ * Desplaza la vista lo justo para que un punto del mapa quede dentro de la
+ * pantalla con un margen; si ya se ve, la deja igual.
  */
-export function pickDownsample(scale: number, pixelRatio: number, downsamples: readonly number[]): number {
-  const wanted = 1 / (scale * pixelRatio);
-  let best = Math.min(...downsamples);
-  for (const d of downsamples) if (d <= wanted && d > best) best = d;
-  return best;
+export function keepVisible(v: Viewport, p: Point, screen: Size, margin: number): Viewport {
+  const s = worldToScreen(v, p);
+  const m = Math.min(margin, screen.width / 2, screen.height / 2);
+  const dx = s.x < m ? m - s.x : s.x > screen.width - m ? screen.width - m - s.x : 0;
+  const dy = s.y < m ? m - s.y : s.y > screen.height - m ? screen.height - m - s.y : 0;
+  return dx === 0 && dy === 0 ? v : panBy(v, dx, dy);
 }
 
-/** Teselas del nivel `downsample` que tocan la pantalla. */
-export function visibleTiles(v: Viewport, screen: Size, manifest: TileManifest, downsample: number): Tile[] {
-  const span = manifest.tileSize * downsample;
-  const topLeft = screenToWorld(v, { x: 0, y: 0 });
-  const bottomRight = screenToWorld(v, { x: screen.width, y: screen.height });
-  const cols = Math.ceil(manifest.width / span);
-  const rows = Math.ceil(manifest.height / span);
-  const c0 = clamp(Math.floor(topLeft.x / span), 0, cols - 1);
-  const c1 = clamp(Math.floor(bottomRight.x / span), 0, cols - 1);
-  const r0 = clamp(Math.floor(topLeft.y / span), 0, rows - 1);
-  const r1 = clamp(Math.floor(bottomRight.y / span), 0, rows - 1);
-  if (bottomRight.x < 0 || bottomRight.y < 0 || topLeft.x > manifest.width || topLeft.y > manifest.height) return [];
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
 
-  const tiles: Tile[] = [];
-  for (let row = r0; row <= r1; row++) {
-    for (let col = c0; col <= c1; col++) {
-      const left = col * span;
-      const top = row * span;
-      tiles.push({
-        key: `${downsample}/${col}_${row}`,
-        downsample,
-        col,
-        row,
-        left,
-        top,
-        width: Math.min(span, manifest.width - left),
-        height: Math.min(span, manifest.height - top),
-      });
-    }
-  }
-  return tiles;
+/** Como fitToView, pero dentro del hueco que dejan libre las cartelas que flotan sobre el mapa. */
+export function fitInside(world: Size, screen: Size, insets: Insets): Viewport {
+  const inner = { width: screen.width - insets.left - insets.right, height: screen.height - insets.top - insets.bottom };
+  if (inner.width < 200 || inner.height < 200) return fitToView(world, screen);
+  const v = fitToView(world, inner);
+  return { ...v, x: v.x + insets.left, y: v.y + insets.top };
 }

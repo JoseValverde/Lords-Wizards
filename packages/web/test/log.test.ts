@@ -2,7 +2,7 @@ import { applyEvent, attritionPool, createGame, dispatch, MAGIC_ITEMS, neighbors
 import { describe, expect, it } from 'vitest';
 import { buildLog, listUnits, rulesForRoll } from '../src/log.ts';
 import { fromMapCoord, nameOf as realNameOf, placeById } from '../src/mapData.ts';
-import { openWindow, raiseWindow } from '../src/RuleWindows.tsx';
+import { domainsOf, openWindow, raiseWindow } from '../src/RuleWindows.tsx';
 import { ALL_RULES, rule } from '../src/rules.ts';
 import { setupEstreno } from '../src/scenario.ts';
 
@@ -195,8 +195,10 @@ describe('registro', () => {
   });
 
   it('cuenta las bajas de una ronda y la retirada', () => {
-    const game = setup();
-    const ids = Object.keys(game.state.units);
+    const start = run(setup(), { type: 'placeUnit', owner: null, kind: 'man-light-infantry', hex: { q: LAVIDIAN.q + 1, r: LAVIDIAN.r } });
+    const ids = Object.keys(start.state.units);
+    // La retirada sale de un combate de este turno.
+    const game = run(start, { type: 'rollRound', attacker: 'caos', attackerIds: [ids[0]!], defenderIds: [ids[4]!], round: 1 });
     const after = run(
       game,
       { type: 'removeUnits', unitIds: ids.slice(1, 3) },
@@ -503,5 +505,17 @@ describe('registro de los objetos fuera de una batalla y de las opciones nuevas'
       return;
     }
     throw new Error('Ninguna semilla dio ese resultado');
+  });
+});
+
+describe('ventana del primer turno', () => {
+  it('lista los dominios del estreno: cada bando, las ciudades de su imperio, que coinciden con donde contrata', () => {
+    const { state } = setupEstreno('dominios');
+    const domains = Object.fromEntries(domainsOf(state).map((d) => [d.player.id, d]));
+    expect(domains.orden!.cities.map((c) => c.id).sort()).toEqual(['delvor', 'neurg', 'rosenburg', 'westend']);
+    expect(domains.orden!.cities.find((c) => c.capital)?.id).toBe('delvor');
+    expect(domains.caos!.cities.map((c) => c.id)).toContain('lavidian');
+    expect(domains.caos!.cities.map((c) => c.id)).not.toContain('delvor');
+    expect(domains.orden!.villages.length).toBeGreaterThan(0);
   });
 });

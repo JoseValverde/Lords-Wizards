@@ -12,7 +12,7 @@ Lo demás lo decidís los jugadores, con ayuda de la mesa:
 
 Si algo sale mal, **Deshacer** quita la última acción, sea la que sea.
 
-La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en el panel *Qué puedes hacer* (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
+La mesa tiene dos modos —**consejo**, que avisa, y **árbitro**, que hace cumplir el orden de las fases y de los jugadores— y los eliges en la solapa *Ajustes* del archivador de la derecha (ver [Dos modos](#dos-modos-consejo-y-árbitro)).
 
 ## La partida de estreno
 
@@ -31,11 +31,13 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 
 ## La pantalla
 
-- **Barra de arriba:** el último mensaje de la mesa, el hex que tienes bajo el puntero y su terreno, y las casillas *Ayuda*, *Registro* y *Cuadrícula*. A la derecha, **Deshacer**.
+- **Cinta de abajo:** el último mensaje de la mesa, el hex que tienes bajo el puntero y su terreno y, a la derecha, **Deshacer**.
+- **Solapa *Ajustes*:** el modo de juego (consejo o árbitro, Básico o Avanzado) y las casillas *Ayuda*, *Noche* y *Cuadrícula*. Tocar la solapa abierta pliega el archivador.
+- **Archivador de la izquierda:** dos solapas, *Hex* (el inspector del hex que tocas en el mapa; se abre solo al tocarlo) y *Registro*. También se pliega tocando la solapa abierta.
 - **Izquierda, el registro:** todo lo que ha pasado, de lo más nuevo a lo más antiguo, con enlaces a las reglas de cada acción.
 - **Centro, el mapa.**
 - **Derecha, los paneles:**
-  - *Qué puedes hacer*: las fases del turno y pistas sobre lo que tienes seleccionado.
+  - *Cómo se juega*: cómo se hace la fase de ahora, pistas sobre lo que tienes seleccionado y, plegadas, las demás fases y los ajustes de la mesa.
   - El inspector del hex tocado.
   - Turno, dados, Talentos de Oro (GT), objetos mágicos y partida.
 
@@ -46,24 +48,29 @@ Cada partida nueva baraja de nuevo, así que el reparto cambia.
 | Acercar o alejar | Rueda del ratón, pellizco, botones + y − del mapa, o teclas `+` y `-` |
 | Ver el mapa entero | Botón ⤢ o tecla `0` |
 | Desplazarte | Arrastra el mapa (fuera de las fichas) |
-| Ver los hexes | Casilla *Cuadrícula* |
+| Ver los hexes y su columna y fila | Casilla *Cuadrícula* (solapa *Ajustes*) |
+| Jugar con el teclado | Tab hasta el mapa; flechas, Intro para elegir, M para mover, Escape para soltar |
+| Mesa oscura para poca luz | Casilla *Noche* (solapa *Ajustes*) |
 
 ## Un turno, paso a paso
 
 En un turno, cada jugador pasa por **todas sus fases** y después empieza el siguiente, en el orden de la mesa. Cuando han jugado todos, se pasa el turno con el botón del panel *Turno*.
 
-El panel **Qué puedes hacer** dice a quién le toca y en qué fase está, y lista las fases en orden. *Siguiente fase* pasa a la que sigue; *Acabo mi turno* da por acabado el tuyo y empieza el siguiente jugador. Al pasar de turno empieza otra vez el primer jugador, en su movimiento.
+La **cartela del turno**, arriba y siempre a la vista, dice qué bando juega, su tesoro y lo que cobra al mes, marca la fase en la que está entre las de su turno y muestra el punto del año (con la atrición en rojo). *Siguiente fase* pasa a la que sigue; *Acabo mi turno* da por acabado el tuyo y empieza el siguiente jugador. Al pasar de turno (*Pasar al turno…*, en la misma cartela) empieza otra vez el primer jugador, en su movimiento.
 
 ### Dos modos: consejo y árbitro
 
-Arriba del panel eliges cómo trabaja la mesa. Se puede cambiar en cualquier momento y queda en el registro.
+En la solapa *Ajustes* eliges cómo trabaja la mesa. Se puede cambiar en cualquier momento y queda en el registro.
 
 - **Consejo** (el de siempre): la mesa calcula, sugiere y **avisa**, pero deja hacer cualquier cosa en cualquier momento. Si haces algo que no toca ahora (mover en la fase de combate, contratar antes de tiempo, jugar fuera de tu turno), lo hace igual y añade un aviso. Las fases se marcan a mano tocándolas.
 - **Árbitro**: la mesa **hace cumplir** el orden.
   - Cada orden se hace en su fase y la hace el jugador al que le toca: mover y embarcar, en el movimiento; atacar, los duelos, los objetos, la retirada y el avance, en el combate; la atrición, en su fase; cobrar y contratar, en la contratación. El **primer turno** se contrata antes de mover (regla 18).
+  - Lo que no toca se ve **apagado**: el bloque o el botón queda gris y deshabilitado, con un recuadro *Ahora no* que dice por qué (la fase o el jugador). Por ejemplo, desde el turno 2 *Contratar tropas* está apagado salvo en la contratación.
   - La **primera ronda de una batalla no se tira** sin los duelos de líderes que toquen: primero el de Lord contra Lord y luego el de Wizard contra Wizard, cada uno una sola vez y antes de que empiece el combate.
   - Los objetos tienen su fase: **invocar y construir** con ellos, en la contratación; **moverse más o volar**, en el movimiento, antes de mover al líder; **leer un pergamino de control**, en el combate y antes de la primera ronda. No se sale del combate mientras queden fichas arrebatadas por un pergamino (se quitan al cerrar la batalla).
-  - Las leyendas se investigan en su fase o en el combate. Lo que no depende de la fase (oro, dados, niveles a mano, pasar objetos, quitar las bajas) se hace siempre.
+  - Las leyendas se investigan en su fase o en el combate. Lo que no depende de la fase (dados, pasar oro y objetos entre jugadores, quitar las bajas de un combate) se hace siempre. El oro, los niveles, las fichas y el control de las ciudades **no se corrigen a mano** en árbitro (para eso, pasa a consejo), y la retirada y el avance solo valen después de un combate de ese turno, junto al hex donde se libró.
+  - *Coger* un objeto o *Retirar* una leyenda se hace en la fase de leyendas o en el combate, lo hace quien le toca y solo cuando la ciudad ya no tiene defensas en pie. Un Wizard solo empieza a estudiar en el turno de su jugador, y las fichas solo entran o salen del castillo en el turno de su dueño (salvo en el combate, donde se retira quien defiende). Las fichas sin dueño (defensas de ciudad, monstruos, rebeldes) no se mueven. La retirada y el avance nunca acaban en un hex con fichas enemigas. No se quita el Avanzado en plena fase de impuestos. Cuando la mesa rechaza una orden, sale un aviso con el motivo y un botón que abre la regla.
+  - Además, en árbitro cada movimiento tiene que pagar lo que cuesta el camino y llegar con los MP que quedan, solo combaten las fichas de hexes vecinos (o las que están frente a frente en una ciudad con castillo), una ciudad con leyenda solo se ataca con fichas a su lado y los líderes buscan unidades especiales solo en el terreno que toca. En consejo la mesa lo calcula y lo avisa en sus paneles, pero el motor no lo impide.
   - No se sale de la fase de atrición sin haber tirado y quitado las fichas, ni se acaba el turno de un jugador sin haber cobrado los ingresos del mes: se perderían.
   - No se pasa de turno hasta que han acabado todos, y el turno no vuelve atrás. Con la partida acabada, no se toca nada más.
 
@@ -75,7 +82,7 @@ Arriba del panel eliges cómo trabaja la mesa. Se puede cambiar en cualquier mom
 4. **Atrición**, solo en los turnos 6, 12 y 18 de cada año, y antes de cobrar y contratar: las tropas que contrates ese turno no la sufren. La pista de turnos marca esas casillas y el panel lo avisa. Se hace en el panel *Economía* (ver [Economía](#economía)).
 5. **Contratación.** Si el turno cierra el mes, cobra primero los ingresos de tus ciudades y pueblos. Después contrata tropas en tus ciudades y busca unidades especiales con un líder. Todo en el panel *Economía*.
 
-6. **Impuestos** (fase opcional que va entre la atrición y la contratación), solo con el Avanzado y al acabar el mes: va antes de cobrar los ingresos (ver [Impuestos y rebeliones](#impuestos-y-rebeliones-avanzado)). En el panel *Qué puedes hacer* el interruptor *Básico / Avanzado* añade esta fase; sin el Avanzado no existe.
+6. **Impuestos** (fase opcional que va entre la atrición y la contratación), solo con el Avanzado y al acabar el mes: va antes de cobrar los ingresos (ver [Impuestos y rebeliones](#impuestos-y-rebeliones-avanzado)). En la solapa *Ajustes* el interruptor *Básico / Avanzado* añade esta fase; sin el Avanzado no existe.
 
 Debajo de las fases, el panel avisa de lo que trae el turno siguiente: si se cobran ingresos, si hay atrición o si empieza año.
 
@@ -116,7 +123,7 @@ Puedes mover una pila en varios tramos: cada tramo gasta MP y la zona verde enco
 Cada ficha lleva sus propios MP. Una pila llega donde llega **su ficha más justa**: la más lenta, o la que más ha gastado. El inspector muestra lo que le queda a cada una ("quedan 1,5 de 3 MP"; en rojo, las que ya no tienen).
 
 - **Para dividir una pila,** toca su hex y, en el inspector, deja marcadas solo las fichas que quieres mover. Al arrastrar esa pila se mueven solo las marcadas; las demás se quedan.
-- **Para seguir con las fichas rápidas** cuando la lenta ya no puede, márcalas solas. El panel *Qué puedes hacer* te avisa cuando pasa esto.
+- **Para seguir con las fichas rápidas** cuando la lenta ya no puede, márcalas solas. El panel *Cómo se juega* te avisa cuando pasa esto.
 - **Las pilas que no están abiertas en el inspector** se mueven enteras.
 - **Puedes juntar en un hex todas las fichas propias que quieras.** Al juntarse, cada una conserva lo que le quedaba.
 
@@ -124,7 +131,7 @@ Cada ficha lleva sus propios MP. Una pila llega donde llega **su ficha más just
 
 El terreno del mapa se ha sacado del escaneo de forma automática y puede tener algún error: una carretera que no está, un río de más, un bosque que es claro. La mesa no deja saltarse el límite de movimiento, ni siquiera en ese caso.
 
-Si encontráis un error, apuntad el hex (sale en la barra de arriba al pasar el puntero) y qué tiene de verdad, para corregirlo en el mapa. Mientras tanto, la jugada se puede hacer en dos turnos, o con *Añadir ficha aquí* y la ✕ del inspector si estáis de acuerdo los dos.
+Si encontráis un error, apuntad el hex (sale en la cinta de abajo al pasar el puntero) y qué tiene de verdad, para corregirlo en el mapa. Mientras tanto, la jugada se puede hacer en dos turnos, o con *Poner una ficha a mano* y la ✕ del inspector si estáis de acuerdo los dos (solo en modo consejo: en árbitro no se ponen fichas a mano).
 
 ### Lo que cuesta moverse
 
@@ -193,7 +200,7 @@ Las tiradas salen de la semilla de la partida: si deshaces una y vuelves a tirar
 
 El panel **Economía** es el de la atrición, los ingresos y la contratación. Arriba eliges el jugador; debajo ves su oro y lo que ingresa al mes. Cada paso es una acción normal: queda en el registro, se deshace y viaja en el fichero de partida. La mesa hace las cuentas y tira el dado; tú eliges qué fichas pierdes y qué contratas. Nada de esto es obligatorio: si te saltas un paso, la mesa solo te lo recuerda.
 
-El panel *Qué puedes hacer* avisa de lo que falta: quién no ha tirado la atrición o cobrado sus ingresos.
+El panel *Cómo se juega* avisa de lo que falta: quién no ha tirado la atrición o cobrado sus ingresos.
 
 ### Ciudades y pueblos que controlas
 
@@ -216,7 +223,7 @@ Al acabar el mes (turnos 2, 4, 6…) pulsa *Cobrar*: la mesa suma el valor de tu
 
 ### Impuestos y rebeliones (Avanzado)
 
-Con el interruptor *Avanzado* del panel *Qué puedes hacer*, al acabar el mes puedes apretar a tus ciudades antes de cobrar (reglas 1 y 2 del Avanzado). En el panel *Economía*, cada ciudad propia —no los pueblos— tiene dos botones: *Doble* y *Triple*.
+Con el interruptor *Avanzado* de la solapa *Ajustes*, al acabar el mes puedes apretar a tus ciudades antes de cobrar (reglas 1 y 2 del Avanzado). En el panel *Economía*, cada ciudad propia —no los pueblos— tiene dos botones: *Doble* y *Triple*.
 
 - La mesa tira un dado y lo lee en la **hoja de impuestos** (la tabla se abre desde el panel): puedes cobrar el doble, el simple o nada, y algunos resultados, marcados con asterisco, traen una **rebelión**. Cada ciudad se cobra una vez por mes y antes de los ingresos.
 - Cuando hay rebelión, otro dado por el valor de la ciudad da la fuerza de los **rebeldes**: fichas de defensa sin dueño que aparecen en la ciudad (bajo el castillo si lo hay y no hay nadie dentro).
@@ -385,7 +392,7 @@ El panel **Victoria** dice quién sigue en la partida y cómo va cada uno: **niv
 
 ## Ayuda y reglas
 
-- **Modo ayuda:** activa la casilla *Ayuda* de la barra. Deja el puntero quieto sobre cualquier cosa (un hex, una pila, un castillo, una leyenda, un panel) y aparece una ficha con qué es y botones a sus reglas. Escape la cierra.
+- **Modo ayuda:** activa la casilla *Ayuda* de la solapa *Ajustes*. Deja el puntero quieto sobre cualquier cosa (un hex, una pila, un castillo, una leyenda, un panel) y aparece una ficha con qué es y botones a sus reglas. La ✕ o Escape la cierran.
 - **Ventanas de reglas:** cada botón de regla abre una ventana flotante con un resumen, avisos cuando el reglamento se contradice y un enlace a la página del reglamento escaneado. Se arrastran por la cabecera y se cierran con ✕ o Escape.
 - **Registro:** cada acción viene explicada, con sus reglas.
 
@@ -416,7 +423,7 @@ El reglamento de 1977 tiene algún hueco y alguna contradicción. No hay erratas
 - **La atrición va después del combate y antes de cobrar y contratar,** como dicen las reglas 14 y 18. La hoja de fases la pone al final del turno.
 - **Si los dos bandos se retiran, primero lo hace el defensor,** como dice la regla 8c2.1. La hoja de la tabla de combate dice que el atacante.
 - **En las ruinas con leyenda se puede entrar.** Solo las ciudades con leyenda bloquean el paso (regla 7b.61).
-- **Las tropas se contratan solo en ciudades que controlas,** no en pueblos, y nunca antes de mover salvo el primer turno (regla 18). La mesa no vigila el orden de las fases: lo hacéis vosotros.
+- **Las tropas se contratan solo en ciudades que controlas,** no en pueblos, y nunca antes de mover salvo el primer turno (regla 18). Al empezar controlas todas las ciudades y pueblos de tu imperio, aunque no tengas tropas en ellas, así que contratas en cualquiera de sus ciudades (regla 23a). En el primer turno se abre sola una ventana que lo explica y lista los dominios de cada jugador; en el mapa, cada ciudad lleva un cerco continuo del color de su dueño, y cada pueblo uno a trazos. La ventana se vuelve a abrir desde Economía, con *Qué se permite*. La mesa no vigila el orden de las fases: lo hacéis vosotros.
 - **Una unidad especial encontrada se contrata en ese turno o se pierde.** El reglamento solo lo dice de los dragones; la mesa lo aplica a todas.
 - **Las defensas de ciudad no se retiran ni sufren la atrición,** y el monstruo defiende con su fuerza impresa sin el +1 de la ciudad (reglas 10e y 22). Las defensas más débiles deberían caer primero (regla 10d); la mesa no lo exige.
 - **Nadie entra en una ciudad mientras haya fichas enemigas en ella,** aunque estén solo en el castillo. El reglamento sí lo permite (reglas 9d y 9e), pero eso llega más adelante.

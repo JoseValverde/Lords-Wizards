@@ -11,26 +11,45 @@ import {
   type Unit,
   type UnitId,
 } from '@lw/engine';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { ALIGNMENT_COLORS, levelBadge, Stack, UNOWNED_COLOR } from './Counter.tsx';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react';
+import { ALIGNMENT_COLORS, levelBadge, Stack, unitName, UNOWNED_COLOR } from './Counter.tsx';
 import { CastleBadge, LegendToken } from './Markers.tsx';
-import { gridPath, hexPath, hexPoints, hexRadius, isMapHex, layout, worldSize } from './mapData.ts';
+import { buildMapArt } from './mapArt.ts';
+import {
+  centerHex,
+  describeHex,
+  gridPath,
+  hexPath,
+  hexPoints,
+  hexRadius,
+  isMapHex,
+  layout,
+  mapHexes,
+  nameOf,
+  PLACES,
+  stepHex,
+  terrainName,
+  toMapCoord,
+  worldSize,
+  type StepKey,
+} from './mapData.ts';
+import { INK } from './theme.ts';
 import {
   clampViewport,
+  fitInside,
   fitToView,
+  keepVisible,
   panBy,
-  pickDownsample,
   scaleLimits,
   screenToWorld,
-  visibleTiles,
   zoomAt,
   type Point,
   type Size,
-  type TileManifest,
   type Viewport,
 } from './viewport.ts';
 
-const MAP_URL = '/map';
+/** El mapa en vector: se dibuja una vez, a partir de data/map. */
+const MAP_ART = buildMapArt().svg;
 const COUNTER_SIZE = hexRadius * 1.15;
 const LEGEND_SIZE = hexRadius * 0.95;
 const CASTLE_SIZE = hexRadius * 0.6;
@@ -56,6 +75,8 @@ interface Press {
 }
 
 interface MapViewProps {
+  /** Cambia cuando cambia el hueco libre entre cartelas: el mapa entero se reencuadra. */
+  readonly layoutKey?: string;
   readonly state: GameState;
   readonly showGrid: boolean;
   readonly selectedHex: Hex | null;
@@ -70,33 +91,40 @@ interface MapViewProps {
 
 const mpText = (n: number): string => (n === 0.5 ? 'medio MP' : `${String(n).replace('.5', ' y medio')} MP`);
 
+const STEP_KEYS: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+
+/** Lo que se lee en voz alta del hex del cursor: posición, lugar, terreno y fichas. */
+function announceHex(state: GameState, h: Hex, stack: readonly Unit[] | undefined): string {
+  const place = nameOf(h);
+  const parts = [`Hex ${describeHex(h)}`, place, terrainName(h)].filter(Boolean);
+  if (stack && stack.length > 0) {
+    const top = stack[stack.length - 1]!;
+    const owner = top.owner ? state.players[top.owner]?.name : undefined;
+    parts.push(stack.length === 1 ? `una ficha: ${unitName(top.kind)}` : `${stack.length} fichas, arriba ${unitName(top.kind)}`);
+    if (owner) parts.push(`de ${owner}`);
+  }
+  return parts.join(', ') + '.';
+}
+
 const unitColor = (state: GameState, unit: Unit): string => {
   const owner = unit.owner ? state.players[unit.owner] : undefined;
   return owner ? ALIGNMENT_COLORS[owner.alignment] : UNOWNED_COLOR;
 };
 
-export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf }: MapViewProps) {
+export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [manifest, setManifest] = useState<TileManifest | null>(null);
   const [screen, setScreen] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Viewport | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [hover, setHover] = useState<Hex | null>(null);
+  /** Cursor del teclado: solo se ve mientras el mapa tiene el foco. */
+  const [cursor, setCursor] = useState<Hex | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
   const pointers = useRef(new Map<number, Point>());
   const press = useRef<Press | null>(null);
   const viewRef = useRef<Viewport | null>(null);
   viewRef.current = view;
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`${MAP_URL}/manifest.json`)
-      .then((r) => r.json() as Promise<TileManifest>)
-      .then((m) => !cancelled && setManifest(m))
-      .catch((error: unknown) => console.error('No se pudo cargar el mapa', error));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useLayoutEffect(() => {
     const el = containerRef.current;
@@ -108,15 +136,31 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     return () => observer.disconnect();
   }, []);
 
-  // Primera vista: el mapa entero.
+  /** El mapa entero en el hueco libre entre las cartelas (variables --fit-* de la mesa). */
+  const fitView = useCallback((): Viewport => {
+    const el = containerRef.current;
+    if (!el) return fitToView(worldSize, screen);
+    const css = getComputedStyle(el);
+    const px = (name: string) => parseFloat(css.getPropertyValue(name)) || 0;
+    return fitInside(worldSize, screen, { top: px('--fit-top'), right: px('--fit-right'), bottom: px('--fit-bottom'), left: px('--fit-left') });
+  }, [screen]);
+
+  /** Si la vista es la del mapa entero: entonces se reencuadra al cambiar el tamaño de la ventana. */
+  const fitted = useRef(true);
+
+  // Primera vista, y cada cambio de tamaño mientras nadie haya movido el mapa: el mapa entero.
   useEffect(() => {
-    if (!view && screen.width > 0) setView(fitToView(worldSize, screen));
-  }, [screen, view]);
+    if (screen.width > 0 && (!viewRef.current || fitted.current)) setView(fitView());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, fitView, layoutKey]);
 
   const limits = useMemo(() => scaleLimits(worldSize, screen), [screen]);
 
   const update = useCallback(
-    (change: (v: Viewport) => Viewport) => setView((v) => (v ? clampViewport(change(v), worldSize, screen) : v)),
+    (change: (v: Viewport) => Viewport) => {
+      fitted.current = false;
+      setView((v) => (v ? clampViewport(change(v), worldSize, screen) : v));
+    },
     [screen],
   );
 
@@ -125,7 +169,10 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     [update, screen, limits],
   );
 
-  const fit = useCallback(() => setView(fitToView(worldSize, screen)), [screen]);
+  const fit = useCallback(() => {
+    fitted.current = true;
+    setView(fitView());
+  }, [fitView]);
 
   // La rueda va en un oyente nativo para poder cancelar el zoom de la página
   // (el gesto de pellizco del trackpad llega como rueda con ctrlKey).
@@ -271,13 +318,55 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
     if (wasPress && !wasPress.moved && e.type === 'pointerup') clickAt(localPoint(e));
   };
 
+  /** Las fichas que se moverían desde un hex: las marcadas o la pila, del jugador de arriba. */
+  const moversFrom = (hex: Hex): UnitId[] => {
+    const stack = stacks.get(hexKey(hex)) ?? [];
+    const marked = selectedHex && hexEquals(selectedHex, hex) ? stack.filter((u) => selectedUnitIds.includes(u.id)) : [];
+    const chosen = marked.length > 0 ? marked : stack;
+    const mover = chosen[chosen.length - 1]?.owner;
+    return chosen.filter((u) => u.owner === mover).map((u) => u.id);
+  };
+
+  const moveCursor = (h: Hex) => {
+    setCursor(h);
+    setHoverHex(h);
+    setAnnouncement(announceHex(state, h, stacks.get(hexKey(h))));
+    update((v) => keepVisible(v, hexToPixel(layout, h), screen, hexRadius * 1.5 * v.scale + 24));
+  };
+
+  // Teclado sobre el mapa: flechas para el cursor, Intro para elegir el hex,
+  // M para mover ahí las fichas del hex elegido, Escape para soltar.
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+    const at = cursor ?? selectedHex ?? centerHex;
+    if (STEP_KEYS.includes(e.key)) {
+      e.preventDefault();
+      moveCursor(cursor ? stepHex(at, e.key as StepKey) : at);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelectHex(at);
+      if (!cursor) moveCursor(at);
+    } else if (e.key === 'm' || e.key === 'M') {
+      if (!selectedHex || !cursor || hexEquals(selectedHex, cursor)) {
+        setAnnouncement('Para mover: elige con Intro el hex de las fichas, lleva el cursor al destino y pulsa M.');
+        return;
+      }
+      const ids = moversFrom(selectedHex);
+      if (ids.length === 0) {
+        setAnnouncement('En el hex elegido no hay fichas que mover.');
+        return;
+      }
+      onMoveUnits(ids, cursor);
+    } else if (e.key === 'Escape') {
+      onSelectHex(null);
+      setAnnouncement('Nada elegido.');
+    }
+  };
+
   const onPointerLeave = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && !drag) setHoverHex(null);
   };
 
-  const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
-  const downsample = view && manifest ? pickDownsample(view.scale, pixelRatio, manifest.downsamples) : null;
-  const tiles = view && manifest && downsample ? visibleTiles(view, screen, manifest, downsample) : [];
   const stroke = view ? 1 / view.scale : 1;
   const dragging = drag?.moving ? drag : null;
   const dropHex = dragging ? pixelToHex(layout, dragging.at) : null;
@@ -325,14 +414,27 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
       ref={containerRef}
       data-help="hex"
       className={dragging ? 'map map--dragging' : 'map'}
+      tabIndex={0}
+      role="application"
+      aria-roledescription="mapa"
+      aria-label="Mapa"
+      aria-describedby="map-keys"
+      onKeyDown={onKeyDown}
+      onFocus={(e) => {
+        if (e.target !== e.currentTarget) return;
+        setFocused(true);
+        moveCursor(cursor ?? selectedHex ?? centerHex);
+      }}
+      onBlur={(e) => {
+        if (e.target === e.currentTarget) setFocused(false);
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
       onPointerCancel={onPointerEnd}
       onPointerLeave={onPointerLeave}
     >
-      {!manifest && <p className="map__loading">Cargando mapa…</p>}
-      {view && manifest && (
+      {view && (
         <div
           className="map__world"
           style={{
@@ -341,19 +443,10 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
           }}
         >
-          <img className="map__tile" src={`${MAP_URL}/base.jpg`} alt="" draggable={false} style={{ width: worldSize.width, height: worldSize.height }} />
-          {tiles.map((t) => (
-            <img
-              key={t.key}
-              className="map__tile"
-              src={`${MAP_URL}/tiles/${t.key}.jpg`}
-              alt=""
-              draggable={false}
-              style={{ left: t.left, top: t.top, width: t.width, height: t.height }}
-            />
-          ))}
+          <MapArt />
           <svg className="map__overlay" width={worldSize.width} height={worldSize.height} viewBox={`0 0 ${worldSize.width} ${worldSize.height}`}>
-            {showGrid && <path d={gridPath} fill="none" stroke="#b3261e" strokeOpacity={0.7} strokeWidth={stroke * 1.2} />}
+            {showGrid && <GridNumbers stroke={stroke} />}
+            <Domains state={state} stroke={stroke} />
             {reachPaths && (
               <g className="reach">
                 <path d={reachPaths.normal} className="reach__hexes" strokeWidth={stroke * 1.5} />
@@ -363,6 +456,9 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
             {selectedHex && <polygon points={hexPoints(selectedHex)} className="hex-selected" strokeWidth={stroke * 4} />}
             {hoverHex && !(selectedHex && hexEquals(hoverHex, selectedHex)) && (
               <polygon points={hexPoints(hoverHex)} className="hex-hover" strokeWidth={stroke * 3} />
+            )}
+            {focused && cursor && !dragging && (
+              <polygon points={hexPoints(cursor)} className="hex-cursor" strokeWidth={stroke * 4} />
             )}
             {dropHex && (
               <polygon
@@ -424,6 +520,13 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
           </svg>
         </div>
       )}
+      <p id="map-keys" className="visually-hidden">
+        Flechas para moverte por los hexes, Intro para elegir un hex, M para mover las fichas del hex elegido al del cursor,
+        Escape para soltar, más y menos para el zoom.
+      </p>
+      <p className="visually-hidden" aria-live="polite">
+        {announcement}
+      </p>
       <div className="map__controls" data-help="zoom" onPointerDown={(e) => e.stopPropagation()}>
         <button type="button" onClick={() => zoomCentered(BUTTON_ZOOM)} aria-label="Acercar" title="Acercar (+)">
           +
@@ -436,5 +539,68 @@ export function MapView({ state, showGrid, selectedHex, selectedUnitIds, onHover
         </button>
       </div>
     </div>
+  );
+}
+
+/** El dibujo del mapa. No depende de nada, así que React no lo vuelve a tocar. */
+const MapArt = memo(function MapArt() {
+  return (
+    <svg
+      className="map__art"
+      width={worldSize.width}
+      height={worldSize.height}
+      viewBox={`0 0 ${worldSize.width} ${worldSize.height}`}
+      role="img"
+      aria-label="Mapa de Lords & Wizards"
+      dangerouslySetInnerHTML={{ __html: MAP_ART }}
+    />
+  );
+});
+
+/** Cuadrícula marcada y la columna y fila de cada hex, para hablar de posiciones. */
+const GridNumbers = memo(function GridNumbers({ stroke }: { stroke: number }) {
+  return (
+    <g className="grid-numbers" pointerEvents="none">
+      <path d={gridPath} fill="none" stroke={INK} strokeOpacity={0.55} strokeWidth={Math.max(stroke * 1.2, hexRadius * 0.02)} />
+      {mapHexes.map((h) => {
+        const { x, y } = hexToPixel(layout, h);
+        const { col, row } = toMapCoord(h);
+        return (
+          <text key={`${h.q},${h.r}`} x={x} y={y - hexRadius * 0.62} fontSize={hexRadius * 0.2}>
+            {col}, {row}
+          </text>
+        );
+      })}
+    </g>
+  );
+});
+
+/**
+ * Dominios: cada ciudad y pueblo controlado lleva un cerco del color de su dueño, para ver de un vistazo
+ * qué es de quién (reglas 9d y 23a). Ahí cobra ingresos y, si es ciudad, contrata.
+ */
+function Domains({ state, stroke }: { readonly state: GameState; readonly stroke: number }) {
+  return (
+    <g className="domains" aria-hidden="true">
+      {PLACES.map((place) => {
+        if (place.kind === 'ruins') return null;
+        const ownerId = state.control[hexKey(place.hex)];
+        const owner = ownerId ? state.players[ownerId] : undefined;
+        if (!owner) return null;
+        const c = hexToPixel(layout, place.hex);
+        const color = ALIGNMENT_COLORS[owner.alignment];
+        return (
+          <polygon
+            key={place.id}
+            points={hexPoints(place.hex)}
+            className="hex-domain"
+            transform={`translate(${c.x} ${c.y}) scale(0.84) translate(${-c.x} ${-c.y})`}
+            style={{ stroke: color, fill: `color-mix(in oklab, ${color} 12%, transparent)` }}
+            strokeWidth={stroke * (place.kind === 'city' ? 4 : 3)}
+            strokeDasharray={place.kind === 'city' ? undefined : `${stroke * 8} ${stroke * 5}`}
+          />
+        );
+      })}
+    </g>
   );
 }

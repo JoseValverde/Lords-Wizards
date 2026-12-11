@@ -551,4 +551,4 @@ export function rule(id: string): RuleRef {
 }
 
 /** Enlace al reglamento escaneado en su página; lo sirve Vite (ver vite.config.ts). */
-export const rulebookUrl = (r: RuleRef): string => `/reglamento.pdf#page=${r.pdfPage}`;
+export const rulebookUrl = (r: RuleRef): string => `${import.meta.env.BASE_URL}reglamento.pdf#page=${r.pdfPage}`;

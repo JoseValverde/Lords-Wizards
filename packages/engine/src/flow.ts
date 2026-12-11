@@ -170,6 +170,8 @@ export function phaseProblem(state: GameState, command: Command): string | null 
     case 'moveUnits': {
       if (command.reason !== undefined) return inPhase('combat', 'tax') ? null : `${now}: la retirada y el avance son del combate.`;
       if (!inPhase('move')) return `${now}: mover es de la fase de movimiento.`;
+      // Las defensas de una ciudad, los monstruos y los rebeldes no tienen dueño: no se mueven.
+      if (command.unitIds.some((id) => state.units[id] !== undefined && state.units[id]!.owner === null)) return 'Las fichas sin dueño (defensas de ciudad, monstruos y rebeldes) no se mueven.';
       return wrongPlayer(ownerOf(command.unitIds[0] ?? ''), 'mover fichas');
     }
     case 'moveUnit':
@@ -197,6 +199,15 @@ export function phaseProblem(state: GameState, command: Command): string | null 
       return inPhase('hire') || turnOne ? wrongPlayer(ownerOf(command.leaderId), 'cobrar') : `${now}: el oro de un objeto se cobra en la fase de contratación.`;
     case 'controlUnit':
       return inPhase('combat') ? wrongPlayer(command.attacker, 'atacar') : `${now}: los pergaminos de control se leen en la fase de combate, antes de todo combate.`;
+    case 'takeLegendItem':
+      return inPhase('legends', 'combat') ? wrongPlayer(command.playerId, 'quedarse el objeto') : `${now}: el objeto de una leyenda se coge en su fase o al vencer a las defensas, en el combate.`;
+    case 'removeLegend':
+      return inPhase('legends', 'combat') ? null : `${now}: las leyendas se resuelven en su fase o en el combate.`;
+    case 'startStudy':
+    case 'stopStudy':
+      return wrongPlayer(ownerOf(command.leaderId), 'estudiar');
+    case 'setCastle':
+      return inPhase('combat', 'tax') ? null : wrongPlayer(ownerOf(command.unitIds[0] ?? ''), 'meter fichas en el castillo o sacarlas');
     case 'releaseControlled':
       return inPhase('combat') ? null : `${now}: las fichas arrebatadas se quitan al acabar el combate.`;
     case 'setMoveItem':
@@ -228,7 +239,7 @@ export function phaseProblem(state: GameState, command: Command): string | null 
 
 /** Órdenes que dependen de la fase: cuando todos han acabado su turno ya no se hacen. */
 function isPhased(command: Command): boolean {
-  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'taxCity', 'scoutCity', 'bargainCity', 'fleetBattle', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
+  return ['moveUnits', 'moveUnit', 'embark', 'debark', 'attackCity', 'fightLeaders', 'rollRound', 'useItem', 'summon', 'buildCastle', 'taxCity', 'scoutCity', 'bargainCity', 'fleetBattle', 'claimWealth', 'callElementals', 'controlUnit', 'releaseControlled', 'takeLegendItem', 'removeLegend', 'startStudy', 'stopStudy', 'setCastle', 'setMoveItem', 'rollAttrition', 'applyAttrition', 'collectIncome', 'hireUnits', 'searchSpecial', 'rollDragonPrice', 'hireSpecial'].includes(command.type);
 }
 
 // --- Cómo se gana (regla 16) -------------------------------------------------------

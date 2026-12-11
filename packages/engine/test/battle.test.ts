@@ -255,8 +255,14 @@ describe('órdenes de combate', () => {
     expect(ids(after, 'caos')).toEqual([caos[2]]);
   });
 
-  it('la retirada no gasta MP y no pasa de tres hexes', () => {
+  /** La batalla ya se ha librado este turno: solo entonces se retira o se avanza. */
+  const fought = () => {
     const game = base();
+    return run(game, { type: 'rollRound', attacker: 'orden', attackerIds: ids(game, 'orden'), defenderIds: ids(game, 'caos'), round: 1 });
+  };
+
+  it('la retirada no gasta MP y no pasa de tres hexes', () => {
+    const game = fought();
     const [orden] = ids(game, 'orden');
     const back = run(game, { type: 'moveUnits', unitIds: [orden!], to: C(3, 6), reason: 'retreat' });
     expect(movePoints(back.state.units[orden!]!).spent).toBe(0);
@@ -265,7 +271,12 @@ describe('órdenes de combate', () => {
   });
 
   it('tras el combate solo se avanza un hex, y sin MP', () => {
-    const game = base();
+    const game = fought();
+    // Sin combate este turno no se avanza ni se retira.
+    const quiet = dispatch(base(), { type: 'moveUnits', unitIds: [ids(game, 'orden')[0]!], to: C(3, 5), reason: 'advance' });
+    expect(quiet.ok ? '' : quiet.error).toMatch(/después de un combate/);
+    const quietBack = dispatch(base(), { type: 'moveUnits', unitIds: [ids(game, 'orden')[0]!], to: C(3, 5), reason: 'retreat' });
+    expect(quietBack.ok ? '' : quietBack.error).toMatch(/después de un combate/);
     const [orden] = ids(game, 'orden');
     expect(dispatch(game, { type: 'moveUnits', unitIds: [orden!], to: C(3, 6), reason: 'advance' }).ok).toBe(false);
     expect(dispatch(game, { type: 'moveUnits', unitIds: [orden!], to: C(3, 5), reason: 'advance', mp: [1] }).ok).toBe(false);

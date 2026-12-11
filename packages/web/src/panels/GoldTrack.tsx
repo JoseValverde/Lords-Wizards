@@ -6,6 +6,8 @@ interface GoldTrackProps {
   readonly players: readonly Player[];
   readonly onAdjust: (playerId: PlayerId, amount: number) => void;
   readonly onTransfer: (from: PlayerId, to: PlayerId, amount: number) => void;
+  /** Por qué el oro no se corrige a mano ahora (modo árbitro). */
+  readonly adjustProblem?: string | null;
 }
 
 /** Lo que marca la pista del tablero: centenas, decenas y unidades, hasta 999. */
@@ -24,7 +26,7 @@ const ROWS = [
  * Pista de Talentos de Oro como la del tablero: tres filas (centenas,
  * decenas y unidades) con un marcador por jugador en cada una.
  */
-export function GoldTrack({ players, onAdjust, onTransfer }: GoldTrackProps) {
+export function GoldTrack({ players, onAdjust, onTransfer, adjustProblem = null }: GoldTrackProps) {
   const [amount, setAmount] = useState(10);
   const [from, setFrom] = useState<PlayerId>(players[0]?.id ?? '');
   const [to, setTo] = useState<PlayerId>(players[1]?.id ?? '');
@@ -68,13 +70,14 @@ export function GoldTrack({ players, onAdjust, onTransfer }: GoldTrackProps) {
             <span className="players__gold">
               {p.gold} GT{p.gold > 999 && <small> (la pista llega a 999)</small>}
             </span>
-            <button type="button" className="button button--small" disabled={!valid} onClick={() => onAdjust(p.id, amount)} aria-label={`Sumar ${amount} GT a ${p.name}`}>
+            <button type="button" className="button button--small" disabled={!valid || adjustProblem !== null} title={adjustProblem ?? ''} onClick={() => onAdjust(p.id, amount)} aria-label={`Sumar ${amount} GT a ${p.name}`}>
               +{valid ? amount : ''}
             </button>
             <button
               type="button"
               className="button button--small"
-              disabled={!valid || p.gold < amount}
+              disabled={!valid || p.gold < amount || adjustProblem !== null}
+              title={adjustProblem ?? ''}
               onClick={() => onAdjust(p.id, -amount)}
               aria-label={`Restar ${amount} GT a ${p.name}`}
             >
@@ -83,6 +86,7 @@ export function GoldTrack({ players, onAdjust, onTransfer }: GoldTrackProps) {
           </li>
         ))}
       </ul>
+      {adjustProblem && <p className="gate__why gate__why--inline">{adjustProblem}</p>}
 
       {players.length > 1 && (
         <div className="transfer">

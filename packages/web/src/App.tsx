@@ -1,3 +1,4 @@
+import { applyTheme, readThemeSetting, writeThemeSetting, type ThemeName } from './theme.ts';
 import {
   continuation,
   counterLabel,
@@ -23,8 +24,10 @@ import {
   embarkProblem,
   isFleet,
   isPort,
+  legendKeepProblem,
   parseGameFile,
   phaseProblem,
+  MANUAL_PLACE_REFEREE,
   readGameFile,
   stackReach,
   strengthLabel,
@@ -64,8 +67,13 @@ import { LogPanel } from './panels/LogPanel.tsx';
 import { StackInspector } from './panels/StackInspector.tsx';
 import { TurnGuide } from './panels/TurnGuide.tsx';
 import { VictoryPanel } from './panels/VictoryPanel.tsx';
-import { TurnTrack } from './panels/TurnTrack.tsx';
-import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
+import { TurnHud } from './TurnHud.tsx';
+import { SideTabs } from './SideTabs.tsx';
+import { manualBlock, refereeBlock } from './Gate.tsx';
+import { blockedRule } from './blocked.ts';
+import { RulesIndex } from './panels/RulesIndex.tsx';
+import { SettingsPanel } from './panels/SettingsPanel.tsx';
+import { FIRST_TURN_WINDOW, openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
 import { ESTRENO_CONTROL, ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
 import { browserStore, createSaveStore, downloadGameFile, exportFileName, type SavedGame } from './storage.ts';
 
@@ -120,11 +128,16 @@ export function App() {
   const [hover, setHover] = useState<Hex | null>(null);
   const [showGrid, setShowGrid] = useState(false);
   const [showLog, setShowLog] = useState(true);
+  const [leftTab, setLeftTab] = useState('registro');
+  const [showPanels, setShowPanels] = useState(true);
+  const [tab, setTab] = useState('turno');
   const [selectedHex, setSelectedHex] = useState<Hex | null>(null);
   const [selectedIds, setSelectedIds] = useState<UnitId[]>([]);
   const [openRules, setOpenRules] = useState<OpenRule[]>([]);
+  const [blocked, setBlocked] = useState<{ readonly text: string; readonly rule: string | null } | null>(null);
   const [message, setMessage] = useState('Toca una pila para verla en el inspector; arrástrala para moverla.');
   const [showHelp, setShowHelp] = useState(readHelpSetting);
+  const [theme, setTheme] = useState<ThemeName>(readThemeSetting);
 
   const { state } = game;
   const players = state.playerOrder.map((id) => state.players[id]!).filter(Boolean);
@@ -142,8 +155,8 @@ export function App() {
     selectedHex && (fleetHere || toDebark.length > 0)
       ? {
           port: isPort(terrain, selectedHex),
-          embark: { ids: toEmbark.map((u) => u.id), problem: toEmbark.length === 0 ? 'Marca las fichas que embarcan.' : embarkProblem(state, terrain, fleetHere, toEmbark) },
-          debark: { ids: toDebark.map((u) => u.id), problem: toDebark.length === 0 ? 'Marca las fichas embarcadas que desembarcan.' : debarkProblem(state, terrain, toDebark) },
+          embark: { ids: toEmbark.map((u) => u.id), problem: refereeBlock(state, { type: 'embark', fleetId: fleetHere?.id ?? '' }) ?? (toEmbark.length === 0 ? 'Marca las fichas que embarcan.' : embarkProblem(state, terrain, fleetHere, toEmbark)) },
+          debark: { ids: toDebark.map((u) => u.id), problem: refereeBlock(state, { type: 'debark', unitIds: toDebark.map((u) => u.id) }) ?? (toDebark.length === 0 ? 'Marca las fichas embarcadas que desembarcan.' : debarkProblem(state, terrain, toDebark)) },
         }
       : null;
   const castleHere = selectedHex ? (Object.values(state.castles).find((c) => hexEquals(c.hex, selectedHex)) ?? null) : null;
@@ -157,6 +170,11 @@ export function App() {
 
   const placeName = (h: Hex, preposition: 'a' | 'de' | 'en' = 'en') => place(h, nameOf, preposition);
   const combat = useBattle({ state, map: terrain, run: (command, success) => run(command, success), setMessage, placeName });
+  // Al abrirse un combate, el archivador pasa a su solapa.
+  const battleOpen = Boolean(combat.battle);
+  useEffect(() => {
+    if (battleOpen) setTab('combate');
+  }, [battleOpen]);
 
   /**
    * Hasta dónde llegan unas fichas: en una retirada, de uno a tres hexes sin
@@ -313,8 +331,10 @@ export function App() {
     const result = dispatch(latestGame.current, command);
     if (!result.ok) {
       setMessage(result.error);
+      setBlocked({ text: result.error, rule: blockedRule(result.error) });
       return null;
     }
+    setBlocked(null);
     latestGame.current = result.game;
     setGame(result.game);
     setMessage(`${success(result.events)}${warning ? ` Aviso: ${warning}` : ''}`.trim());
@@ -327,11 +347,21 @@ export function App() {
 
   const selectHex = (h: Hex | null) => {
     setSelectedHex(h);
+    if (h) {
+      setLeftTab('hex');
+      setShowLog(true);
+    } else setLeftTab('registro');
     setSelectedIds(h ? unitsAt(state, h).map((u) => u.id) : []);
   };
 
   const openRule = (id: string) =>
     setOpenRules((open) => openWindow(open, id, { width: window.innerWidth, height: window.innerHeight }));
+
+  // En el primer turno se abre sola la ventana que explica lo que se permite y qué es de cada jugador (reglas 18 y 23a).
+  const firstTurn = state.turn === 1 && Object.keys(state.players).length > 0;
+  useEffect(() => {
+    if (firstTurn) openRule(FIRST_TURN_WINDOW);
+  }, [firstTurn]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -358,9 +388,11 @@ export function App() {
     if (!costs) {
       const reach = reachOf(unitIds);
       const left = reach ? mpText(reach.left) : '0 MP';
-      setMessage(
-        `No ${unitIds.length === 1 ? 'llega' : 'llegan'} ${place(to, nameOf, 'a')}: ${reach && reach.left > 0 ? `${unitIds.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left}` : 'no quedan MP este turno'}. Vuelven a su sitio.`,
-      );
+      const why = 
+        `No ${unitIds.length === 1 ? 'llega' : 'llegan'} ${place(to, nameOf, 'a')}: ${reach && reach.left > 0 ? `${unitIds.length === 1 ? 'le quedan' : 'a la más justa le quedan'} ${left}` : 'no quedan MP este turno'}. Vuelven a su sitio.`;
+      ;
+      setMessage(why);
+      setBlocked({ text: why, rule: '7' });
       return;
     }
     const moved = run({ type: 'moveUnits', unitIds, to, mp: costs }, () => {
@@ -462,55 +494,34 @@ export function App() {
     setMessage('Partida nueva: Delvor contra Lavidian.');
   };
 
+  const turnLocked =
+    state.mode === 'referee' && activeId !== null && state.phase !== 'done'
+      ? `Aún no han acabado todos: ahora es la fase de ${PHASE_NAMES[state.phase].toLowerCase()} de ${ownerName(activeId)}.`
+      : null;
+  const advanceTurn = () =>
+    run({ type: 'advanceTurn' }, () => {
+      const next = turnInfo(state.turn + 1);
+      return `Empieza el turno ${next.turnOfYear} del año ${next.year} (${next.monthName}).`;
+    });
+
   return (
     <div className="app">
-      <header className="bar">
-        <h1 className="bar__title">Lords &amp; Wizards</h1>
-        <p className="bar__message" role="status">
-          {message}
-        </p>
-        <span className="bar__hex" aria-live="off">
-          {hover && isMapHex(hover) ? `Hex ${describeHex(hover)} · ${terrainName(hover)}` : ' '}
-        </span>
-        <label className="bar__toggle" data-help="toggle-help">
-          <input
-            type="checkbox"
-            checked={showHelp}
-            onChange={(e) => {
-              setShowHelp(e.target.checked);
-              writeHelpSetting(e.target.checked);
-            }}
+      <main className={['table', showLog ? '' : 'table--no-left', showPanels ? '' : 'table--no-panels'].filter(Boolean).join(' ')}>
+        <h1 className="visually-hidden">Lords &amp; Wizards</h1>
+        <div className="top">
+          <TurnHud
+            state={state}
+            activeId={activeId}
+            mode={state.mode}
+            onPhase={(id) => run({ type: 'setPhase', phase: id }, () => `Fase marcada: ${PHASE_NAMES[id].toLowerCase()}.`)}
+            onNextPhase={() => run({ type: 'nextPhase' }, () => 'Siguiente fase.')}
+            onEndTurn={() => run({ type: 'endTurn' }, () => `${ownerName(activeId)} acaba su turno.`)}
+            onAdvance={advanceTurn}
+            locked={turnLocked}
           />
-          Ayuda
-        </label>
-        <label className="bar__toggle" data-help="toggle-log">
-          <input type="checkbox" checked={showLog} onChange={(e) => setShowLog(e.target.checked)} />
-          Registro
-        </label>
-        <label className="bar__toggle" data-help="toggle-grid">
-          <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
-          Cuadrícula
-        </label>
-        <button
-          type="button"
-          className="button"
-          data-help="undo"
-          disabled={!canUndo}
-          onClick={() => {
-            setGame(undo(game));
-            setMessage('Deshecha la última acción.');
-          }}
-        >
-          Deshacer
-        </button>
-      </header>
-      <main className={showLog ? 'table' : 'table table--no-log'}>
-        {showLog && (
-          <aside className="side side--log" aria-label="Registro de la partida">
-            <LogPanel entries={log} newSince={session.newSince} onOpenRule={openRule} />
-          </aside>
-        )}
+        </div>
         <MapView
+          layoutKey={`${showLog}-${showPanels}`}
           state={state}
           showGrid={showGrid}
           selectedHex={selectedHex}
@@ -520,161 +531,359 @@ export function App() {
           onMoveUnits={moveUnits}
           reachOf={reachOf}
         />
-        <aside className="side side--panels" aria-label="Paneles de la mesa">
-          {combat.battle && (
-            <CombatPanel controls={combat} state={state} map={terrain} players={players} placeName={placeName} onOpenRule={openRule} />
-          )}
-          <TurnGuide
-            turn={state.turn}
-            mode={state.mode}
-            onMode={(mode) => run({ type: 'setMode', mode }, () => (mode === 'referee' ? 'Modo árbitro: la mesa hace cumplir el orden de las fases y de los jugadores.' : 'Modo consejo: la mesa calcula y avisa, y deja hacer.'))}
-            advanced={state.advanced}
-            onAdvanced={(on) => run({ type: 'setAdvanced', on }, () => (on ? 'Avanzado: al acabar cada mes hay una fase de impuestos.' : 'Solo el Básico: sin fase de impuestos.'))}
-            flow={activeId ? { player: ownerName(activeId), phase: state.phase } : null}
-            onPhase={(id) => run({ type: 'setPhase', phase: id }, () => `Fase marcada: ${PHASE_NAMES[id].toLowerCase()}.`)}
-            onNextPhase={() => run({ type: 'nextPhase' }, () => 'Siguiente fase.')}
-            onEndTurn={() => run({ type: 'endTurn' }, () => `${ownerName(activeId)} acaba su turno.`)}
-            hints={hints}
-            onOpenRule={openRule}
-          />
-          <NavalPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
-          <DealingsPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
-          <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onRebellion={combat.startRebellion} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
-          {selectedHex && (
-            <StackInspector
-              hex={selectedHex}
-              units={unitsHere}
-              selected={selectionHere}
-              players={players}
-              onToggle={(id) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))}
-              onSelectAll={(all) => setSelectedIds(all ? unitsHere.map((u) => u.id) : [])}
-              onRemove={(id) => run({ type: 'removeUnit', unitId: id }, () => `${unitName(state.units[id]?.kind ?? '')} retirada del mapa.`)}
-              onAdd={addUnit}
-              onClose={() => selectHex(null)}
-              castle={castleHere ? { ...castleHere, owner: castleController(state, castleHere) } : null}
-              onSetCastle={(unitIds, inside) =>
-                run({ type: 'setCastle', unitIds, inside }, () => `${unitIds.length === 1 ? 'Una ficha' : `${unitIds.length} fichas`} ${inside ? 'entra' : 'sale'}${unitIds.length === 1 ? '' : 'n'} ${inside ? 'en el' : 'del'} castillo.`)
+        <footer className="ribbon carta">
+          <div className="ribbon__line">
+            <p className="ribbon__message" role="status">
+              {message}
+            </p>
+            {blocked && (
+              <div className="blocked-alert" role="alert">
+                <span className="gate__mark" aria-hidden="true">
+                  ⊘
+                </span>
+                <span className="blocked-alert__text">{blocked.text}</span>
+                {blocked.rule && (
+                  <button type="button" className="button button--small" onClick={() => openRule(blocked.rule!)}>
+                    Ver la regla {blocked.rule}
+                  </button>
+                )}
+                <button type="button" className="button button--small" onClick={() => setBlocked(null)} aria-label="Cerrar el aviso">
+                  ✕
+                </button>
+              </div>
+            )}
+            <span className="ribbon__hex" aria-live="off">
+              {hover && isMapHex(hover) ? `Hex ${describeHex(hover)} · ${terrainName(hover)}` : ''}
+            </span>
+            <button
+              type="button"
+              className="button"
+              data-help="undo"
+              disabled={!canUndo}
+              onClick={() => {
+                setGame(undo(game));
+                setMessage('Deshecha la última acción.');
+              }}
+            >
+              Deshacer
+            </button>
+          </div>
+        </footer>
+        <aside className="side side--left" aria-label="Registro e inspector">
+          <SideTabs
+            side="left"
+            label="Registro e inspector"
+            active={leftTab}
+            open={showLog}
+            onChange={(id) => {
+              if (id === leftTab && showLog) setShowLog(false);
+              else {
+                setLeftTab(id);
+                setShowLog(true);
               }
-              legend={legendHere}
-              spies={legendHere && selectedHex ? players.filter((p) => dealingsAt(state, selectedHex).spies.includes(p.id)) : []}
-              onRevealLegend={() =>
-                legendHere &&
-                run({ type: 'revealLegend', legendId: legendHere.id }, () => `La leyenda era: ${counterLabel(legendHere.counter)}.`)
-              }
-              onTakeItem={(playerId) =>
-                legendHere &&
-                run({ type: 'takeLegendItem', legendId: legendHere.id, playerId }, () => `${state.players[playerId]?.name} se queda ${legendName(legendHere.id)}.`)
-              }
-              onRemoveLegend={() => legendHere && run({ type: 'removeLegend', legendId: legendHere.id }, () => 'Leyenda retirada del mapa.')}
-              controller={state.control[hexKey(selectedHex)] ?? null}
-              onSetControl={(owner) =>
-                run({ type: 'setControl', places: [{ hex: selectedHex, owner }] }, () => `${nameOf(selectedHex) ?? 'El lugar'} ${owner ? `pasa a ${ownerName(owner)}` : 'queda sin dueño'}.`)
-              }
-              attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
-              onAttack={(attacker) => combat.start(selectedHex, attacker)}
-              insideAttackers={unitsHere.filter((u) => canAttackFrom(state, terrain, u, selectedHex)).flatMap((u) => (u.owner ? [u.owner] : []))}
-              sea={sea}
-              onEmbark={(ids) => fleetHere && run({ type: 'embark', fleetId: fleetHere.id, unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha embarca' : `${ids.length} fichas embarcan`} por ${ids.length} GT: todas gastan su movimiento este turno.`)}
-              onDebark={(ids) => run({ type: 'debark', unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha desembarca' : `${ids.length} fichas desembarcan`}: ellas y la flota gastan su movimiento este turno.`)}
-              turn={state.turn}
-              studyProblem={(unit) => studyProblem(state, unit)}
-              onStartStudy={(id) => run({ type: 'startStudy', leaderId: id }, () => 'El Wizard empieza a estudiar magia: cuatro turnos seguidos aquí, sin moverse ni combatir.')}
-              onStopStudy={(id) => run({ type: 'stopStudy', leaderId: id }, () => 'El Wizard deja de estudiar.')}
-              onSetLevel={(id, level) => run({ type: 'setLevel', unitId: id, level }, () => `Nivel puesto a ${level}.`)}
-            />
-          )}
-          <VictoryPanel state={state} players={players} onEnd={(reason) => run({ type: 'endGame', reason }, (ev) => {
-            const e = ev[0];
-            return e?.type === 'GameEnded' ? `Fin de la partida: ${END_REASON_NAMES[e.reason]}.` : '';
-          })} onOpenRule={openRule} />
-          <TurnTrack
-            locked={state.mode === 'referee' && activeId !== null && state.phase !== 'done' ? `Aún no han acabado todos: ahora es la fase de ${PHASE_NAMES[state.phase].toLowerCase()} de ${ownerName(activeId)}.` : null}
-            turn={state.turn}
-            onAdvance={() =>
-              run({ type: 'advanceTurn' }, () => {
-                const next = turnInfo(state.turn + 1);
-                return `Empieza el turno ${next.turnOfYear} del año ${next.year} (${next.monthName}).`;
-              })
-            }
-          />
-          <DicePanel
-            history={game.history}
-            onOpenRule={openRule}
-            onRoll={(count, purpose) =>
-              run({ type: 'rollDice', count, purpose }, (ev) => {
-                const roll = ev[0];
-                return roll?.type === 'DiceRolled' ? `Tirada${purpose ? ` (${purpose})` : ''}: ${roll.values.join(' + ')}.` : '';
-              })
-            }
-          />
-          <GoldTrack
-            players={players}
-            onAdjust={(playerId, amount) =>
-              run({ type: 'adjustGold', playerId, amount }, () => `${state.players[playerId]?.name}: ${amount > 0 ? '+' : '−'}${Math.abs(amount)} GT.`)
-            }
-            onTransfer={(from, to, amount) =>
-              run({ type: 'transferGold', from, to, amount }, () => `${state.players[from]?.name} da ${amount} GT a ${state.players[to]?.name}.`)
-            }
-          />
-          <ItemsPanel
-            state={state}
-            players={players}
-            items={heldItems}
-            onSummon={(legendId, leaderId, kinds) =>
-              run({ type: 'summon', legendId, leaderId, kinds }, (ev) => {
-                const e = ev.find((x) => x.type === 'ItemActed');
-                const made = ev.filter((x) => x.type === 'UnitPlaced').length;
-                return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${made > 0 ? ` y aparece${made === 1 ? ' una ficha' : `n ${made} fichas`}` : ' y no aparece nada'}.` : '';
-              })
-            }
-            onBuild={(legendId, leaderId) =>
-              run({ type: 'buildCastle', legendId, leaderId }, (ev) => {
-                const e = ev.find((x) => x.type === 'ItemActed');
-                return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${ev.some((x) => x.type === 'CastlePlaced') ? ' y se construye el castillo' : ' y no se construye nada'}.` : '';
-              })
-            }
-            onWealth={(legendId, leaderId) =>
-              run({ type: 'claimWealth', legendId, leaderId }, (ev) => {
-                const e = ev.find((x) => x.type === 'WealthClaimed');
-                return e?.type === 'WealthClaimed' ? `${legendName(legendId)}: cobra ${e.amount} GT.` : '';
-              })
-            }
-            onElementals={(legendId, leaderId) => run({ type: 'callElementals', legendId, leaderId }, () => `${legendName(legendId)}: los Elementales se ponen con el líder.`)}
-            onMoveItem={(legendId, leaderId, mode) =>
-              run({ type: 'setMoveItem', legendId, leaderId, ...(mode ? { mode } : {}) }, () => `${legendName(legendId)}: el líder se mueve con el objeto este turno.`)
-            }
-            onOpenRule={openRule}
-            onIdentify={(legendId) =>
-              run({ type: 'identifyItem', legendId }, (ev) => {
-                const e = ev[0];
-                return e?.type === 'ItemIdentified' ? `Identificado: ${magicItem(e.item)?.name}.` : '';
-              })
-            }
-            onTransfer={(legendId, to) =>
-              run({ type: 'transferItem', legendId, to }, () => `${legendName(legendId)} pasa a ${state.players[to]?.name}.`)
-            }
-          />
-          <GamePanel
-            name={session.name}
-            autosave={autosave}
-            saves={saves}
-            onRename={(name) => setSession((s) => ({ ...s, name }))}
-            onSave={saveCopy}
-            onLoad={loadSave}
-            onDelete={(id) => {
-              const result = store.deleteSave(id);
-              setSaves(store.listSaves());
-              if (!result.ok) setMessage(result.error);
             }}
-            onExport={exportGame}
-            onImport={(file) => void importFile(file)}
-            onNew={newGame}
+            tabs={[
+              {
+                id: 'hex',
+                label: 'Hex',
+                icon: 'hex',
+                content: selectedHex ? (
+                    <StackInspector
+                      hex={selectedHex}
+                      units={unitsHere}
+                      selected={selectionHere}
+                      players={players}
+                      onToggle={(id) => setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))}
+                      onSelectAll={(all) => setSelectedIds(all ? unitsHere.map((u) => u.id) : [])}
+                      onRemove={(id) => run({ type: 'removeUnit', unitId: id }, () => `${unitName(state.units[id]?.kind ?? '')} retirada del mapa.`)}
+                      onAdd={addUnit}
+                manualProblem={state.mode === 'referee' ? MANUAL_PLACE_REFEREE : null}
+                      onClose={() => selectHex(null)}
+                      castle={castleHere ? { ...castleHere, owner: castleController(state, castleHere) } : null}
+                      onSetCastle={(unitIds, inside) =>
+                        run({ type: 'setCastle', unitIds, inside }, () => `${unitIds.length === 1 ? 'Una ficha' : `${unitIds.length} fichas`} ${inside ? 'entra' : 'sale'}${unitIds.length === 1 ? '' : 'n'} ${inside ? 'en el' : 'del'} castillo.`)
+                      }
+                      legend={legendHere}
+                      spies={legendHere && selectedHex ? players.filter((p) => dealingsAt(state, selectedHex).spies.includes(p.id)) : []}
+                      onRevealLegend={() =>
+                        legendHere &&
+                        run({ type: 'revealLegend', legendId: legendHere.id }, () => `La leyenda era: ${counterLabel(legendHere.counter)}.`)
+                      }
+                      onTakeItem={(playerId) =>
+                        legendHere &&
+                        run({ type: 'takeLegendItem', legendId: legendHere.id, playerId }, () => `${state.players[playerId]?.name} se queda ${legendName(legendHere.id)}.`)
+                      }
+                      onRemoveLegend={() => legendHere && run({ type: 'removeLegend', legendId: legendHere.id }, () => 'Leyenda retirada del mapa.')}
+                      controller={state.control[hexKey(selectedHex)] ?? null}
+                      onSetControl={(owner) =>
+                        run({ type: 'setControl', places: [{ hex: selectedHex, owner }] }, () => `${nameOf(selectedHex) ?? 'El lugar'} ${owner ? `pasa a ${ownerName(owner)}` : 'queda sin dueño'}.`)
+                      }
+                      attackers={combat.battle ? [] : possibleAttackerPlayers(state, terrain, selectedHex).map((id) => state.players[id]!).filter(Boolean)}
+                      onAttack={(attacker) => combat.start(selectedHex, attacker)}
+                attackProblem={(attacker) => refereeBlock(state, { type: 'attackCity', attacker })}
+                legendProblem={legendHere ? refereeBlock(state, { type: 'revealLegend', legendId: legendHere.id }) : null}
+                      takeProblem={(playerId) =>
+                        !legendHere
+                          ? null
+                          : (playerId === '' ? refereeBlock(state, { type: 'removeLegend', legendId: legendHere.id }) : refereeBlock(state, { type: 'takeLegendItem', legendId: legendHere.id, playerId })) ??
+                            (state.mode === 'referee' ? legendKeepProblem(state, legendHere.place.at === 'hex' ? legendHere.place.hex : selectedHex!) : null)
+                      }
+                      insideAttackers={unitsHere.filter((u) => canAttackFrom(state, terrain, u, selectedHex)).flatMap((u) => (u.owner ? [u.owner] : []))}
+                      sea={sea}
+                      onEmbark={(ids) => fleetHere && run({ type: 'embark', fleetId: fleetHere.id, unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha embarca' : `${ids.length} fichas embarcan`} por ${ids.length} GT: todas gastan su movimiento este turno.`)}
+                      onDebark={(ids) => run({ type: 'debark', unitIds: ids }, () => `${ids.length === 1 ? 'Una ficha desembarca' : `${ids.length} fichas desembarcan`}: ellas y la flota gastan su movimiento este turno.`)}
+                      turn={state.turn}
+                      studyProblem={(unit) => refereeBlock(state, { type: 'startStudy', leaderId: unit.id }) ?? studyProblem(state, unit)}
+                      castleProblem={(unitIds) => refereeBlock(state, { type: 'setCastle', unitIds })}
+                      activeId={activeId}
+                      onStartStudy={(id) => run({ type: 'startStudy', leaderId: id }, () => 'El Wizard empieza a estudiar magia: cuatro turnos seguidos aquí, sin moverse ni combatir.')}
+                      onStopStudy={(id) => run({ type: 'stopStudy', leaderId: id }, () => 'El Wizard deja de estudiar.')}
+                      manualLocks={{ setLevel: manualBlock(state, 'setLevel'), removeUnit: manualBlock(state, 'removeUnit'), setControl: manualBlock(state, 'setControl') }}
+                      onSetLevel={(id, level) => run({ type: 'setLevel', unitId: id, level }, () => `Nivel puesto a ${level}.`)}
+                    />
+                ) : (
+                  <section className="panel">
+                    <h2 className="panel__title">Inspector del hex</h2>
+                    <p className="panel__hint">Toca un hex del mapa para ver sus fichas, su castillo o su leyenda, y lo que puedes hacer allí.</p>
+                  </section>
+                ),
+              },
+              {
+                id: 'registro',
+                label: 'Registro',
+                icon: 'log',
+                content: (
+                  <LogPanel entries={log} newSince={session.newSince} onOpenRule={openRule} />
+                ),
+              },
+            ]}
           />
         </aside>
+          <aside className="side side--panels" aria-label="Paneles de la mesa">
+            <SideTabs
+              active={tab}
+              open={showPanels}
+              onChange={(id) => {
+                if (id === tab && showPanels) setShowPanels(false);
+                else {
+                  setTab(id);
+                  setShowPanels(true);
+                }
+              }}
+              tabs={[
+                {
+                  id: 'turno',
+                  label: 'Turno',
+                  icon: 'turn',
+                  content: (
+                    <>
+                    <TurnGuide
+                      turn={state.turn}
+                      advanced={state.advanced}
+                      flow={activeId ? { player: ownerName(activeId), phase: state.phase } : null}
+                      hints={hints}
+                      onOpenRule={openRule}
+                    />
+                    <VictoryPanel state={state} players={players} onEnd={(reason) => run({ type: 'endGame', reason }, (ev) => {
+                      const e = ev[0];
+                      return e?.type === 'GameEnded' ? `Fin de la partida: ${END_REASON_NAMES[e.reason]}.` : '';
+                    })} onOpenRule={openRule} />
+                    </>
+                  ),
+                },
+                {
+                  id: 'combate',
+                  label: 'Combate',
+                  icon: 'combat',
+                  alert: Boolean(combat.battle),
+                  content: (
+                    <>
+                    {!combat.battle && (
+                      <section className="panel">
+                        <h2 className="panel__title">Combate</h2>
+                        <p className="panel__hint">No hay ningún combate abierto. Toca un hex enemigo en el mapa y pulsa «Atacar este hex» en el inspector.</p>
+                      </section>
+                    )}
+                    {combat.battle && (
+                      <CombatPanel controls={combat} state={state} map={terrain} players={players} placeName={placeName} onOpenRule={openRule} />
+                    )}
+                    <DicePanel
+                      history={game.history}
+                      onOpenRule={openRule}
+                      onRoll={(count, purpose) =>
+                        run({ type: 'rollDice', count, purpose }, (ev) => {
+                          const roll = ev[0];
+                          return roll?.type === 'DiceRolled' ? `Tirada${purpose ? ` (${purpose})` : ''}: ${roll.values.join(' + ')}.` : '';
+                        })
+                      }
+                    />
+                    </>
+                  ),
+                },
+                {
+                  id: 'economia',
+                  label: 'Economía',
+                  icon: 'economy',
+                  content: (
+                    <>
+                    <EconomyPanel state={state} map={terrain} players={players} placeName={placeName} run={run} activeId={activeId} onRebellion={combat.startRebellion} onClaimEstreno={claimEstreno} onOpenRule={openRule} />
+                    <GoldTrack
+                      players={players}
+                      adjustProblem={manualBlock(state, 'adjustGold')}
+                      onAdjust={(playerId, amount) =>
+                        run({ type: 'adjustGold', playerId, amount }, () => `${state.players[playerId]?.name}: ${amount > 0 ? '+' : '−'}${Math.abs(amount)} GT.`)
+                      }
+                      onTransfer={(from, to, amount) =>
+                        run({ type: 'transferGold', from, to, amount }, () => `${state.players[from]?.name} da ${amount} GT a ${state.players[to]?.name}.`)
+                      }
+                    />
+                    </>
+                  ),
+                },
+                {
+                  id: 'leyendas',
+                  label: 'Leyendas',
+                  icon: 'legends',
+                  content: (
+                    <>
+                    <DealingsPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
+                    <ItemsPanel
+                      state={state}
+                      players={players}
+                      items={heldItems}
+                      onSummon={(legendId, leaderId, kinds) =>
+                        run({ type: 'summon', legendId, leaderId, kinds }, (ev) => {
+                          const e = ev.find((x) => x.type === 'ItemActed');
+                          const made = ev.filter((x) => x.type === 'UnitPlaced').length;
+                          return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${made > 0 ? ` y aparece${made === 1 ? ' una ficha' : `n ${made} fichas`}` : ' y no aparece nada'}.` : '';
+                        })
+                      }
+                      onBuild={(legendId, leaderId) =>
+                        run({ type: 'buildCastle', legendId, leaderId }, (ev) => {
+                          const e = ev.find((x) => x.type === 'ItemActed');
+                          return e?.type === 'ItemActed' ? `${legendName(legendId)}: sale un ${e.die}${ev.some((x) => x.type === 'CastlePlaced') ? ' y se construye el castillo' : ' y no se construye nada'}.` : '';
+                        })
+                      }
+                      onWealth={(legendId, leaderId) =>
+                        run({ type: 'claimWealth', legendId, leaderId }, (ev) => {
+                          const e = ev.find((x) => x.type === 'WealthClaimed');
+                          return e?.type === 'WealthClaimed' ? `${legendName(legendId)}: cobra ${e.amount} GT.` : '';
+                        })
+                      }
+                      onElementals={(legendId, leaderId) => run({ type: 'callElementals', legendId, leaderId }, () => `${legendName(legendId)}: los Elementales se ponen con el líder.`)}
+                      onMoveItem={(legendId, leaderId, mode) =>
+                        run({ type: 'setMoveItem', legendId, leaderId, ...(mode ? { mode } : {}) }, () => `${legendName(legendId)}: el líder se mueve con el objeto este turno.`)
+                      }
+                      onOpenRule={openRule}
+                      onIdentify={(legendId) =>
+                        run({ type: 'identifyItem', legendId }, (ev) => {
+                          const e = ev[0];
+                          return e?.type === 'ItemIdentified' ? `Identificado: ${magicItem(e.item)?.name}.` : '';
+                        })
+                      }
+                      onTransfer={(legendId, to) =>
+                        run({ type: 'transferItem', legendId, to }, () => `${legendName(legendId)} pasa a ${state.players[to]?.name}.`)
+                      }
+                    />
+                    </>
+                  ),
+                },
+                ...(state.advanced
+                  ? [
+                      {
+                        id: 'flotas',
+                        label: 'Flotas',
+                        icon: 'fleet' as const,
+                        content: (
+                          <>
+                          <NavalPanel state={state} players={players} placeName={placeName} run={run} activeId={activeId} onOpenRule={openRule} />
+                          </>
+                        ),
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'reglas',
+                  label: 'Reglas',
+                  icon: 'rules',
+                  content: <RulesIndex onOpenRule={openRule} />,
+                },
+                {
+                  id: 'config',
+                  label: 'Ajustes',
+                  icon: 'settings',
+                  content: (
+                    <SettingsPanel
+                      mode={state.mode}
+                      onMode={(mode) => run({ type: 'setMode', mode }, () => (mode === 'referee' ? 'Modo árbitro: la mesa hace cumplir el orden de las fases y de los jugadores.' : 'Modo consejo: la mesa calcula y avisa, y deja hacer.'))}
+                      advanced={state.advanced}
+                      onAdvanced={(on) => run({ type: 'setAdvanced', on }, () => (on ? 'Avanzado: al acabar cada mes hay una fase de impuestos.' : 'Solo el Básico: sin fase de impuestos.'))}
+                    >
+                      <label className="bar__toggle" data-help="toggle-help">
+                        <input
+                          type="checkbox"
+                          checked={showHelp}
+                          onChange={(e) => {
+                            setShowHelp(e.target.checked);
+                            writeHelpSetting(e.target.checked);
+                          }}
+                        />
+                        Ayuda
+                      </label>
+                      <label className="bar__toggle" data-help="toggle-theme">
+                        <input
+                          type="checkbox"
+                          checked={theme === 'noche'}
+                          onChange={(e) => {
+                            const next: ThemeName = e.target.checked ? 'noche' : 'papel';
+                            setTheme(next);
+                            applyTheme(next);
+                            writeThemeSetting(next);
+                          }}
+                        />
+                        Noche
+                      </label>
+                      <label className="bar__toggle" data-help="toggle-grid">
+                        <input type="checkbox" checked={showGrid} onChange={(e) => setShowGrid(e.target.checked)} />
+                        Cuadrícula
+                      </label>
+                    </SettingsPanel>
+                  ),
+                },
+                {
+                  id: 'partida',
+                  label: 'Partida',
+                  icon: 'game',
+                  content: (
+                    <>
+                    <GamePanel
+                      name={session.name}
+                      autosave={autosave}
+                      saves={saves}
+                      onRename={(name) => setSession((s) => ({ ...s, name }))}
+                      onSave={saveCopy}
+                      onLoad={loadSave}
+                      onDelete={(id) => {
+                        const result = store.deleteSave(id);
+                        setSaves(store.listSaves());
+                        if (!result.ok) setMessage(result.error);
+                      }}
+                      onExport={exportGame}
+                      onImport={(file) => void importFile(file)}
+                      onNew={newGame}
+                    />
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </aside>
       </main>
       <HelpLayer enabled={showHelp} resolve={resolveHelp} onOpenRule={openRule} />
       <RuleWindows
         windows={openRules}
+        state={state}
+        onOpenRule={openRule}
         onMove={(id, x, y) => setOpenRules((open) => open.map((w) => (w.id === id ? { ...w, x, y } : w)))}
         onFocus={(id) => setOpenRules((open) => raiseWindow(open, id))}
         onClose={(id) => setOpenRules((open) => open.filter((w) => w.id !== id))}

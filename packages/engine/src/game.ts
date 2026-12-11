@@ -13,6 +13,7 @@ import {
   isLeader,
   isRegularUnit,
   MAX_HIRE_COUNT,
+  searchGrounds,
   searchIsLive,
   searchSucceeds,
   SEARCH_GROUND_NAMES,
@@ -21,7 +22,8 @@ import {
 } from './economy.ts';
 import { hexDistance, hexEquals, hexKey, isHex, type Hex } from './hex.ts';
 import { airLiftPair, AIR_LIFT_RANGE, debarkProblem, EMBARK_COST, embarkProblem, isFleet, passengersOf } from './transport.ts';
-import { movePoints } from './movement.ts';
+import { canAttackFrom, possibleAttackers } from './battle.ts';
+import { enemyHexes, moveCosts, movePoints } from './movement.ts';
 import { WORLD } from './world.ts';
 import { activePlayer, afterTurn, endCondition, followingPosition, leaveProblem, MODE_NAMES, PHASE_NAMES, phaseProblem, phasesFor, winnersOf, type PhaseId } from './flow.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
@@ -102,6 +104,18 @@ export function createGame(seed: string): Game {
 }
 
 /** Valida una orden contra el estado y devuelve los eventos que produce. No cambia nada. */
+/** En modo árbitro las fichas solo entran por sus reglas: contratándolas, invocándolas o al salir de una leyenda. */
+export const MANUAL_PLACE_REFEREE =
+  'En modo árbitro no se ponen fichas a mano: las tropas se contratan en la fase de contratación (panel Economía), y los Lords y Wizards no se contratan nunca (regla 5). Para corregir la mesa, pasa a modo consejo.';
+
+/** Correcciones a mano que en modo árbitro no se hacen: el oro, los niveles, las fichas y el control de las ciudades cambian por sus reglas. */
+export const MANUAL_REFEREE = {
+  adjustGold: 'En modo árbitro el oro no se corrige a mano: cambia por ingresos, impuestos, contrataciones y tratos entre jugadores (reglas 17 y 18). Para corregir la mesa, pasa a modo consejo.',
+  setLevel: 'En modo árbitro los niveles no se corrigen a mano: se ganan por experiencia, estudio o duelos (reglas 5a y 5b). Para corregir la mesa, pasa a modo consejo.',
+  removeUnit: 'En modo árbitro las fichas no se retiran a mano: caen en combate, por atrición o con su flota (reglas 8c.3 y 14). Para corregir la mesa, pasa a modo consejo.',
+  setControl: 'En modo árbitro el control de las ciudades no se apunta a mano: lo gana quien termina el movimiento en ellas (regla 9d). Para corregir la mesa, pasa a modo consejo.',
+} as const;
+
 export function decide(state: GameState, command: Command): DecideResult {
   const fail = (error: string): DecideResult => ({ ok: false, error });
   const ok = (...events: GameEvent[]): DecideResult => ({ ok: true, events });
@@ -109,6 +123,8 @@ export function decide(state: GameState, command: Command): DecideResult {
   // En modo árbitro la mesa hace cumplir el orden de las fases y de los jugadores (reglas 15a y 15b).
   if (state.mode === 'referee') {
     if (state.ended && command.type !== 'setMode') return fail('La partida ha terminado. Puedes deshacer, o cambiar el modo para seguir tocando la mesa.');
+    if (command.type === 'placeUnit') return fail(MANUAL_PLACE_REFEREE);
+    if (command.type in MANUAL_REFEREE) return fail(MANUAL_REFEREE[command.type as keyof typeof MANUAL_REFEREE]);
     const problem = phaseProblem(state, command);
     if (problem) return fail(problem);
   }
@@ -184,6 +200,25 @@ export function decide(state: GameState, command: Command): DecideResult {
           if (u.mpSpent + mp[i]! > move) {
             return fail(`${unitType(u.kind)?.name ?? 'La ficha'} no tiene MP para eso: le quedan ${Math.max(0, move - u.mpSpent)} y harían falta ${mp[i]}.`);
           }
+        }
+      }
+      // En modo árbitro cada movimiento paga lo que cuesta el camino más barato, sin pasar por hexes con enemigos ni ciudades con leyenda (reglas 7a y 7b).
+      if (state.mode === 'referee' && command.reason === undefined) {
+        if (mp === undefined) return fail('En modo árbitro cada movimiento paga sus MP: la mesa los calcula al mover la pila.');
+        const costs = moveCosts(state, WORLD, command.unitIds, command.to);
+        if (!costs) return fail('Esas fichas no llegan hasta ahí este turno: les faltan MP, o hay fichas enemigas o una ciudad con leyenda por el camino (reglas 7a y 7b).');
+        const short = units.findIndex((u, i) => mp[i]! < costs[i]!);
+        if (short >= 0) return fail(`${unitType(units[short]!.kind)?.name ?? 'La ficha'} gasta ${costs[short]} MP para llegar hasta ahí y se han pagado ${mp[short]}.`);
+      }
+      // Tras un combate se retira o se avanza a un hex sin fichas de otros jugadores (regla 7a.1: nunca se entra en un hex con fichas enemigas).
+      if (command.reason !== undefined && enemyHexes(state, units[0]!.owner)(command.to)) {
+        return fail(command.reason === 'retreat' ? 'No se puede retirar a un hex con fichas enemigas (regla 7a.1).' : 'No se puede avanzar a un hex con fichas enemigas (regla 7a.1).');
+      }
+      // La retirada y el avance salen de un combate de este turno: junto al hex donde se libró (reglas 8c.2.1 y 8j).
+      if (command.reason !== undefined) {
+        const fought = Object.entries(state.battles).filter(([, b]) => b.turn === state.turn).map(([key]) => key.split(',').map(Number) as [number, number]);
+        if (!units.every((u) => fought.some(([q, r]) => hexDistance(u.hex, { q: q!, r: r! }) <= 1))) {
+          return fail(`${command.reason === 'retreat' ? 'Solo se retira' : 'Solo se avanza'} después de un combate de este turno, junto al hex donde se libró (regla ${command.reason === 'retreat' ? '8c.2.1' : '8j'}).`);
         }
       }
       const spent = new Map(units.map((u, i) => [u.id, mp?.[i]]));
@@ -325,6 +360,8 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (!legend.revealed) return fail('Primero hay que darle la vuelta a la leyenda.');
       if (legend.counter.kind !== 'item') return fail('Esa leyenda no es un objeto mágico.');
       if (!state.players[command.playerId]) return fail(`No hay ningún jugador "${command.playerId}".`);
+      const guarded = state.mode === 'referee' ? legendKeepProblem(state, legend.place.hex) : null;
+      if (guarded) return fail(guarded);
       return ok({ type: 'LegendItemTaken', legendId: legend.id, playerId: command.playerId });
     }
 
@@ -332,6 +369,8 @@ export function decide(state: GameState, command: Command): DecideResult {
       const legend = state.legends[command.legendId];
       if (!legend || legend.place.at !== 'hex') return fail('Esa leyenda no está en el mapa.');
       if (!legend.revealed) return fail('Primero hay que darle la vuelta a la leyenda.');
+      const guarded = state.mode === 'referee' ? legendKeepProblem(state, legend.place.hex) : null;
+      if (guarded) return fail(guarded);
       return ok({ type: 'LegendRemoved', legendId: legend.id });
     }
 
@@ -386,6 +425,7 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (!place || place.kind !== 'city') return fail('Solo una ciudad con leyenda tiene defensas que descubrir.');
       const legend = legendAt(state, command.hex);
       if (!legend) return fail(`${place.name} no guarda ninguna leyenda: se ataca como cualquier otro hex.`);
+      if (state.mode === 'referee' && possibleAttackers(state, WORLD, command.hex, command.attacker).length === 0) return fail(`${state.players[command.attacker]!.name} no tiene fichas junto a ${place.name} para atacarla (regla 8e.1).`);
       const dealt = dealingsAt(state, command.hex);
       if (dealt.scouted?.turn === state.turn && dealt.scouted.player === command.attacker) return fail(`${place.name} se ha explorado este turno: no se explora y se ataca el mismo turno (regla 5).`);
       if (dealt.bargained[command.attacker] === state.turn) return fail(`Se ha regateado con ${place.name} este turno: no se regatea y se ataca el mismo turno (regla 3b).`);
@@ -501,6 +541,7 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (!type || !type.special || !find) return fail(`No es una unidad especial: "${command.kind}".`);
       if (!type.alignments.includes(player.alignment)) return fail(`${player.name} no puede contratar ${type.name.toLowerCase()}: no es de su alineamiento (regla 13c).`);
       if (command.ground !== find.ground) return fail(`${type.name} se busca en ${SEARCH_GROUND_NAMES[find.ground]}.`);
+      if (state.mode === 'referee' && !searchGrounds(WORLD, leader.hex).includes(find.ground)) return fail(`El líder no está en ${SEARCH_GROUND_NAMES[find.ground]}: ${type.name.toLowerCase()} solo se busca ahí (regla 13a.1).`);
       if (state.searches[leader.id]?.turn === state.turn) return fail('Este líder ya ha buscado en este turno: solo se intenta un tipo por fase de contratación (regla 13a.2).');
       const [die, rng] = rollDie(state.rng);
       return ok({ type: 'SpecialSought', leaderId: leader.id, kind: type.id, ground: find.ground, die, found: searchSucceeds(type.id, die), rng });
@@ -763,6 +804,7 @@ export function decide(state: GameState, command: Command): DecideResult {
 
     case 'setAdvanced': {
       if (typeof command.on !== 'boolean') return fail('El Avanzado se activa o se quita.');
+      if (state.mode === 'referee' && !command.on && state.phase === 'tax') return fail('No se quita el Avanzado en plena fase de impuestos: acaba la fase y entonces cámbialo.');
       if (state.advanced === command.on) return fail(`El Avanzado ya está ${command.on ? 'activado' : 'quitado'}.`);
       return ok({ type: 'AdvancedSet', on: command.on });
     }
@@ -1472,6 +1514,11 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
   }
 }
 
+/** Una ciudad con defensas en pie sigue guardando su leyenda: no se coge ni se quita hasta eliminarlas (regla 10f). */
+export function legendKeepProblem(state: GameState, hex: Hex): string | null {
+  return cityDefenders(state, hex).length > 0 ? 'Las defensas de la ciudad siguen en pie: la leyenda se resuelve al eliminarlas todas (regla 10f).' : null;
+}
+
 /**
  * Las fichas de una batalla: las del atacante y las del defensor, o por qué no valen. Las del defensor
  * tienen que estar en un mismo hex y no ser del atacante.
@@ -1493,6 +1540,9 @@ function battleSides(state: GameState, attacker: string | null, attackerIds: rea
   if (attacker === null && attackers.some((u) => u.rebel !== true)) return 'Solo atacan los rebeldes de una ciudad: el resto de fichas sin dueño no se mueve.';
   if (defenders.some((u) => u.owner === attacker)) return 'No se ataca a fichas propias.';
   if (defenders.some((u) => !hexEquals(u.hex, defenders[0]!.hex))) return 'Las fichas del defensor no están en el mismo hex.';
+  // En árbitro solo atacan las fichas de los hexes vecinos (salvo a través de un acantilado) y las del mismo hex que están frente al otro jugador (reglas 8e.1 y 9f).
+  const stray = state.mode === 'referee' ? attackers.find((u) => u.carrier === undefined && u.controlled === undefined && !canAttackFrom(state, WORLD, u, defenders[0]!.hex)) : undefined;
+  if (stray) return `${unitType(stray.kind)?.name ?? 'Una ficha'} no puede atacar ese hex: solo atacan las fichas de los hexes vecinos y las del mismo hex que están frente al otro jugador, y nunca a través de un acantilado (reglas 8e.1 y 9f).`;
   return { attackers, defenders };
 }
 

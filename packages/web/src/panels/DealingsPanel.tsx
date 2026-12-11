@@ -23,6 +23,7 @@ import {
   type UnitId,
 } from '@lw/engine';
 import { useEffect, useState } from 'react';
+import { refereeBlock } from '../Gate.tsx';
 
 type Run = (command: Command, success: (events: readonly GameEvent[]) => string) => readonly GameEvent[] | null;
 type PlaceName = (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
@@ -118,8 +119,8 @@ function CityDealings({ state, player, hex, mine, run, placeName }: CityProps) {
   const scout = beside.find((u) => u.id === scoutId) ?? beside[0];
   const leader = leaders.find((u) => u.id === leaderId) ?? leaders[0];
   const eyes = scout ? eyesOf(state, player.id, scout) : undefined;
-  const scoutBlock = scout ? scoutProblem(state, player.id, scout.id, hex) : 'No hay fichas junto a la ciudad.';
-  const bargainBlock = leader ? bargainProblem(state, player.id, leader.id, hex) : `${player.name} no tiene ningún líder junto a la ciudad.`;
+  const scoutBlock = refereeBlock(state, { type: 'scoutCity', playerId: player.id }) ?? (scout ? scoutProblem(state, player.id, scout.id, hex) : 'No hay fichas junto a la ciudad.');
+  const bargainBlock = refereeBlock(state, { type: 'bargainCity', playerId: player.id }) ?? (leader ? bargainProblem(state, player.id, leader.id, hex) : `${player.name} no tiene ningún líder junto a la ciudad.`);
   const level = leader ? bargainLevel(state, leader) : null;
   const together = leader ? beside.filter((u) => u.hex.q === leader.hex.q && u.hex.r === leader.hex.r && u.id !== leader.id) : [];
   const spy = dealt.spies.includes(player.id);

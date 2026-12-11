@@ -59,9 +59,11 @@ packages/engine/     motor de reglas: puro, sin interfaz
   src/leaders.ts     niveles, duelos de Lord contra Lord y de Wizard contra Wizard, experiencia y estudio (reglas 5, 8f a 8h y 23g a 23i)
   test/              pruebas con Vitest
 packages/web/        mesa digital (Vite + React)
-  src/viewport.ts    zoom, desplazamiento y teselas visibles (cálculo puro)
-  src/MapView.tsx    mapa por teselas, gestos y fichas que encajan en los hexes
+  src/viewport.ts    zoom y desplazamiento (cálculo puro)
+  src/mapArt.ts      el mapa en vector, dibujado desde data/map
+  src/MapView.tsx    mapa, gestos y fichas que encajan en los hexes
   src/Counter.tsx    fichas y pilas en SVG
+  src/muestras.tsx   hoja de muestras del estilo (muestras.html, solo en desarrollo)
   src/panels/        inspector, combate, economía, turnos, dados, Talentos de Oro, objetos mágicos, partida y registro
   src/Markers.tsx    castillos y fichas de leyenda en el mapa
   src/scenario.ts    preparación de la partida de estreno
@@ -75,7 +77,6 @@ packages/web/        mesa digital (Vite + React)
   src/battleFlow.ts  curso de una batalla en la mesa: rondas, bajas, retirada y avance
   src/economyFlow.ts lo que falta de la economía en el turno, para el panel de fases
   src/App.tsx        barra superior, paneles y mesa inicial
-  public/map/        teselas del escaneo (generadas, fuera del control de versiones)
 data/map/grid.json   cuadrícula del mapa girado y recortado (generado)
 data/map/places.json ciudades, pueblos y ruinas con su hex, valor e imperio
 data/map/terrain.json terreno de cada hex, ríos, carreteras, caminos y acantilados (generado)
@@ -146,15 +147,18 @@ python3 tools/extract_terrain.py --preview /tmp/terreno
 
 ## Mesa digital
 
-Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
+Es una mesa sin reglas sobre el mapa, preparada para la partida de estreno:
 
 - En Delvor (Orden) y en Lavidian (Caos): un Lord, un Wizard, 3 de infantería ligera y 2 de ballesteros, 195 GT por bando y un castillo en la capital.
 - Leyendas repartidas según las reglas 11 y 23: cada bando recibe una por ciudad de su imperio (4) y se queda los objetos mágicos; las 20 ciudades neutrales y las 2 ruinas reciben una boca abajo. Cada partida nueva usa una semilla al azar, así que el reparto cambia.
 
-- **Mapa:** zoom con la rueda, el pellizco, los botones + y − o las teclas `+`, `-` y `0` (mapa entero). Se desplaza arrastrándolo. "Cuadrícula" dibuja los 1.760 hexes calibrados.
+- **Mapa:** zoom con la rueda, el pellizco, los botones + y − o las teclas `+`, `-` y `0` (mapa entero). Se desplaza arrastrándolo. "Cuadrícula" marca los 1.760 hexes y pone en cada uno su columna y fila.
 - **Pilas:** las fichas de un hex se apilan, con la de arriba centrada y una cifra con cuántas hay. Al arrastrar una pila se mueve entera y encaja en el hex donde se suelta; fuera del mapa vuelve a su sitio.
 - **Movimiento y alcance:** cada ficha tiene sus MP del turno. Al tocar o arrastrar una pila, el mapa marca en verde hasta dónde llega desde donde está con los MP que le quedan, según el terreno, los ríos, las carreteras y caminos, las fichas enemigas y las ciudades que aún tienen leyenda. En ámbar, los hexes que solo alcanza moviendo ese único hex (regla 7b.5), que gasta todo su movimiento. Cada paso cobra el camino más barato y queda apuntado en el fichero; al pasar el turno vuelven todos los MP. Una pila llega donde llega su ficha más justa: para seguir con las que aún tienen MP, se marcan solas en el inspector, que muestra lo que le queda a cada una. Al arrastrar, una etiqueta dice los MP que quedarán; soltar fuera del alcance devuelve la pila a su sitio. Nunca se gasta más movimiento del que queda: ni la mesa ni el motor lo aceptan, tampoco desde un fichero.
-- **Qué puedes hacer:** primer panel de la derecha. Lista las fases del turno con cómo se hace cada una en la mesa y sus reglas; tocando una se marca por dónde vas. Añade pistas sobre lo seleccionado (cuánto mueve, enemigos o ciudades con leyenda al lado) y lo que trae el turno siguiente.
+- **Cartela del turno:** arriba y siempre a la vista: bando que juega con su emblema, tesoro e ingresos, las fases de su turno con la de ahora marcada (tocando una se marca a mano en consejo), *Siguiente fase*, *Acabo mi turno*, el punto del año y *Pasar al turno*.
+- **Archivador de la izquierda:** en espejo del de la derecha, con las solapas *Hex* (inspector) y *Registro*; al tocar un hex salta a *Hex*.
+- **Archivador de la derecha:** solapas verticales con icono (Turno, Combate, Economía, Leyendas, Flotas con el Avanzado, Reglas, Ajustes y Partida); solo se ve la hoja abierta y tocar la solapa abierta pliega el archivador, y al abrirse un combate salta a su solapa.
+- **Cómo se juega:** en la solapa *Turno*. Explica la fase de ahora con sus reglas, da pistas sobre lo seleccionado (cuánto mueve, enemigos o ciudades con leyenda al lado) y lo que trae el turno siguiente; las demás fases y los ajustes de la mesa van plegados.
 - **Ayuda:** con la casilla "Ayuda" de la barra, al dejar el puntero quieto sobre un hex, una pila, un castillo, una leyenda o un panel aparece una ficha con qué es y enlaces a sus reglas. Sobre un hex cuenta su terreno, sus lados y si llegan ahí las fichas marcadas.
 - **Inspector:** al tocar un hex se abre su pila, de arriba abajo. Se pueden marcar fichas (al arrastrar ese hex se mueven solo las marcadas), retirar fichas y añadir fichas de cualquier tipo del catálogo.
 - **Combate:** desde el inspector, *Atacar este hex* abre el panel de combate. Calcula ataque, defensa, columna y los seis resultados posibles con terreno, ciudad, castillo y río (`battle.ts`); tira cada ronda, propone las bajas y lleva la retirada (de uno a tres hexes, arrastrando, sin MP) y el avance de un hex. En una ciudad con leyenda se declara el ataque primero (con todas las fichas) y salen sus defensas; con fichas dentro y fuera del castillo se elige a quién se ataca. Cada paso es una orden normal (`rollDice`, `removeUnits`, `moveUnits` con `reason`) que queda en el registro y se deshace.
@@ -166,7 +170,7 @@ Es una mesa sin reglas sobre el escaneo, preparada para la partida de estreno:
 - **Deshacer:** quita la última acción, sea un movimiento, una tirada, un cambio de oro o un cambio de turno.
 - **Registro:** columna a la izquierda que cuenta cada acción en español, de la más reciente a la más antigua. Explica lo que toca según el reglamento (por ejemplo, que al cerrar un mes se cobran ingresos) y enlaza a las reglas de cada acción. Se oculta con la casilla "Registro".
 - **Líderes:** cada ficha de Lord o de Wizard lleva su nivel (esquina de arriba a la izquierda, y en el inspector). El panel de combate tira antes de la primera ronda los duelos de Lord contra Lord y de Wizard contra Wizard, con sus bajas y el desplazamiento de la tabla de combate. Los Lords suben solos al acabar cada atrición; un Wizard sube estudiando cuatro turnos seguidos en una ciudad o unas ruinas (botón *Estudiar* del inspector). Los botones − y + corrigen un nivel a mano.
-- **Modos, turnos y victoria:** el panel *Qué puedes hacer* tiene el selector consejo/árbitro, dice a quién le toca y en qué fase está y trae *Siguiente fase* y *Acabo mi turno*; el panel *Victoria* lleva la tabla de niveles, ingresos, objetos y oro, y acaba la partida. Un líder que defiende solo cae si le atacan.
+- **Modos, turnos y victoria:** la cartela del turno dice a quién le toca y en qué fase está y trae *Siguiente fase* y *Acabo mi turno*; el selector consejo/árbitro está en la solapa *Ajustes*; el panel *Victoria* lleva la tabla de niveles, ingresos, objetos y oro, y acaba la partida. Un líder que defiende solo cae si le atacan.
 - **Mar y aire:** en un puerto con una flota, el inspector embarca y desembarca las fichas marcadas (1 GT por ficha); las fichas embarcadas se ven como tales y viajan con la flota. Un roc, un narque o un skorre arrastrado junto a una ficha de su jugador la lleva hasta siete hexes. Las fichas aéreas sobrevuelan a las enemigas.
 - **Objetos en combate:** antes de cada ronda (y antes de los duelos), el panel de combate lista los objetos identificados de cada bando que un líder suyo puede usar; *Usar con…* tira su eficacia y, si toca, las fichas que caen. Lo que cambia la fuerza o la columna vale para esa ronda y el panel lo explica entre las razones. Un líder usa un objeto por ronda. El Sombrero Antimagia actúa solo y anula los objetos del enemigo; el Cuerno del Pánico hace retirarse a un bando (lo anula un Cuerno de la Inspiración); el Anillo de Poder se marca en el duelo para que un líder cuente como del otro tipo; y los pergaminos de control se leen antes de la primera ronda y arrebatan una ficha hasta el final del combate.
 - **Objetos fuera de una batalla:** en el panel de objetos, invocar (cuernos, Pergamino de la Invocación, Anillo del Djinn), construir un castillo con el pergamino y moverse más, volar o navegar con las flautas, sandalias, arpas, anillos y túnicas de la hoja MIT. También llevan la mesa la Poción de Poder, la Jarra de los Elementales, las guardias de roc y de halcón, la Túnica de los Barcos, el Anillo de la Riqueza y los Anillos del Constructor de Puentes y de Murallas. La Túnica de los Ojos explora sin tirar y la Túnica de la Astucia y el Anillo del Carisma suman 7 niveles al regatear (Avanzado); queda para las Opcionales crear objetos.
@@ -184,11 +188,13 @@ Los símbolos de las fichas son versiones sencillas de los originales. Los resú
 
 El servidor de desarrollo sirve el reglamento escaneado en `/reglamento.pdf` sin copiarlo (ver `packages/web/vite.config.ts`).
 
-El escaneo original pesa 35 MB, demasiado para el navegador. Se gira y se recorta igual que en la calibración, y se corta en teselas de 512 px en cinco niveles de resolución (14 MB en total). La vista carga solo las que se ven:
+### El mapa en vector
 
-```bash
-npm run tiles
-```
+El mapa ya no usa el escaneo: `packages/web/src/mapArt.ts` lo dibuja en SVG a partir de `data/map` (cuadrícula, terreno, ríos, carreteras, caminos, acantilados y lugares), con un estilo propio de hex plano con trama. Cada hex lleva el color de su terreno y un signo en el centro (árboles, picos, punteado de arena, juncos, olas), hecho con patrones SVG alineados con la cuadrícula. La costa y los ríos se suavizan para que no parezcan escaleras, con líneas de agua junto a la orilla; las carreteras van de centro a centro, con un puente donde cruzan un río. El dibujo se genera al cargar la página (unos 20 ms) y no añade ningún fichero: la web construida pesa unos 560 KB.
+
+Para revisar el estilo sin montar una partida, con `npm run dev` abre `/muestras.html`: paleta, trozos del mapa, todas las fichas, pilas y marcadores. Si cambias `data/map`, el mapa cambia solo.
+
+Las teselas del escaneo de antes (`packages/web/public/map/`, fuera del control de versiones) ya no se usan y se pueden borrar. El escaneo sigue sirviendo para calibrar y sacar el terreno (`tools/`).
 
 ## Guardar y jugar a distancia
 
@@ -207,7 +213,6 @@ Hace falta Node 22 o superior (hay un `.nvmrc` con la 24).
 ```bash
 nvm use
 npm install
-npm run tiles
 npm run dev
 ```
 

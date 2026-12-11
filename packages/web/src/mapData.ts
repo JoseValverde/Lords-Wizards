@@ -115,3 +115,25 @@ export const terrainName = (h: Hex): string => {
   const t = terrain.terrainAt(h);
   return t ? TERRAIN[t].name : '';
 };
+
+export type StepKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
+
+/**
+ * El hex al que se pasa con una flecha del teclado: izquierda y derecha
+ * cambian de columna, arriba y abajo de fila. Fuera del mapa no se va: se
+ * queda en el mismo hex.
+ */
+export function stepHex(h: Hex, key: StepKey): Hex {
+  const { col, row } = toMapCoord(h);
+  const [dc, dr] = key === 'ArrowLeft' ? [-1, 0] : key === 'ArrowRight' ? [1, 0] : key === 'ArrowUp' ? [0, -1] : [0, 1];
+  const next = fromMapCoord(col + dc, row + dr);
+  return isMapHex(next) ? next : h;
+}
+
+/** El hex del centro del mapa, donde empieza el cursor del teclado. */
+export const centerHex: Hex = (() => {
+  const cols = mapHexes.map((h) => toMapCoord(h).col);
+  const rows = mapHexes.map((h) => toMapCoord(h).row);
+  const mid = fromMapCoord(Math.round((Math.min(...cols) + Math.max(...cols)) / 2), Math.round((Math.min(...rows) + Math.max(...rows)) / 2));
+  return isMapHex(mid) ? mid : mapHexes[0]!;
+})();
