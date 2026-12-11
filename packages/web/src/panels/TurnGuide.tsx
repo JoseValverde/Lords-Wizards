@@ -2,7 +2,7 @@ import { LAST_TURN, turnInfo, type PhaseId } from '@lw/engine';
 import { rule } from '../rules.ts';
 
 /** La guía para jugadores, en el repositorio. */
-const GUIDE_URL = 'https://github.com/JoseValverde/App-Wargame-Lords---Wizards--1977-/blob/main/docs/guia-de-juego.md';
+const GUIDE_URL = 'https://github.com/JoseValverde/Lords-Wizards/blob/main/docs/guia-de-juego.md';
 
 export interface Phase {
   readonly id: string;
