@@ -73,7 +73,7 @@ import { manualBlock, refereeBlock } from './Gate.tsx';
 import { blockedRule } from './blocked.ts';
 import { RulesIndex } from './panels/RulesIndex.tsx';
 import { SettingsPanel } from './panels/SettingsPanel.tsx';
-import { openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
+import { FIRST_TURN_WINDOW, openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
 import { ESTRENO_CONTROL, ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
 import { browserStore, createSaveStore, downloadGameFile, exportFileName, type SavedGame } from './storage.ts';
 
@@ -356,6 +356,12 @@ export function App() {
 
   const openRule = (id: string) =>
     setOpenRules((open) => openWindow(open, id, { width: window.innerWidth, height: window.innerHeight }));
+
+  // En el primer turno se abre sola la ventana que explica lo que se permite y qué es de cada jugador (reglas 18 y 23a).
+  const firstTurn = state.turn === 1 && Object.keys(state.players).length > 0;
+  useEffect(() => {
+    if (firstTurn) openRule(FIRST_TURN_WINDOW);
+  }, [firstTurn]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -876,6 +882,8 @@ export function App() {
       <HelpLayer enabled={showHelp} resolve={resolveHelp} onOpenRule={openRule} />
       <RuleWindows
         windows={openRules}
+        state={state}
+        onOpenRule={openRule}
         onMove={(id, x, y) => setOpenRules((open) => open.map((w) => (w.id === id ? { ...w, x, y } : w)))}
         onFocus={(id) => setOpenRules((open) => raiseWindow(open, id))}
         onClose={(id) => setOpenRules((open) => open.filter((w) => w.id !== id))}

@@ -43,6 +43,7 @@ import { useEffect, useState } from 'react';
 import { ALIGNMENT_COLORS, unitName } from '../Counter.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
 import { Gate, manualBlock, refereeBlock } from '../Gate.tsx';
+import { FIRST_TURN_WINDOW } from '../RuleWindows.tsx';
 
 type Run = (command: Command, success: (events: readonly GameEvent[]) => string) => readonly GameEvent[] | null;
 type PlaceName = (h: Hex, preposition?: 'a' | 'de' | 'en') => string;
@@ -119,7 +120,12 @@ export function EconomyPanel({ state, map, players, placeName, run, activeId, on
       )}
 
       {state.turn === 1 && state.phase === 'move' && (
-        <p className="panel__hint">Primer turno: se contrata antes de mover. Desde el turno 2, solo en la fase de contratación (regla 18).</p>
+        <p className="panel__hint">
+          Primer turno: se contrata antes de mover, en cualquier ciudad de tu imperio. Desde el turno 2, solo en la fase de contratación (regla 18).{' '}
+          <button type="button" className="rule-chip" onClick={() => onOpenRule(FIRST_TURN_WINDOW)}>
+            Qué se permite
+          </button>
+        </p>
       )}
       <Gate problem={refereeBlock(state, { type: 'hireUnits', playerId: player.id })}>
         <Hire state={state} player={player} run={run} />

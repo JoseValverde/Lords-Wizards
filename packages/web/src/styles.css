@@ -570,6 +570,7 @@ body {
 
 .drawer {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   align-items: stretch;
@@ -585,6 +586,13 @@ body {
   position: relative;
   z-index: 1;
   margin-right: -1px;
+  /* Con la ventana baja las solapas no se cortan: se pueden desplazar */
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.drawer__tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .drawer__tab {
@@ -593,6 +601,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 3px;
+  flex: none;
   min-height: 56px;
   padding: 8px 2px 6px;
   font: inherit;
@@ -900,7 +909,7 @@ body {
 }
 
 .saves__text {
-  flex: 1;
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1020,6 +1029,35 @@ body {
 .rule-window__hint {
   font-size: 11px;
   color: var(--muted);
+}
+
+.first-turn__title {
+  margin: 12px 0 4px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.first-turn__domains {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.first-turn__domains li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.first-turn__swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--line);
 }
 
 .panel {
@@ -1403,6 +1441,11 @@ body {
   stroke: var(--vermilion);
 }
 
+.hex-domain {
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
 .hex-cursor {
   fill: none;
   stroke: var(--map-ink);
@@ -1528,6 +1571,25 @@ body {
     --fit-right: 92px;
   }
 
+}
+
+/* Ventana baja: solapas más compactas para que quepan todas */
+@media (min-width: 901px) and (max-height: 800px) {
+  .drawer__tabs {
+    gap: 3px;
+    padding-top: 8px;
+  }
+
+  .drawer__tab {
+    min-height: 44px;
+    padding: 5px 2px 4px;
+    gap: 1px;
+  }
+
+  .drawer__icon {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 /* En pantallas estrechas no caben cartelas flotantes: se apilan bajo el mapa. */

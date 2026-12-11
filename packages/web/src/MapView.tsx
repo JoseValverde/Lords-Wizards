@@ -26,6 +26,7 @@ import {
   layout,
   mapHexes,
   nameOf,
+  PLACES,
   stepHex,
   terrainName,
   toMapCoord,
@@ -445,6 +446,7 @@ export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitI
           <MapArt />
           <svg className="map__overlay" width={worldSize.width} height={worldSize.height} viewBox={`0 0 ${worldSize.width} ${worldSize.height}`}>
             {showGrid && <GridNumbers stroke={stroke} />}
+            <Domains state={state} stroke={stroke} />
             {reachPaths && (
               <g className="reach">
                 <path d={reachPaths.normal} className="reach__hexes" strokeWidth={stroke * 1.5} />
@@ -572,3 +574,33 @@ const GridNumbers = memo(function GridNumbers({ stroke }: { stroke: number }) {
     </g>
   );
 });
+
+/**
+ * Dominios: cada ciudad y pueblo controlado lleva un cerco del color de su dueño, para ver de un vistazo
+ * qué es de quién (reglas 9d y 23a). Ahí cobra ingresos y, si es ciudad, contrata.
+ */
+function Domains({ state, stroke }: { readonly state: GameState; readonly stroke: number }) {
+  return (
+    <g className="domains" aria-hidden="true">
+      {PLACES.map((place) => {
+        if (place.kind === 'ruins') return null;
+        const ownerId = state.control[hexKey(place.hex)];
+        const owner = ownerId ? state.players[ownerId] : undefined;
+        if (!owner) return null;
+        const c = hexToPixel(layout, place.hex);
+        const color = ALIGNMENT_COLORS[owner.alignment];
+        return (
+          <polygon
+            key={place.id}
+            points={hexPoints(place.hex)}
+            className="hex-domain"
+            transform={`translate(${c.x} ${c.y}) scale(0.84) translate(${-c.x} ${-c.y})`}
+            style={{ stroke: color, fill: `color-mix(in oklab, ${color} 12%, transparent)` }}
+            strokeWidth={stroke * (place.kind === 'city' ? 4 : 3)}
+            strokeDasharray={place.kind === 'city' ? undefined : `${stroke * 8} ${stroke * 5}`}
+          />
+        );
+      })}
+    </g>
+  );
+}
