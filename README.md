@@ -28,7 +28,7 @@ Webapp para jugar a *Lords & Wizards* (Adam L. Gruen, Fantasy Games Unlimited, 1
 
 Uso personal y entre amigos. El reglamento, el arte y el mapa son de sus autores.
 
-Para jugar, lee la [guía de juego](docs/guia-de-juego.md): qué hace la mesa por ti, cómo se mueven las fichas y cómo se juega a distancia.
+Para empezar rápido, mira las [instrucciones con capturas](docs/instrucciones.md). Para jugar, lee la [guía de juego](docs/guia-de-juego.md): qué hace la mesa por ti, cómo se mueven las fichas y cómo se juega a distancia.
 
 ## Estructura
 
