@@ -111,6 +111,15 @@ const unitColor = (state: GameState, unit: Unit): string => {
   return owner ? ALIGNMENT_COLORS[owner.alignment] : UNOWNED_COLOR;
 };
 
+/** ¿El foco llegó por teclado (Tab) y no por un clic o un toque? Sin soporte de :focus-visible, se asume que sí. */
+function focusFromKeyboard(el: HTMLElement): boolean {
+  try {
+    return el.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+}
+
 export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [screen, setScreen] = useState<Size>({ width: 0, height: 0 });
@@ -422,6 +431,8 @@ export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitI
       onKeyDown={onKeyDown}
       onFocus={(e) => {
         if (e.target !== e.currentTarget) return;
+        // Un clic también da el foco: ahí no hay que mover la vista hacia el cursor (saltaba con zoom).
+        if (!focusFromKeyboard(e.currentTarget)) return;
         setFocused(true);
         moveCursor(cursor ?? selectedHex ?? centerHex);
       }}
