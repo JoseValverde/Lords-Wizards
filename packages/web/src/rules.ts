@@ -550,5 +550,11 @@ export function rule(id: string): RuleRef {
   return found;
 }
 
-/** Enlace al reglamento escaneado en su página; lo sirve Vite (ver vite.config.ts). */
-export const rulebookUrl = (r: RuleRef): string => `${import.meta.env.BASE_URL}reglamento.pdf#page=${r.pdfPage}`;
+/** En GitHub Pages (base ≠ "/") el PDF no se publica por derechos. */
+export const rulebookPublished = (): boolean => import.meta.env.BASE_URL === '/';
+
+const GUIDE_URL = 'https://github.com/JoseValverde/Lords-Wizards/blob/main/docs/guia-de-juego.md';
+
+/** Enlace al reglamento escaneado en su página (lo sirve Vite, ver vite.config.ts); donde no se publica, a la guía en castellano. */
+export const rulebookUrl = (r: RuleRef): string =>
+  rulebookPublished() ? `${import.meta.env.BASE_URL}reglamento.pdf#page=${r.pdfPage}` : GUIDE_URL;
