@@ -1,7 +1,7 @@
 import { controlledPlaces, type GameState } from '@lw/engine';
 import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { ALIGNMENT_COLORS } from './theme.ts';
-import { rule, rulebookUrl } from './rules.ts';
+import { rule, rulebookPublished, rulebookUrl } from './rules.ts';
 import { BargainTable, CrtTable, DuelTable, TaxTable, TecTable } from './Tables.tsx';
 
 export interface OpenRule {
@@ -91,7 +91,12 @@ function RuleWindow({ open, onMove, onFocus, onClose }: RuleWindowProps) {
         </p>
       )}
       <a className="rule-window__link" href={rulebookUrl(r)} target="_blank" rel="noreferrer">
-        {r.page !== null ? `Leer en el reglamento, página ${r.page}` : 'Ver la hoja en el reglamento'} ↗
+        {!rulebookPublished()
+          ? 'Leer la guía de juego en castellano'
+          : r.page !== null
+            ? `Leer en el reglamento, página ${r.page}`
+            : 'Ver la hoja en el reglamento'}{' '}
+        ↗
       </a>
       <p className="rule-window__hint">Resumen propio; el texto completo está en el reglamento.</p>
     </FloatingWindow>
