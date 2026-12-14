@@ -525,7 +525,7 @@ export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitI
                   const c = { x: p.x + LEGEND_SIZE * 0.7, y: p.y + LEGEND_SIZE * 0.7 };
                   return (
                     <g key={`leg-${l.legendId}`}>
-                      <polygon points={hexPoints(l.hex)} className={`mark-hex mark-hex--${l.status}`} strokeWidth={stroke * 4} />
+                      <rect x={p.x - LEGEND_SIZE * 0.62} y={p.y - LEGEND_SIZE * 0.62} width={LEGEND_SIZE * 1.24} height={LEGEND_SIZE * 1.24} rx={LEGEND_SIZE * 0.12} className={`mark-hex mark-hex--${l.status}`} strokeWidth={stroke * 4} />
                       {l.status !== 'unexplored' && (
                         <>
                           <circle cx={c.x} cy={c.y} r={r} className={`mark-badge mark-badge--${l.status}`} strokeWidth={stroke * 1.5} />
