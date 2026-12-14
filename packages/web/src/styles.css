@@ -2545,16 +2545,16 @@ button:disabled,
   gap: 8px;
 }
 
-.side-card--attacker {
+.side-card--defender {
   text-align: right;
 }
 
-.side-card--attacker .side-card__head,
-.side-card--attacker .side-card__total {
+.side-card--defender .side-card__head,
+.side-card--defender .side-card__total {
   flex-direction: row-reverse;
 }
 
-.side-card--attacker .side-card__units {
+.side-card--defender .side-card__units {
   justify-content: flex-end;
 }
 
@@ -2788,7 +2788,7 @@ button:disabled,
   .duel-board {
     grid-template-columns: 1fr;
   }
-  .side-card--attacker {
+  .side-card--defender {
     text-align: left;
   }
 }

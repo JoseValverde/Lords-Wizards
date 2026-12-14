@@ -48,7 +48,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
       ) : (
         <>
           <div className="duel-board">
-            <SideCard role="defender" name={defenders[0]?.owner ? nameOfPlayer(defenders[0].owner) : defenders[0]?.rebel ? 'Rebeldes' : 'Defensa de la ciudad'} total={odds.defense} units={defenders} colorOf={colorOf} />
+            <SideCard role="attacker" name={nameOfPlayer(battle.attacker)} total={odds.attack} units={odds.attackers} colorOf={colorOf} />
             <div className="duel-board__mid">
               <span className="duel-board__label">Diferencia</span>
               <strong className="duel-board__diff">{odds.difference > 0 ? `+${odds.difference}` : odds.difference}</strong>
@@ -59,7 +59,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
               {battle.roll && (battle.step === 'losses' || battle.step === 'between') ? <Die key={`${battle.round}-${battle.roll.die}`} value={battle.roll.die} /> : <div className="die die--waiting" aria-hidden="true">?</div>}
               {battle.roll && battle.step === 'losses' && <p className="duel-board__says">{battle.roll.die}: {battle.roll.result.attacker || '–'}/{battle.roll.result.defender || '–'} (atacante/defensor)</p>}
             </div>
-            <SideCard role="attacker" name={nameOfPlayer(battle.attacker)} total={odds.attack} units={odds.attackers} colorOf={colorOf} />
+            <SideCard role="defender" name={defenders[0]?.owner ? nameOfPlayer(defenders[0].owner) : defenders[0]?.rebel ? 'Rebeldes' : 'Defensa de la ciudad'} total={odds.defense} units={defenders} colorOf={colorOf} />
           </div>
           {odds.reasons.length > 0 && (
             <ul className="combat__reasons">
