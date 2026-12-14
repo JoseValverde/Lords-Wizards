@@ -526,11 +526,19 @@ function Advance({ controls, state, colorOf, placeName }: AdvanceProps) {
     advance.side === 'attacker'
       ? battle!.attackerIds.map((id) => state.units[id]).filter((u) => u !== undefined)
       : Object.values(state.units).filter((u) => hexEquals(u.hex, battle!.defenderHex));
-  const [chosen, setChosen] = useState<UnitId[]>([]);
+  const [chosen, setChosen] = useState<UnitId[]>(() => units.map((u) => u.id));
   const toggle = (id: UnitId) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
   return (
     <div className="combat__step">
       <h3 className="add-unit__title">Fichas que avanzan</h3>
+      <div className="combat__choice">
+        <button type="button" className="button button--small" onClick={() => setChosen(units.map((u) => u.id))}>
+          Todas
+        </button>
+        <button type="button" className="button button--small" onClick={() => setChosen([])}>
+          Ninguna
+        </button>
+      </div>
       <UnitChecklist units={units} checked={chosen} onToggle={toggle} colorOf={colorOf} placeName={placeName} />
       <div className="combat__choice">
         {advance.into.map((h) => (

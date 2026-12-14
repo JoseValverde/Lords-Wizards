@@ -239,6 +239,8 @@ interface StackProps {
   readonly size: number;
   readonly dragging: boolean;
   readonly onPointerDown: (event: PointerEvent<SVGGElement>) => void;
+  /** MP de la ficha más justa de la pila (fase de movimiento); sin barra si es null. */
+  readonly mp?: { readonly total: number; readonly left: number } | null;
 }
 
 /** Fichas que se ven por debajo de la de arriba. */
@@ -248,7 +250,7 @@ const VISIBLE_BELOW = 3;
  * Una pila de fichas: la de arriba centrada en el hex y las de debajo
  * asomando hacia abajo a la derecha. Si hay más de una, un círculo dice cuántas.
  */
-export function Stack({ units, x, y, size, dragging, onPointerDown }: StackProps) {
+export function Stack({ units, x, y, size, dragging, onPointerDown, mp }: StackProps) {
   const step = size * 0.07;
   const shown = units.slice(-1 - VISIBLE_BELOW);
   const top = units[units.length - 1];
@@ -279,6 +281,7 @@ export function Stack({ units, x, y, size, dragging, onPointerDown }: StackProps
           </g>
         );
       })}
+      {mp && mp.total > 0 && !dragging && <MpBar total={mp.total} left={mp.left} size={size} offset={(shown.length - 1) * step} />}
       {units.length > 1 && (
         <g transform={`translate(${size * 0.5} ${-size * 0.5})`}>
           <circle r={size * 0.17} fill={INK} stroke={PAPER} strokeWidth={size * 0.03} />
@@ -287,6 +290,28 @@ export function Stack({ units, x, y, size, dragging, onPointerDown }: StackProps
           </text>
         </g>
       )}
+    </g>
+  );
+}
+
+/** Estado de la barra de MP: verde si queda más de la mitad, ocre si queda menos, vacía si no queda nada. */
+export const mpBarState = (total: number, left: number): 'full' | 'low' | 'empty' => (left <= 0 ? 'empty' : left / total > 0.5 ? 'full' : 'low');
+
+/** Barrita bajo la pila: un trozo por MP, para ver sin seleccionar quién aún puede moverse. */
+function MpBar({ total, left, size, offset }: { readonly total: number; readonly left: number; readonly size: number; readonly offset: number }) {
+  const state = mpBarState(total, left);
+  const w = size;
+  const h = size * 0.1;
+  const x0 = -w / 2;
+  const y0 = size / 2 + offset + size * 0.05;
+  const cuts = Math.min(Math.floor(total) - 1, 11);
+  return (
+    <g className={`mp-bar mp-bar--${state}`} pointerEvents="none" role="img" aria-label={`Movimiento: ${left} de ${total} MP`}>
+      <rect x={x0 - 1} y={y0 - 1} width={w + 2} height={h + 2} rx={h * 0.4} fill={PAPER} stroke={INK} strokeWidth={size * 0.025} />
+      {left > 0 && <rect className="mp-bar__fill" x={x0} y={y0} width={w * Math.min(1, left / total)} height={h} rx={h * 0.3} />}
+      {Array.from({ length: Math.max(0, cuts) }, (_, i) => (
+        <line key={i} x1={x0 + (w * (i + 1)) / total} x2={x0 + (w * (i + 1)) / total} y1={y0} y2={y0 + h} stroke={PAPER} strokeWidth={size * 0.02} />
+      ))}
     </g>
   );
 }

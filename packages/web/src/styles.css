@@ -1479,6 +1479,14 @@ body {
   stroke-dasharray: 6 5;
 }
 
+.mp-bar__fill {
+  fill: #2f8a45;
+}
+
+.mp-bar--low .mp-bar__fill {
+  fill: #c8901a;
+}
+
 .drop-label {
   fill: var(--paper);
   stroke: var(--map-ink);

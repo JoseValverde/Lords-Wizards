@@ -1,7 +1,9 @@
 import {
+  activePlayer,
   hexEquals,
   hexKey,
   hexToPixel,
+  movePoints,
   parseHexKey,
   pixelToHex,
   stacksByHex,
@@ -406,6 +408,15 @@ export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitI
   }
   const carried = dragging ? (stacks.get(hexKey(dragging.from)) ?? []).filter((u) => dragging.unitIds.includes(u.id)) : [];
 
+  /** Barra de MP: solo en la fase de movimiento y solo de las pilas del jugador al que le toca. */
+  const mover = state.phase === 'move' ? activePlayer(state) : null;
+  const mpOf = (units: readonly Unit[]): { total: number; left: number } | null => {
+    if (!mover || units.some((u) => u.owner !== mover)) return null;
+    const points = units.map((u) => movePoints(u));
+    const tightest = points.reduce((a, b) => (b.left / (b.move || 1) < a.left / (a.move || 1) ? b : a));
+    return tightest.move > 0 ? { total: tightest.move, left: tightest.left } : null;
+  };
+
   const stackElement = (hex: Hex, units: readonly Unit[], at: Point, isDragged: boolean, key: string) => (
     <Stack
       key={key}
@@ -415,6 +426,7 @@ export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitI
       size={COUNTER_SIZE}
       dragging={isDragged}
       onPointerDown={onStackPointerDown(hex, units)}
+      mp={mpOf(units)}
     />
   );
 
