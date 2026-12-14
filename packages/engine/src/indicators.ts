@@ -43,7 +43,7 @@ export function attackMarks(state: GameState, map: MapTerrain, player: PlayerId 
   if (player === null) return [];
   const candidates = new Map<string, Hex>();
   for (const u of Object.values(state.units)) if (u.owner !== player && u.carrier === undefined) candidates.set(hexKey(u.hex), u.hex);
-  for (const legend of Object.values(state.legends)) if (legend.place.at === 'hex' && !legend.revealed) candidates.set(hexKey(legend.place.hex), legend.place.hex);
+  for (const legend of Object.values(state.legends)) if (legend.place.at === 'hex') candidates.set(hexKey(legend.place.hex), legend.place.hex);
   const marks: AttackMark[] = [];
   for (const hex of candidates.values()) {
     if (!possibleAttackerPlayers(state, map, hex).includes(player)) continue;
