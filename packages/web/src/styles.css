@@ -2511,12 +2511,12 @@ button:disabled,
 /* Ventana flotante de combate */
 .combat-window {
   position: fixed;
-  z-index: 30;
+  z-index: 40;
   left: 50%;
-  top: 80px;
+  top: 200px;
   transform: translateX(-50%);
   width: min(980px, calc(100vw - 48px));
-  max-height: calc(100vh - 110px);
+  max-height: calc(100vh - 224px);
   overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--frame);
