@@ -1479,6 +1479,63 @@ body {
   stroke-dasharray: 6 5;
 }
 
+.mark-hex {
+  stroke-linejoin: round;
+}
+
+.mark-hex--explorable {
+  fill: color-mix(in oklab, #2f8a45 24%, transparent);
+  stroke: #2f8a45;
+}
+
+.mark-hex--explored {
+  fill: color-mix(in oklab, var(--legend) 20%, transparent);
+  stroke: var(--legend);
+}
+
+.mark-hex--unexplored {
+  fill: none;
+  stroke: #a8322a;
+}
+
+.mark-hex--attack {
+  fill: color-mix(in oklab, #a8322a 20%, transparent);
+  stroke: #a8322a;
+}
+
+.mark-badge--explorable {
+  fill: #2f8a45;
+  stroke: var(--map-ink);
+}
+
+.mark-badge--explored {
+  fill: var(--legend);
+  stroke: var(--map-ink);
+}
+
+.mark-badge--attack {
+  fill: #a8322a;
+  stroke: var(--map-ink);
+}
+
+.mark-glyph {
+  stroke: #fff;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.mark-text {
+  fill: #fff;
+  font-family: var(--font-ui);
+}
+
+.mark-arrow {
+  stroke: #a8322a;
+  stroke-dasharray: 8 6;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
 .mp-bar__fill {
   fill: #2f8a45;
 }

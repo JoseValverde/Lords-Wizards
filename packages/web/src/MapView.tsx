@@ -7,8 +7,10 @@ import {
   parseHexKey,
   pixelToHex,
   stacksByHex,
+  type AttackMark,
   type GameState,
   type Hex,
+  type LegendMark,
   type StackReach,
   type Unit,
   type UnitId,
@@ -89,6 +91,8 @@ interface MapViewProps {
   readonly onMoveUnits: (unitIds: readonly UnitId[], to: Hex) => void;
   /** Hasta dónde llegan unas fichas este turno; null si no se puede saber. */
   readonly reachOf: (unitIds: readonly UnitId[]) => StackReach | null;
+  /** Indicadores de la fase en curso: estado de las leyendas (fase de leyendas) o hexes atacables (fase de combate). */
+  readonly marks?: { readonly legends: readonly LegendMark[]; readonly attacks: readonly AttackMark[] };
 }
 
 const mpText = (n: number): string => (n === 0.5 ? 'medio MP' : `${String(n).replace('.5', ' y medio')} MP`);
@@ -122,7 +126,7 @@ function focusFromKeyboard(el: HTMLElement): boolean {
   }
 }
 
-export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf }: MapViewProps) {
+export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitIds, onHoverHex, onSelectHex, onMoveUnits, reachOf, marks }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [screen, setScreen] = useState<Size>({ width: 0, height: 0 });
   const [view, setView] = useState<Viewport | null>(null);
@@ -489,6 +493,55 @@ export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitI
                 className={dropValid ? 'hex-target' : 'hex-target hex-target--invalid'}
                 strokeWidth={stroke * 3}
               />
+            )}
+            {marks && (
+              <g className="phase-marks" pointerEvents="none">
+                {marks.attacks.flatMap((a) =>
+                  a.from.map((f) => {
+                    const p = hexToPixel(layout, f);
+                    const q = hexToPixel(layout, a.hex);
+                    const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+                    const ux = (q.x - p.x) / len;
+                    const uy = (q.y - p.y) / len;
+                    const pad = LEGEND_SIZE * 0.9;
+                    return <line key={`${hexKey(f)}>${hexKey(a.hex)}`} className="mark-arrow" x1={p.x + ux * pad} y1={p.y + uy * pad} x2={q.x - ux * pad} y2={q.y - uy * pad} strokeWidth={stroke * 3} />;
+                  }),
+                )}
+                {marks.attacks.map((a) => {
+                  const p = hexToPixel(layout, a.hex);
+                  const r = LEGEND_SIZE * 0.3;
+                  const c = { x: p.x + LEGEND_SIZE * 0.7, y: p.y - LEGEND_SIZE * 0.7 };
+                  return (
+                    <g key={`atk-${hexKey(a.hex)}`}>
+                      <polygon points={hexPoints(a.hex)} className="mark-hex mark-hex--attack" strokeWidth={stroke * 4} />
+                      <circle cx={c.x} cy={c.y} r={r} className="mark-badge mark-badge--attack" strokeWidth={stroke * 1.5} />
+                      <path d={`M${c.x - r * 0.5} ${c.y - r * 0.5} L${c.x + r * 0.5} ${c.y + r * 0.5} M${c.x + r * 0.5} ${c.y - r * 0.5} L${c.x - r * 0.5} ${c.y + r * 0.5}`} className="mark-glyph" strokeWidth={stroke * 3} />
+                    </g>
+                  );
+                })}
+                {marks.legends.map((l) => {
+                  const p = hexToPixel(layout, l.hex);
+                  const r = LEGEND_SIZE * 0.3;
+                  const c = { x: p.x + LEGEND_SIZE * 0.7, y: p.y + LEGEND_SIZE * 0.7 };
+                  return (
+                    <g key={`leg-${l.legendId}`}>
+                      <polygon points={hexPoints(l.hex)} className={`mark-hex mark-hex--${l.status}`} strokeWidth={stroke * 4} />
+                      {l.status !== 'unexplored' && (
+                        <>
+                          <circle cx={c.x} cy={c.y} r={r} className={`mark-badge mark-badge--${l.status}`} strokeWidth={stroke * 1.5} />
+                          {l.status === 'explored' ? (
+                            <path d={`M${c.x - r * 0.5} ${c.y} L${c.x - r * 0.1} ${c.y + r * 0.4} L${c.x + r * 0.55} ${c.y - r * 0.4}`} className="mark-glyph" strokeWidth={stroke * 3} fill="none" />
+                          ) : (
+                            <text x={c.x} y={c.y + r * 0.35} fontSize={r * 1.1} fontWeight={700} textAnchor="middle" className="mark-text">
+                              1
+                            </text>
+                          )}
+                        </>
+                      )}
+                    </g>
+                  );
+                })}
+              </g>
             )}
             {Object.values(state.legends).map((legend) => {
               if (legend.place.at !== 'hex') return null;

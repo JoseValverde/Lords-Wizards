@@ -1,5 +1,7 @@
 import { applyTheme, readThemeSetting, writeThemeSetting, type ThemeName } from './theme.ts';
 import {
+  attackMarks,
+  legendMarks,
   continuation,
   counterLabel,
   dealingsAt,
@@ -186,6 +188,14 @@ export function App() {
   );
   const selectionReach = useMemo(() => (selectionHere.length > 0 ? reachOf(selectionHere) : null), [reachOf, selectionHere.join(',')]);
   const activeId = activePlayer(state);
+  /** Indicadores sobre el mapa según la fase: leyendas en la de leyendas, hexes atacables en la de combate. */
+  const marks = useMemo(
+    () => ({
+      legends: state.phase === 'legends' ? legendMarks(state, activeId) : [],
+      attacks: state.phase === 'combat' ? attackMarks(state, terrain, activeId) : [],
+    }),
+    [state, activeId],
+  );
   const ownerName = (owner: PlayerId | null) => (owner ? (state.players[owner]?.name ?? owner) : 'nadie');
 
   /** Pistas del panel "Qué puedes hacer" sobre lo que hay seleccionado. */
@@ -530,6 +540,7 @@ export function App() {
           onSelectHex={selectHex}
           onMoveUnits={moveUnits}
           reachOf={reachOf}
+          marks={marks}
         />
         <footer className="ribbon carta">
           <div className="ribbon__line">
