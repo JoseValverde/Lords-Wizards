@@ -1,5 +1,6 @@
 import { cityDefenseLossProblem, CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals, isLeaderUnit, isUnconqueredCity, leaderName, levelOf, possibleAttackers, unitType, weakestDefenses, type Duel, type DuelSide, type GameState, type Hex, type LeaderKind, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { BattleControls, ControlChoice, DuelOutcome, Side } from '../battleFlow.ts';
 import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { duelCellText } from '../Tables.tsx';
@@ -28,7 +29,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
   const mustAttackWithAll = isUnconqueredCity(state, battle.defenderHex);
   const candidates = battle.step === 'setup' ? possibleAttackers(state, map, battle.defenderHex, battle.attacker) : odds.attackers;
 
-  return (
+  return createPortal(
     <section className={battle.step === 'retreat' ? 'panel combat combat-window combat-window--compact' : 'panel combat combat-window'} aria-labelledby="combat-title" data-help="combat">
       <div className="panel__head">
         <h2 id="combat-title" className="panel__title">
@@ -188,7 +189,8 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
           </button>
         ))}
       </div>
-    </section>
+    </section>,
+    document.body,
   );
 }
 

@@ -585,6 +585,9 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
         advance: { side: 'attacker', into: [battle.defenderHex] },
         note: `El defensor ha caído.${battle.attacker === null ? '' : resolveLegend(battle.defenderHex, battle.attacker)} El atacante puede avanzar al hex que defendía.`,
       });
+    } else if (attackersLeft.length === 0 && !defendersLeft.some((u) => u.owner !== null)) {
+      // Las defensas de ciudad, los monstruos y los rebeldes no salen de su hex: el defensor no avanza (regla 10b).
+      update({ attackerIds: [], step: 'over', note: 'El atacante ha caído. Las defensas de la ciudad no salen de ella: nadie avanza.' });
     } else if (attackersLeft.length === 0) {
       update({
         attackerIds: [],
@@ -709,6 +712,10 @@ export function useBattle({ state, map, run, setMessage, placeName }: UseBattleA
     if (!battle.retreat.mutual) {
       // Se retiró un solo bando: el otro puede avanzar un hex.
       const advancing: Side = retreatingSide === 'attacker' ? 'defender' : 'attacker';
+      if (advancing === 'defender' && !defenders.some((u) => u.owner !== null)) {
+        update({ step: 'over', retreat: null, note: 'El atacante se ha retirado. Las defensas de la ciudad no salen de ella: nadie avanza.' });
+        return;
+      }
       update({
         step: 'advance',
         retreat: null,
