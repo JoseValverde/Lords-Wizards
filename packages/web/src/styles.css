@@ -1499,7 +1499,7 @@ body {
 }
 
 .mark-hex--attack {
-  fill: color-mix(in oklab, #a8322a 20%, transparent);
+  fill: color-mix(in oklab, #a8322a 55%, transparent);
   stroke: #a8322a;
 }
 
