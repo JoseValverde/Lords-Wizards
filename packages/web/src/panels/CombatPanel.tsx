@@ -1,7 +1,7 @@
 import { cityDefenseLossProblem, CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals, isLeaderUnit, isUnconqueredCity, leaderName, levelOf, possibleAttackers, unitType, weakestDefenses, type Duel, type DuelSide, type GameState, type Hex, type LeaderKind, type MapTerrain, type Player, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
 import type { BattleControls, ControlChoice, DuelOutcome, Side } from '../battleFlow.ts';
-import { ALIGNMENT_COLORS, UNOWNED_COLOR } from '../Counter.tsx';
+import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { duelCellText } from '../Tables.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
 
@@ -29,7 +29,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
   const candidates = battle.step === 'setup' ? possibleAttackers(state, map, battle.defenderHex, battle.attacker) : odds.attackers;
 
   return (
-    <section className="panel combat" aria-labelledby="combat-title" data-help="combat">
+    <section className={battle.step === 'retreat' ? 'panel combat combat-window combat-window--compact' : 'panel combat combat-window'} aria-labelledby="combat-title" data-help="combat">
       <div className="panel__head">
         <h2 id="combat-title" className="panel__title">
           Combate {placeName(battle.defenderHex)}
@@ -46,17 +46,20 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
       {odds.needsDeclaration ? (
         <p className="combat__problem">{odds.problems.find((p) => /leyenda/.test(p))}</p>
       ) : (
-        <div className="combat__odds">
-          <div className="combat__sums">
-            <span>
-              Ataque <strong>{odds.attack}</strong>
-            </span>
-            <span>
-              Defensa <strong>{odds.defense}</strong>
-            </span>
-            <span>
-              Diferencia <strong>{odds.difference > 0 ? `+${odds.difference}` : odds.difference}</strong>
-            </span>
+        <>
+          <div className="duel-board">
+            <SideCard role="defender" name={defenders[0]?.owner ? nameOfPlayer(defenders[0].owner) : defenders[0]?.rebel ? 'Rebeldes' : 'Defensa de la ciudad'} total={odds.defense} units={defenders} colorOf={colorOf} />
+            <div className="duel-board__mid">
+              <span className="duel-board__label">Diferencia</span>
+              <strong className="duel-board__diff">{odds.difference > 0 ? `+${odds.difference}` : odds.difference}</strong>
+              <span className="duel-board__column">
+                Columna <strong>{odds.columnLabel}</strong>
+                {odds.shift > 0 && ` (sin desplazar, ${CRT_COLUMNS[crtColumnIndex(odds.difference)]!.label})`}
+              </span>
+              {battle.roll && (battle.step === 'losses' || battle.step === 'between') ? <Die key={`${battle.round}-${battle.roll.die}`} value={battle.roll.die} /> : <div className="die die--waiting" aria-hidden="true">?</div>}
+              {battle.roll && battle.step === 'losses' && <p className="duel-board__says">{battle.roll.die}: {battle.roll.result.attacker || '–'}/{battle.roll.result.defender || '–'} (atacante/defensor)</p>}
+            </div>
+            <SideCard role="attacker" name={nameOfPlayer(battle.attacker)} total={odds.attack} units={odds.attackers} colorOf={colorOf} />
           </div>
           {odds.reasons.length > 0 && (
             <ul className="combat__reasons">
@@ -65,10 +68,6 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
               ))}
             </ul>
           )}
-          <p className="combat__column">
-            Columna <strong>{odds.columnLabel}</strong>
-            {odds.shift > 0 && ` (sin desplazar, ${CRT_COLUMNS[crtColumnIndex(odds.difference)]!.label})`}
-          </p>
           <ol className="combat__results" aria-label="Resultados posibles según el dado">
             {odds.results.map((r, i) => (
               <li key={i} className={battle.roll && battle.step === 'losses' && battle.roll.die === i + 1 ? 'combat__result combat__result--rolled' : 'combat__result'}>
@@ -85,7 +84,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
               {p}
             </p>
           ))}
-        </div>
+        </>
       )}
 
       {battle.note && <p className="combat__note">{battle.note}</p>}
@@ -108,6 +107,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
               </label>
             </fieldset>
           )}
+          {(controls.duels.length > 0 || controls.itemChoices.length > 0 || controls.battle?.itemLog.length) && <p className="magic-band">✦ Magia en este combate: duelos de líderes y objetos mágicos</p>}
           {controls.duels.length > 0 && <Duels controls={controls} nameOfPlayer={nameOfPlayer} />}
           <Wall controls={controls} colorOf={colorOf} placeName={placeName} />
           <Items controls={controls} />
@@ -143,6 +143,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
       )}
 
       {battle.step === 'between' && <Wall controls={controls} colorOf={colorOf} placeName={placeName} />}
+      {battle.step === 'between' && (controls.itemChoices.length > 0 || battle.itemLog.length > 0) && <p className="magic-band">✦ Magia: objetos que se pueden usar antes de la ronda</p>}
       {battle.step === 'between' && <Items controls={controls} />}
       {battle.step === 'between' && <Between controls={controls} />}
 
@@ -447,7 +448,7 @@ function Losses({ controls, attackers, defenders, colorOf, placeName }: LossesPr
           <h3 className="add-unit__title">
             Bajas del atacante ({att.length} de {need.attacker})
           </h3>
-          <UnitChecklist units={attackers} checked={att} onToggle={toggle(att, setAtt)} colorOf={colorOf} placeName={placeName} />
+          <UnitPicker units={attackers} marked={att} onToggle={toggle(att, setAtt)} colorOf={colorOf} />
         </>
       )}
       {need.defender > 0 && (
@@ -455,7 +456,7 @@ function Losses({ controls, attackers, defenders, colorOf, placeName }: LossesPr
           <h3 className="add-unit__title">
             Bajas del defensor ({def.length} de {need.defender})
           </h3>
-          <UnitChecklist units={defenders} checked={def} onToggle={toggle(def, setDef)} colorOf={colorOf} placeName={placeName} showPlace={false} />
+          <UnitPicker units={defenders} marked={def} onToggle={toggle(def, setDef)} colorOf={colorOf} />
           {orderProblem && <p className="combat__problem">{orderProblem}</p>}
           {defenders.some((u) => u.owner === null) && (
             <button type="button" className="button button--small" onClick={() => setDef(weakest())}>
@@ -464,6 +465,14 @@ function Losses({ controls, attackers, defenders, colorOf, placeName }: LossesPr
           )}
         </>
       )}
+      <div className="combat__summary" aria-label="Cómo quedan las fuerzas">
+        <span>
+          <strong>Defensa</strong>: quedan {defenders.length - def.length} de {defenders.length} fichas
+        </span>
+        <span>
+          <strong>Ataque</strong>: quedan {attackers.length - att.length} de {attackers.length} fichas
+        </span>
+      </div>
       <button type="button" className="button button--primary" disabled={!ready} onClick={() => controls.takeLosses(att, def)}>
         {need.attacker + need.defender === 0 ? 'Nadie pierde: seguir' : 'Quitar las bajas'}
       </button>
@@ -482,11 +491,13 @@ function Between({ controls }: { readonly controls: BattleControls }) {
     return (
       <div className="combat__choice">
         <span>{label}</span>
-        <button type="button" className="button" disabled={!canTry} onClick={() => controls.tryWithdraw(s)} title={canTry ? 'Lo consigue con 1 o 2 en un dado' : 'No puede retirarse: está en el castillo o son defensas de ciudad'}>
-          Intentar retirarse (1-2)
+        <button type="button" className="decide decide--primary" onClick={() => controls.stay(s)}>
+          <strong>Seguir combatiendo</strong>
+          <span>Va a la ronda siguiente con las fichas que quedan</span>
         </button>
-        <button type="button" className="button" onClick={() => controls.stay(s)}>
-          Seguir
+        <button type="button" className="decide" disabled={!canTry} onClick={() => controls.tryWithdraw(s)} title={canTry ? 'Lo consigue con 1 o 2 en un dado' : 'No puede retirarse: está en el castillo o son defensas de ciudad'}>
+          <strong>Intentar retirarse</strong>
+          <span>{canTry ? 'Tira un dado: con 1 o 2 escapa; con 3 a 6 sigue luchando' : 'No puede: está en el castillo o son defensas de ciudad'}</span>
         </button>
       </div>
     );
@@ -539,7 +550,7 @@ function Advance({ controls, state, colorOf, placeName }: AdvanceProps) {
           Ninguna
         </button>
       </div>
-      <UnitChecklist units={units} checked={chosen} onToggle={toggle} colorOf={colorOf} placeName={placeName} />
+      <UnitPicker units={units} marked={chosen} onToggle={toggle} colorOf={colorOf} markGlyph="✓" />
       <div className="combat__choice">
         {advance.into.map((h) => (
           <button key={`${h.q},${h.r}`} type="button" className="button button--primary" disabled={chosen.length === 0} onClick={() => controls.advanceTo(chosen, h)}>
@@ -550,6 +561,81 @@ function Advance({ controls, state, colorOf, placeName }: AdvanceProps) {
           No avanzar
         </button>
       </div>
+    </div>
+  );
+}
+
+const strengthTotal = (units: readonly Unit[]) => units.length;
+
+interface SideCardProps {
+  readonly role: 'attacker' | 'defender';
+  readonly name: string;
+  readonly total: number;
+  readonly units: readonly Unit[];
+  readonly colorOf: (u: Unit) => string;
+}
+
+/** Un bando del combate: insignia, nombre, fuerza total y sus fichas. El defensor va a la izquierda y el atacante a la derecha. */
+function SideCard({ role, name, total, units, colorOf }: SideCardProps) {
+  return (
+    <div className={`side-card side-card--${role}`}>
+      <div className="side-card__head">
+        <span className="side-card__badge" aria-hidden="true">
+          {role === 'attacker' ? '⚔' : '⛨'}
+        </span>
+        <span>
+          <span className="side-card__role">{role === 'attacker' ? 'Atacante' : 'Defensor'}</span>
+          <span className="side-card__name">{name}</span>
+        </span>
+      </div>
+      <p className="side-card__total">
+        <span>{role === 'attacker' ? 'Fuerza de ataque' : 'Fuerza de defensa'}</span>
+        <strong>{total}</strong>
+      </p>
+      <div className="side-card__units" aria-label={`${strengthTotal(units)} fichas`}>
+        {units.map((u) => (
+          <svg key={u.id} width={44} height={44} viewBox="-22 -22 44 44" role="img" aria-label={unitName(u.kind)}>
+            <CounterFace kind={u.kind} color={colorOf(u)} size={40} level={levelBadge(u)} />
+          </svg>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** El dado de la ronda: rueda un momento y se queda a la vista (sin animación si se pide menos movimiento). */
+function Die({ value }: { readonly value: number }) {
+  return (
+    <div className="die die--rolled" role="img" aria-label={`Dado: ${value}`}>
+      {value}
+    </div>
+  );
+}
+
+interface UnitPickerProps {
+  readonly units: readonly Unit[];
+  readonly marked: readonly UnitId[];
+  readonly onToggle: (id: UnitId) => void;
+  readonly colorOf: (u: Unit) => string;
+  readonly markGlyph?: string;
+}
+
+/** Fichas para marcar tocándolas (bajas o fichas que avanzan), en lugar de una lista. */
+function UnitPicker({ units, marked, onToggle, colorOf, markGlyph = '✕' }: UnitPickerProps) {
+  if (units.length === 0) return <p className="panel__hint">Ninguna.</p>;
+  return (
+    <div className="unit-picker">
+      {units.map((u) => {
+        const on = marked.includes(u.id);
+        return (
+          <button key={u.id} type="button" className={on ? 'unit-picker__unit unit-picker__unit--on' : 'unit-picker__unit'} aria-pressed={on} onClick={() => onToggle(u.id)} aria-label={`${on ? 'Quitar la marca de' : 'Marcar'} ${unitName(u.kind)}`}>
+            <svg width={52} height={52} viewBox="-22 -22 44 44" aria-hidden="true">
+              <CounterFace kind={u.kind} color={colorOf(u)} size={40} level={levelBadge(u)} />
+            </svg>
+            {on && <span className={markGlyph === '✓' ? 'unit-picker__mark unit-picker__mark--ok' : 'unit-picker__mark'}>{markGlyph}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }
