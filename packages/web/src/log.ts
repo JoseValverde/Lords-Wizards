@@ -852,7 +852,7 @@ function describeSetup(state: GameState, nameOf: PlaceNamer): { text: string; de
       }`,
     );
   }
-  return { text: 'Se prepara la mesa de la partida de estreno.', details, rules: ['23', '5a', '5b', '9', '11', '17'] };
+  return { text: 'Se prepara la mesa de la partida.', details, rules: ['23', '5a', '5b', '9', '11', '17'] };
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { Player, PlayerId } from '@lw/engine';
 import { useState } from 'react';
-import { ALIGNMENT_COLORS } from '../Counter.tsx';
+import { playerColor } from '../Counter.tsx';
 
 interface GoldTrackProps {
   readonly players: readonly Player[];
@@ -48,7 +48,7 @@ export function GoldTrack({ players, onAdjust, onTransfer, adjustProblem = null 
                   {players
                     .filter((p) => trackDigits(p.gold)[r] === d)
                     .map((p) => (
-                      <span key={p.id} className="gt-track__marker" style={{ background: ALIGNMENT_COLORS[p.alignment] }} />
+                      <span key={p.id} className="gt-track__marker" style={{ background: playerColor(p) }} />
                     ))}
                 </span>
               </span>
@@ -65,7 +65,7 @@ export function GoldTrack({ players, onAdjust, onTransfer, adjustProblem = null 
       <ul className="players">
         {players.map((p) => (
           <li key={p.id} className="players__row">
-            <span className="players__chip" style={{ background: ALIGNMENT_COLORS[p.alignment] }} />
+            <span className="players__chip" style={{ background: playerColor(p) }} />
             <span className="players__name">{p.name}</span>
             <span className="players__gold">
               {p.gold} GT{p.gold > 999 && <small> (la pista llega a 999)</small>}

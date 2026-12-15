@@ -139,7 +139,14 @@ export function followingPosition(state: GameState): Position {
 /** Acaba el turno del jugador: empieza el siguiente en su movimiento, o, si era el último, todos han acabado. */
 export function afterTurn(state: GameState): Position {
   const last = state.playerOrder.length - 1;
-  return state.turnPlayer < last ? { turnPlayer: state.turnPlayer + 1, phase: 'move' } : { turnPlayer: Math.max(0, last), phase: 'done' };
+  for (let i = state.turnPlayer + 1; i <= last; i++) if (!isOut(state, state.playerOrder[i]!)) return { turnPlayer: i, phase: 'move' };
+  return { turnPlayer: Math.max(0, last), phase: 'done' };
+}
+
+/** A quién le toca primero en un turno nuevo: el primero del orden que sigue en la partida. */
+export function firstToPlay(state: GameState): number {
+  const index = state.playerOrder.findIndex((id) => !isOut(state, id));
+  return index < 0 ? 0 : index;
 }
 
 // --- Qué se puede hacer en cada fase (modo árbitro) --------------------------------
@@ -259,6 +266,16 @@ export interface Standing {
 
 /** Los líderes que están en el mapa, de los jugadores. */
 const leadersOnMap = (state: GameState) => Object.values(state.units).filter((u) => (u.kind === 'lord' || u.kind === 'wizard') && u.owner !== null);
+
+/**
+ * En el Básico, el jugador que pierde todos sus líderes sale de la partida (reglas 5a.3 y 5b.3) y ya no tiene
+ * turno, mientras quede algún líder en el mapa. En el Avanzado puede seguir sin líder (los líderes se capturan).
+ */
+export const isOut = (state: GameState, id: PlayerId): boolean => {
+  if (state.advanced) return false;
+  const leaders = leadersOnMap(state);
+  return leaders.length > 0 && !leaders.some((u) => u.owner === id);
+};
 
 /** Un jugador sigue en la partida mientras le quede algún líder (reglas 5a.3 y 5b.3). */
 export const survivors = (state: GameState): PlayerId[] => {

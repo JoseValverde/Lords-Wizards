@@ -18,7 +18,7 @@ export const MOVE_REASON_RANGE: Readonly<Record<MoveReason, number>> = { retreat
  */
 export type GameEvent =
   | { readonly type: 'GameCreated'; readonly seed: string }
-  | { readonly type: 'PlayerJoined'; readonly playerId: PlayerId; readonly name: string; readonly alignment: Alignment }
+  | { readonly type: 'PlayerJoined'; readonly playerId: PlayerId; readonly name: string; readonly alignment: Alignment; readonly set?: 1 | 2 }
   | {
       readonly type: 'UnitPlaced';
       readonly unitId: UnitId;
@@ -284,7 +284,7 @@ export type LevelReason = 'experience' | 'study' | 'manual';
 
 /** Lo que un jugador pide hacer. El motor lo valida y lo convierte en eventos. */
 export type Command =
-  | { readonly type: 'joinPlayer'; readonly playerId: PlayerId; readonly name: string; readonly alignment: Alignment }
+  | { readonly type: 'joinPlayer'; readonly playerId: PlayerId; readonly name: string; readonly alignment: Alignment; readonly set?: 1 | 2 }
   | { readonly type: 'placeUnit'; readonly owner: PlayerId | null; readonly kind: string; readonly hex: Hex }
   | { readonly type: 'moveUnit'; readonly unitId: UnitId; readonly to: Hex }
   /**

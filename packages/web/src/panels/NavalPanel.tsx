@@ -15,7 +15,7 @@ import {
   type UnitId,
 } from '@lw/engine';
 import { useEffect, useState } from 'react';
-import { ALIGNMENT_COLORS } from '../Counter.tsx';
+import { playerColor } from '../Counter.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
 import { refereeBlock } from '../Gate.tsx';
 
@@ -126,7 +126,7 @@ function Battle({ state, player, hex, run, placeName }: BattleProps) {
         units={own}
         checked={chosen}
         onToggle={(id) => setPicked((now) => ((now ?? ready.map((u) => u.id)).includes(id) ? (now ?? ready.map((u) => u.id)).filter((x) => x !== id) : [...(now ?? ready.map((u) => u.id)), id]))}
-        colorOf={() => ALIGNMENT_COLORS[player.alignment]}
+        colorOf={() => playerColor(player)}
         placeName={placeName}
         showPlace={false}
       />
@@ -177,7 +177,7 @@ function Losses({ state, player, fleet, run, placeName }: { readonly state: Game
         units={carried}
         checked={ids}
         onToggle={(id) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]))}
-        colorOf={() => ALIGNMENT_COLORS[player.alignment]}
+        colorOf={() => playerColor(player)}
         placeName={placeName}
         showPlace={false}
       />

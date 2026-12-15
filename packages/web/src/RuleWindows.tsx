@@ -1,6 +1,6 @@
 import { controlledPlaces, type GameState } from '@lw/engine';
 import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
-import { ALIGNMENT_COLORS } from './theme.ts';
+import { playerColor } from './theme.ts';
 import { rule, rulebookPublished, rulebookUrl } from './rules.ts';
 import { BargainTable, CrtTable, DuelTable, TaxTable, TecTable } from './Tables.tsx';
 
@@ -212,7 +212,7 @@ function FirstTurn({ state, onOpenRule }: { readonly state: GameState; readonly 
           {domainsOf(state).map(({ player, cities, villages }) => {
             return (
               <li key={player.id}>
-                <span className="first-turn__swatch" style={{ background: ALIGNMENT_COLORS[player.alignment] }} aria-hidden="true" />
+                <span className="first-turn__swatch" style={{ background: playerColor(player) }} aria-hidden="true" />
                 <span>
                   <strong>{player.name}.</strong>{' '}
                   {cities.length === 0 ? 'Sin ciudades' : `Ciudades: ${cities.map((c) => (c.capital ? `${c.name} (capital)` : c.name)).join(', ')}`}

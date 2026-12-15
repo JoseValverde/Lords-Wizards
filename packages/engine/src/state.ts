@@ -15,6 +15,11 @@ export interface Player {
   readonly id: PlayerId;
   readonly name: string;
   readonly alignment: Alignment;
+  /**
+   * Cuál de los dos juegos de fichas de su alineamiento usa (regla 20): cada alineamiento tiene dos colores, el
+   * fuerte (1) y el pálido (2), así que nunca hay más de dos jugadores del mismo alineamiento. Sin él, el 1.
+   */
+  readonly set?: 1 | 2;
   /** Talentos de Oro (GT) en caja. */
   readonly gold: number;
 }

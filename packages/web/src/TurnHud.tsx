@@ -12,7 +12,7 @@ import {
   type PlayerId,
 } from '@lw/engine';
 import { AlignmentEmblem } from './Counter.tsx';
-import { ALIGNMENT_COLORS } from './theme.ts';
+import { playerColor } from './theme.ts';
 
 interface TurnHudProps {
   readonly state: GameState;
@@ -47,7 +47,7 @@ export function TurnHud({ state, activeId, mode, onPhase, onNextPhase, onEndTurn
         {player ? (
           <>
             <svg className="hud__emblem" viewBox="-12 -12 24 24" aria-hidden="true">
-              <circle r={12} fill={ALIGNMENT_COLORS[player.alignment]} />
+              <circle r={12} fill={playerColor(player)} />
               <AlignmentEmblem alignment={player.alignment} r={8.5} />
             </svg>
             <div>
@@ -128,7 +128,7 @@ export function TurnHud({ state, activeId, mode, onPhase, onNextPhase, onEndTurn
         <ul className="hud__others" aria-label="Los demás bandos">
           {others.map((p) => (
             <li key={p.id}>
-              <span className="hud__chip" style={{ background: ALIGNMENT_COLORS[p.alignment] }} aria-hidden="true" />
+              <span className="hud__chip" style={{ background: playerColor(p) }} aria-hidden="true" />
               {p.name} · {p.gold} GT
             </li>
           ))}

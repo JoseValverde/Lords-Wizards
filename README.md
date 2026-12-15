@@ -66,7 +66,7 @@ packages/web/        mesa digital (Vite + React)
   src/muestras.tsx   hoja de muestras del estilo (muestras.html, solo en desarrollo)
   src/panels/        inspector, combate, economía, turnos, dados, Talentos de Oro, objetos mágicos, partida y registro
   src/Markers.tsx    castillos y fichas de leyenda en el mapa
-  src/scenario.ts    preparación de la partida de estreno
+  src/scenario.ts    preparación de la partida (estreno de dos o de dos a seis jugadores)
   src/storage.ts     partidas guardadas en el navegador y descarga del fichero
   src/log.ts         registro: cada orden contada en español, con sus reglas
   src/rules.ts       referencias de reglas: resúmenes propios y página del reglamento
@@ -149,7 +149,8 @@ python3 tools/extract_terrain.py --preview /tmp/terreno
 
 Es una mesa sin reglas sobre el mapa, preparada para la partida de estreno:
 
-- En Delvor (Orden) y en Lavidian (Caos): un Lord, un Wizard, 3 de infantería ligera y 2 de ballesteros, 195 GT por bando y un castillo en la capital.
+- **Partida nueva de dos a seis jugadores** (panel *Partida*): cada uno con nombre, alineamiento e imperio (reglas 20 y 23); `scenario.ts` la prepara (`setupGame`) y el motor da a cada jugador un juego de fichas (`Player.set`: el segundo del mismo alineamiento usa el color pálido), admite hasta `MAX_PLAYERS` = 6 y en el Básico salta el turno de quien se queda sin líderes (`isOut`, `firstToPlay`).
+- Por defecto, el estreno: en Delvor (Orden) y en Lavidian (Caos): un Lord, un Wizard, 3 de infantería ligera y 2 de ballesteros, 195 GT por bando y un castillo en la capital.
 - Leyendas repartidas según las reglas 11 y 23: cada bando recibe una por ciudad de su imperio (4) y se queda los objetos mágicos; las 20 ciudades neutrales y las 2 ruinas reciben una boca abajo. Cada partida nueva usa una semilla al azar, así que el reparto cambia.
 
 - **Mapa:** zoom con la rueda, el pellizco, los botones + y − o las teclas `+`, `-` y `0` (mapa entero). Se desplaza arrastrándolo. "Cuadrícula" marca los 1.760 hexes y pone en cada uno su columna y fila.

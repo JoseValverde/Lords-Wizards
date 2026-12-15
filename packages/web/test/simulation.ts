@@ -599,7 +599,8 @@ log(`Semilla ${seed}. Se juegan ${turns} turnos en modo árbitro.`);
 for (let t = 0; t < turns; t++) {
   const info = turnInfo(state().turn);
   log(`\n== Turno ${state().turn} (año ${info.year}, turno ${info.turnOfYear}, ${info.monthName})${info.attrition ? ' · atrición' : ''}${info.endsMonth ? ' · ingresos' : ''}`);
-  for (let p = 0; p < state().playerOrder.length; p++) {
+  // Los jugadores sin líderes salen del Básico y no tienen turno: se juega hasta que acaban los que quedan.
+  for (let p = 0; p < state().playerOrder.length && state().phase !== 'done'; p++) {
     const id = activePlayer(state())!;
     const before = army(id).length;
     if (state().turn === 1) {

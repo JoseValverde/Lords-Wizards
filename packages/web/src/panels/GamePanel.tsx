@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import type { Seat } from '../scenario.ts';
 import type { SavedGame } from '../storage.ts';
+import { NewGameForm } from './NewGameForm.tsx';
 
 interface GamePanelProps {
   readonly name: string;
@@ -12,7 +14,7 @@ interface GamePanelProps {
   readonly onDelete: (id: string) => void;
   readonly onExport: () => void;
   readonly onImport: (file: File) => void;
-  readonly onNew: () => void;
+  readonly onNew: (seats: readonly Seat[]) => void;
 }
 
 const formatDate = (iso: string): string =>
@@ -22,6 +24,7 @@ const formatDate = (iso: string): string =>
 export function GamePanel({ name, autosave, saves, onRename, onSave, onLoad, onDelete, onExport, onImport, onNew }: GamePanelProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   return (
     <section className="panel" data-help="game" aria-labelledby="game-title">
@@ -46,7 +49,7 @@ export function GamePanel({ name, autosave, saves, onRename, onSave, onLoad, onD
         <button type="button" className="button" onClick={() => fileInput.current?.click()}>
           Importar fichero
         </button>
-        <button type="button" className="button" onClick={onNew}>
+        <button type="button" className="button" aria-expanded={creating} onClick={() => setCreating((c) => !c)}>
           Partida nueva
         </button>
         <input
@@ -61,6 +64,16 @@ export function GamePanel({ name, autosave, saves, onRename, onSave, onLoad, onD
           }}
         />
       </div>
+
+      {creating && (
+        <NewGameForm
+          onStart={(seats) => {
+            setCreating(false);
+            onNew(seats);
+          }}
+          onCancel={() => setCreating(false)}
+        />
+      )}
 
       <p className="panel__hint">
         Para jugar a distancia: al acabar tu turno, exporta el fichero y envíaselo a quien juega después. Lo importa, juega su turno y te lo devuelve. Al importarlo

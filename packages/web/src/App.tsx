@@ -76,7 +76,7 @@ import { blockedRule } from './blocked.ts';
 import { RulesIndex } from './panels/RulesIndex.tsx';
 import { SettingsPanel } from './panels/SettingsPanel.tsx';
 import { FIRST_TURN_WINDOW, openWindow, raiseWindow, RuleWindows, type OpenRule } from './RuleWindows.tsx';
-import { ESTRENO_CONTROL, ESTRENO_NAME, randomSeed, setupEstreno } from './scenario.ts';
+import { ESTRENO_CONTROL, ESTRENO_NAME, gameName, randomSeed, setupEstreno, setupGame, type Seat } from './scenario.ts';
 import { browserStore, createSaveStore, downloadGameFile, exportFileName, type SavedGame } from './storage.ts';
 
 /** Órdenes de preparación del estreno: no se deshacen y el registro las resume. */
@@ -499,9 +499,11 @@ export function App() {
     setMessage('Fichero de partida descargado.');
   };
 
-  const newGame = () => {
-    replaceSession({ game: newEstreno(), name: DEFAULT_NAME, setupSteps: SETUP_STEPS, newSince: null }, 'empezar otra');
-    setMessage('Partida nueva: Delvor contra Lavidian.');
+  const newGame = (seats: readonly Seat[]) => {
+    const fresh = setupGame(randomSeed(), seats);
+    const name = gameName(seats);
+    replaceSession({ game: fresh, name, setupSteps: undoableSteps(fresh), newSince: null }, 'empezar otra');
+    setMessage(name === ESTRENO_NAME ? 'Partida nueva: Delvor contra Lavidian.' : `Partida nueva de ${seats.length} jugadores: ${seats.map((s) => s.name.trim()).join(', ')}.`);
   };
 
   const turnLocked =
