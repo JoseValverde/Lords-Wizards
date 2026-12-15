@@ -2,7 +2,7 @@ import { cityDefenseLossProblem, CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BattleControls, ControlChoice, DuelOutcome, Side } from '../battleFlow.ts';
-import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
+import { playerColor, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { duelCellText } from '../Tables.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
 
@@ -24,7 +24,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
   const nameOfPlayer = (id: string | null) => (id ? (players.find((p) => p.id === id)?.name ?? id) : 'los rebeldes');
   const colorOf = (u: Unit) => {
     const p = players.find((pl) => pl.id === u.owner);
-    return p ? ALIGNMENT_COLORS[p.alignment] : UNOWNED_COLOR;
+    return p ? playerColor(p) : UNOWNED_COLOR;
   };
   const mustAttackWithAll = isUnconqueredCity(state, battle.defenderHex);
   const candidates = battle.step === 'setup' ? possibleAttackers(state, map, battle.defenderHex, battle.attacker) : odds.attackers;

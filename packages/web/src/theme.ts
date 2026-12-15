@@ -33,12 +33,26 @@ export const ALIGNMENT_COLORS: Readonly<Record<Alignment, string>> = {
   chaos: '#b0332a',
 };
 
+/**
+ * El segundo juego de fichas de cada alineamiento (regla 20): Verde pálido, Azul pálido y Rojo pálido. Lo usa el
+ * segundo jugador de un mismo alineamiento; más claro que el fuerte y con el mismo emblema.
+ */
+export const PALE_ALIGNMENT_COLORS: Readonly<Record<Alignment, string>> = {
+  order: '#a9d7a6',
+  neutral: '#8fb3e3',
+  chaos: '#e08f86',
+};
+
+/** Color de las fichas de un jugador: el fuerte de su alineamiento, o el pálido si usa el segundo juego. */
+export const playerColor = (player: { readonly alignment: Alignment; readonly set?: 1 | 2 }): string =>
+  player.set === 2 ? PALE_ALIGNMENT_COLORS[player.alignment] : ALIGNMENT_COLORS[player.alignment];
+
 /** Fichas sin dueño: defensas de ciudad, monstruos, rebeldes. */
 export const UNOWNED_COLOR = '#d6ccb6';
 
 /** Bando de una ficha a partir de su color, o null si no tiene dueño. */
 export function alignmentOfColor(color: string): Alignment | null {
-  const found = (Object.keys(ALIGNMENT_COLORS) as Alignment[]).find((a) => ALIGNMENT_COLORS[a] === color);
+  const found = (Object.keys(ALIGNMENT_COLORS) as Alignment[]).find((a) => ALIGNMENT_COLORS[a] === color || PALE_ALIGNMENT_COLORS[a] === color);
   return found ?? null;
 }
 

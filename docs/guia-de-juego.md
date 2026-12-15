@@ -29,6 +29,17 @@ Cada jugador se queda los objetos mágicos de sus leyendas; los monstruos y las 
 
 Cada partida nueva baraja de nuevo, así que el reparto cambia.
 
+### Partidas de tres a seis jugadores
+
+En la solapa *Partida*, **Partida nueva** abre el formulario para jugar de **dos a seis**:
+
+- Elige cuántos jugadores son y, para cada uno, su nombre, su **alineamiento** (Orden, Neutralidad o Caos) y su **imperio**, que se nombra por su capital: Lavidian, Delvor, Pelendior, Wasserton, Asgarth u Osgarth. Con *Sortear imperios* y *Sortear orden de juego* lo decide el azar, como la tirada de dado de la regla 23.
+- **Las filas van en el orden de juego** (regla 15a): el primero de la lista mueve primero en cada turno.
+- Hay **dos juegos de fichas por alineamiento** (regla 20): como mucho dos jugadores de cada uno. El segundo lleva el color **pálido** (verde pálido, azul pálido o rojo pálido), con el mismo emblema.
+- Cada jugador recibe un Lord y un Wizard, 195 GT, un castillo en su capital y las ciudades y pueblos de su imperio (regla 23a). Con **seis** jugadores recibe solo su capital y las demás ciudades quedan neutrales (regla 23b). Las ciudades de los imperios que nadie elige son neutrales.
+- En el modo **árbitro**, el turno pasa por todos los jugadores en orden. En el juego Básico, quien pierde todos sus líderes sale de la partida y se salta su turno (reglas 5a.3 y 5b.3); en el Avanzado puede seguir sin líder.
+- Los tratos y alianzas son libres (regla 19): la mesa no los controla.
+
 ## La pantalla
 
 - **Cinta de abajo:** el último mensaje de la mesa, el hex que tienes bajo el puntero y su terreno y, a la derecha, **Deshacer**.

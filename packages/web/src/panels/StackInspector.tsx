@@ -1,6 +1,6 @@
 import { counterLabel, isLeaderUnit, leaderName, levelOf, MAX_LEVEL, MONSTERS, movePoints, START_LEVEL, STUDY_TURNS, strengthLabel, UNIT_TYPES, unitType, type Castle, type Hex, type Legend, type Player, type PlayerId, type Race, type Unit, type UnitId } from '@lw/engine';
 import { useEffect, useState } from 'react';
-import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
+import { playerColor, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { describeHex, placeAt } from '../mapData.ts';
 import { Gate } from '../Gate.tsx';
 
@@ -144,7 +144,7 @@ export function StackInspector({
   const allSelected = units.length > 0 && units.every((u) => selected.includes(u.id));
   const colorOf = (u: Unit) => {
     const p = players.find((pl) => pl.id === u.owner);
-    return p ? ALIGNMENT_COLORS[p.alignment] : UNOWNED_COLOR;
+    return p ? playerColor(p) : UNOWNED_COLOR;
   };
 
   return (

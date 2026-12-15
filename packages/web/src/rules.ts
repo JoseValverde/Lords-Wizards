@@ -371,10 +371,10 @@ const RULES: readonly RuleRef[] = [
     page: 30,
     pdfPage: 48,
     summary: [
-      'Con 2 a 5 jugadores, cada uno tira por un imperio (un grupo de ciudades con capital y castillo) y lleva un Lord y un Wizard.',
+      'Con 2 a 5 jugadores, cada uno tira por un imperio (un grupo de ciudades con capital y castillo) y lleva un Lord y un Wizard. Con 6, cada uno recibe solo la capital.',
       'Antes del primer movimiento se contrata con el tesoro inicial, y cada jugador recibe una leyenda por cada ciudad que controla.',
     ],
-    note: 'En esta mesa los imperios del estreno son fijos: Delvor (Orden) contra Lavidian (Caos). Los castillos y el reparto de leyendas los hace la mesa al empezar.',
+    note: 'En esta mesa la partida de estreno es Delvor (Orden) contra Lavidian (Caos). Con *Partida nueva* en el panel *Partida* se juega de dos a seis: cada jugador pone su nombre, su alineamiento y su imperio (o se sortean), y las filas van en el orden de juego. Los castillos, las ciudades y el reparto de leyendas los hace la mesa al empezar.',
   },
   {
     id: 'crt',

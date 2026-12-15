@@ -53,7 +53,7 @@ describe('registro', () => {
       'Empieza el turno 2 del año 1, en Bluebird.',
       expect.stringMatching(/^Tirada para combate: \d \+ \d = \d+\.$/),
       'Caos mueve 2 fichas de Lavidian (8, 1) al hex 9, 1.',
-      'Se prepara la mesa de la partida de estreno.',
+      'Se prepara la mesa de la partida.',
     ]);
     // Al pasar del turno 2 al 3 terminó Bluebird: tocaba cobrar ingresos.
     expect(log[0]!.rules).toEqual(['15', '17']);
@@ -154,7 +154,8 @@ describe('registro', () => {
   });
 
   it('cuenta el cambio de modo, de fase y de jugador, y el fin de la partida', () => {
-    const start = run(setup(), { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' });
+    const joined = run(setup(), { type: 'joinPlayer', playerId: 'orden', name: 'Orden', alignment: 'order' });
+    const start = run(joined, { type: 'placeUnit', owner: 'orden', kind: 'lord', hex: LAVIDIAN });
     let game = run(start, { type: 'setMode', mode: 'referee' });
     expect(buildLog(game.history, undoableSteps(start), nameOf)[0]).toMatchObject({ text: 'La mesa pasa a modo árbitro.', rules: ['15'] });
     game = run(game, { type: 'nextPhase' });

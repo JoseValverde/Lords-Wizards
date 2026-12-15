@@ -1,6 +1,6 @@
 import { canUse, counterLabel, isActiveEffect, itemAction, itemEffect, leaderName, levelOf, magicItem, summonableKinds, unitType, type GameState, type ItemAction, type Legend, type MagicItem, type LegendId, type Player, type PlayerId, type Unit, type UnitId } from '@lw/engine';
 import { useState } from 'react';
-import { ALIGNMENT_COLORS } from '../Counter.tsx';
+import { playerColor } from '../Counter.tsx';
 
 interface ItemsPanelProps {
   readonly state: GameState;
@@ -179,7 +179,7 @@ export function ItemsPanel({ state, players, items, onIdentify, onTransfer, onSu
         return (
           <div key={player.id} className="items__player">
             <h3 className="items__owner">
-              <span className="players__chip" style={{ background: ALIGNMENT_COLORS[player.alignment] }} />
+              <span className="players__chip" style={{ background: playerColor(player) }} />
               {player.name}
             </h3>
             {own.length === 0 ? (

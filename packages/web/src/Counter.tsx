@@ -1,9 +1,9 @@
 import { isLeaderUnit, levelOf, unitType, type Alignment, type Unit, type UnitSymbol } from '@lw/engine';
 import type { PointerEvent, ReactNode } from 'react';
 
-import { ALIGNMENT_COLORS, alignmentOfColor, FONTS, INK, PAPER, UNOWNED_COLOR } from './theme.ts';
+import { ALIGNMENT_COLORS, alignmentOfColor, FONTS, INK, PAPER, playerColor, UNOWNED_COLOR } from './theme.ts';
 
-export { ALIGNMENT_COLORS, UNOWNED_COLOR };
+export { ALIGNMENT_COLORS, playerColor, UNOWNED_COLOR };
 
 /** Letra de las cifras de las fichas. */
 export const COUNTER_FONT = FONTS.ui;

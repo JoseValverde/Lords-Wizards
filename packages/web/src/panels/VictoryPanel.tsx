@@ -1,5 +1,5 @@
 import { END_REASON_NAMES, endCondition, LAST_TURN, standings, survivors, type EndReason, type GameState, type Player } from '@lw/engine';
-import { ALIGNMENT_COLORS } from '../Counter.tsx';
+import { playerColor } from '../Counter.tsx';
 
 interface VictoryPanelProps {
   readonly state: GameState;
@@ -56,7 +56,7 @@ export function VictoryPanel({ state, players, onEnd, onOpenRule }: VictoryPanel
             {table.map((s) => (
               <tr key={s.playerId} className={tied(s) ? 'standings__winner' : undefined}>
                 <th scope="row">
-                  <span className="players__chip" style={{ background: ALIGNMENT_COLORS[state.players[s.playerId]!.alignment] }} /> {name(s.playerId)} <span title="Líderes que le quedan">({s.leaders})</span>
+                  <span className="players__chip" style={{ background: playerColor(state.players[s.playerId]!) }} /> {name(s.playerId)} <span title="Líderes que le quedan">({s.leaders})</span>
                 </th>
                 <td>{s.levels}</td>
                 <td>{s.income}</td>

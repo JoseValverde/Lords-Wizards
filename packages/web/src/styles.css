@@ -2792,3 +2792,90 @@ button:disabled,
     text-align: left;
   }
 }
+
+/* Partida nueva: de dos a seis jugadores */
+
+.newgame {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  margin: 0 0 12px;
+  background: var(--field);
+}
+
+.newgame__title {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.newgame__count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.newgame__count-label {
+  margin: 0 0 0 4px;
+}
+
+.newgame__seats {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.newgame__seat {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dotted var(--line);
+}
+
+.newgame__name {
+  grid-column: 2 / 4;
+}
+
+.newgame__align {
+  grid-column: 2;
+}
+
+.newgame__empire {
+  grid-column: 3;
+}
+
+.newgame__chip {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--ink);
+}
+
+.newgame input,
+.newgame select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.newgame__dice {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.newgame__problem {
+  color: var(--bad);
+}

@@ -290,7 +290,7 @@ function eventProblem(e: unknown): string | null {
     case 'GameCreated':
       return isId(e.seed) ? null : 'semilla vacía';
     case 'PlayerJoined':
-      return isId(e.playerId) && isId(e.name) && ALIGNMENTS.includes(e.alignment as never) ? null : 'jugador mal formado';
+      return isId(e.playerId) && isId(e.name) && ALIGNMENTS.includes(e.alignment as never) && (e.set === undefined || e.set === 1 || e.set === 2) ? null : 'jugador mal formado';
     case 'UnitPlaced':
       if (!isId(e.unitId) || !(e.owner === null || isId(e.owner)) || !isHex(e.hex) || !(e.hired === undefined || e.hired === true) || !(e.inCastle === undefined || e.inCastle === true)) return 'ficha mal formada';
       if (!(e.immune === undefined || isLegendId(e.immune)) || !(e.guardOf === undefined || isId(e.guardOf)) || !(e.rebel === undefined || e.rebel === true)) return 'ficha mal formada';

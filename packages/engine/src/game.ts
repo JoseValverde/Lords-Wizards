@@ -25,7 +25,7 @@ import { airLiftPair, AIR_LIFT_RANGE, debarkProblem, EMBARK_COST, embarkProblem,
 import { canAttackFrom, possibleAttackers } from './battle.ts';
 import { enemyHexes, moveCosts, movePoints } from './movement.ts';
 import { WORLD } from './world.ts';
-import { activePlayer, afterTurn, endCondition, followingPosition, leaveProblem, MODE_NAMES, PHASE_NAMES, phaseProblem, phasesFor, winnersOf, type PhaseId } from './flow.ts';
+import { activePlayer, afterTurn, endCondition, firstToPlay, followingPosition, leaveProblem, MODE_NAMES, PHASE_NAMES, phaseProblem, phasesFor, winnersOf, type PhaseId } from './flow.ts';
 import { LEGEND_POOL, legendDefinition, magicItem } from './legends.ts';
 import {
   actionContext,
@@ -71,7 +71,8 @@ import { ALIGNMENTS, type BattleRecord, type GameState, type Legend, type Player
 import { isUnitKind, unitType } from './units.ts';
 
 /** Máximo de jugadores del reglamento (regla 23c). */
-export const MAX_PLAYERS = 12;
+/** Seis jugadores como mucho: cada alineamiento tiene dos juegos de fichas y solo hay tres (reglas 5c y 20). */
+export const MAX_PLAYERS = 6;
 /** Tope de dados en una sola tirada; el reglamento nunca pide más de unos pocos. */
 export const MAX_DICE_PER_ROLL = 20;
 
@@ -138,7 +139,12 @@ export function decide(state: GameState, command: Command): DecideResult {
       if (state.players[playerId]) return fail(`Ya hay un jugador "${playerId}".`);
       if (!ALIGNMENTS.includes(command.alignment)) return fail(`Alineamiento no válido: ${command.alignment}.`);
       if (state.playerOrder.length >= MAX_PLAYERS) return fail(`La partida admite como mucho ${MAX_PLAYERS} jugadores.`);
-      return ok({ type: 'PlayerJoined', playerId, name, alignment: command.alignment });
+      const same = state.playerOrder.map((id) => state.players[id]!).filter((p) => p.alignment === command.alignment);
+      const taken = new Set(same.map((p) => p.set ?? 1));
+      if (command.set !== undefined && command.set !== 1 && command.set !== 2) return fail('El juego de fichas es el 1 o el 2.');
+      const set = command.set ?? (taken.has(1) ? 2 : 1);
+      if (taken.has(set)) return fail(`Ya hay un jugador de ese alineamiento con ese juego de fichas: cada alineamiento tiene solo dos (regla 20).`);
+      return ok({ type: 'PlayerJoined', playerId, name, alignment: command.alignment, set });
     }
 
     case 'placeUnit': {
@@ -1030,7 +1036,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
 
     case 'PlayerJoined': {
       if (state.players[event.playerId]) throw new Error(`Jugador repetido: ${event.playerId}`);
-      const player: Player = { id: event.playerId, name: event.name, alignment: event.alignment, gold: 0 };
+      const player: Player = { id: event.playerId, name: event.name, alignment: event.alignment, ...(event.set === 2 ? { set: 2 as const } : {}), gold: 0 };
       return {
         ...state,
         players: { ...state.players, [player.id]: player },
@@ -1124,7 +1130,7 @@ export function applyEvent(state: GameState, event: GameEvent): GameState {
         ...state,
         turn: event.turn,
         // Empieza un turno nuevo: otra vez el primer jugador, en su movimiento.
-        turnPlayer: 0,
+        turnPlayer: firstToPlay(state),
         phase: 'move',
         units: Object.fromEntries(
           Object.entries(state.units)

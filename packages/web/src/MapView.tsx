@@ -16,7 +16,7 @@ import {
   type UnitId,
 } from '@lw/engine';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react';
-import { ALIGNMENT_COLORS, levelBadge, Stack, unitName, UNOWNED_COLOR } from './Counter.tsx';
+import { playerColor, levelBadge, Stack, unitName, UNOWNED_COLOR } from './Counter.tsx';
 import { CastleBadge, LegendToken } from './Markers.tsx';
 import { buildMapArt } from './mapArt.ts';
 import {
@@ -114,7 +114,7 @@ function announceHex(state: GameState, h: Hex, stack: readonly Unit[] | undefine
 
 const unitColor = (state: GameState, unit: Unit): string => {
   const owner = unit.owner ? state.players[unit.owner] : undefined;
-  return owner ? ALIGNMENT_COLORS[owner.alignment] : UNOWNED_COLOR;
+  return owner ? playerColor(owner) : UNOWNED_COLOR;
 };
 
 /** ¿El foco llegó por teclado (Tab) y no por un clic o un toque? Sin soporte de :focus-visible, se asume que sí. */
@@ -567,7 +567,7 @@ export function MapView({ layoutKey, state, showGrid, selectedHex, selectedUnitI
                   x={at.x - hexRadius * 0.62}
                   y={at.y - hexRadius * 0.55}
                   size={CASTLE_SIZE}
-                  color={owner ? ALIGNMENT_COLORS[owner.alignment] : UNOWNED_COLOR}
+                  color={owner ? playerColor(owner) : UNOWNED_COLOR}
                 />
               );
             })}
@@ -664,7 +664,7 @@ function Domains({ state, stroke }: { readonly state: GameState; readonly stroke
         const owner = ownerId ? state.players[ownerId] : undefined;
         if (!owner) return null;
         const c = hexToPixel(layout, place.hex);
-        const color = ALIGNMENT_COLORS[owner.alignment];
+        const color = playerColor(owner);
         return (
           <polygon
             key={place.id}

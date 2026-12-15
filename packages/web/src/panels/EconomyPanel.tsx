@@ -40,7 +40,7 @@ import {
   type UnitId,
 } from '@lw/engine';
 import { useEffect, useState } from 'react';
-import { ALIGNMENT_COLORS, unitName } from '../Counter.tsx';
+import { playerColor, unitName } from '../Counter.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
 import { Gate, manualBlock, refereeBlock } from '../Gate.tsx';
 import { FIRST_TURN_WINDOW } from '../RuleWindows.tsx';
@@ -157,7 +157,7 @@ function Attrition({ state, player, run, placeName }: SectionProps & { readonly 
   const pool = attritionPool(state, player.id);
   const [picked, setPicked] = useState<UnitId[]>([]);
   const toggle = (id: UnitId) => setPicked((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
-  const color = ALIGNMENT_COLORS[player.alignment];
+  const color = playerColor(player);
 
   return (
     <div className="economy__section">

@@ -10,7 +10,7 @@ Es una herramienta de uso personal y entre amigos. El reglamento, el arte y el m
 
 ## Cómo se juega en la mesa
 
-- Dos jugadores, Orden y Caos, se sientan ante **la misma pantalla** (un ordenador o una tableta compartida), como alrededor de un tablero.
+- De dos a seis jugadores (por defecto, Orden y Caos) se sientan ante **la misma pantalla** (un ordenador o una tableta compartida), como alrededor de un tablero. Se elige en *Partida* → *Partida nueva*.
 - Cada turno recorre las fases: movimiento, leyendas, combate y contratación. La cartela de arriba dice quién juega, su tesoro y en qué fase está.
 - Se mueve arrastrando pilas de fichas; la mesa marca en verde hasta dónde llegan.
 
