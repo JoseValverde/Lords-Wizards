@@ -2,6 +2,7 @@ import { cityDefenseLossProblem, CRT_COLUMNS, crtColumnIndex, duelRow, hexEquals
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BattleControls, ControlChoice, DuelOutcome, Side } from '../battleFlow.ts';
+import { strengthParts, strengthPartsText, summarize, type SideSummary } from '../combatSummary.ts';
 import { ALIGNMENT_COLORS, CounterFace, levelBadge, UNOWNED_COLOR, unitName } from '../Counter.tsx';
 import { duelCellText } from '../Tables.tsx';
 import { UnitChecklist } from './UnitChecklist.tsx';
@@ -49,7 +50,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
       ) : (
         <>
           <div className="duel-board">
-            <SideCard role="attacker" name={nameOfPlayer(battle.attacker)} total={odds.attack} units={odds.attackers} colorOf={colorOf} />
+            <SideCard role="attacker" name={nameOfPlayer(battle.attacker)} total={odds.attack} units={odds.attackers} colorOf={colorOf} parts={strengthPartsText(strengthParts(odds, 'attacker'))} />
             <div className="duel-board__mid">
               <span className="duel-board__label">Diferencia</span>
               <strong className="duel-board__diff">{odds.difference > 0 ? `+${odds.difference}` : odds.difference}</strong>
@@ -60,7 +61,7 @@ export function CombatPanel({ controls, state, map, players, placeName, onOpenRu
               {battle.roll && (battle.step === 'losses' || battle.step === 'between') ? <Die key={`${battle.round}-${battle.roll.die}`} value={battle.roll.die} /> : <div className="die die--waiting" aria-hidden="true">?</div>}
               {battle.roll && battle.step === 'losses' && <p className="duel-board__says">{battle.roll.die}: {battle.roll.result.attacker || '–'}/{battle.roll.result.defender || '–'} (atacante/defensor)</p>}
             </div>
-            <SideCard role="defender" name={defenders[0]?.owner ? nameOfPlayer(defenders[0].owner) : defenders[0]?.rebel ? 'Rebeldes' : 'Defensa de la ciudad'} total={odds.defense} units={defenders} colorOf={colorOf} />
+            <SideCard role="defender" name={defenders[0]?.owner ? nameOfPlayer(defenders[0].owner) : defenders[0]?.rebel ? 'Rebeldes' : 'Defensa de la ciudad'} total={odds.defense} units={defenders} colorOf={colorOf} parts={strengthPartsText(strengthParts(odds, 'defender'))} />
           </div>
           {odds.reasons.length > 0 && (
             <ul className="combat__reasons">
@@ -467,13 +468,9 @@ function Losses({ controls, attackers, defenders, colorOf, placeName }: LossesPr
           )}
         </>
       )}
-      <div className="combat__summary" aria-label="Cómo quedan las fuerzas">
-        <span>
-          <strong>Defensa</strong>: quedan {defenders.length - def.length} de {defenders.length} fichas
-        </span>
-        <span>
-          <strong>Ataque</strong>: quedan {attackers.length - att.length} de {attackers.length} fichas
-        </span>
+      <div className="combat__summary" aria-label="Cómo quedan las fuerzas" aria-live="polite">
+        <SummaryCard title="Quedan en la defensa" side="defender" summary={summarize(controls.odds!, 'defender', def)} />
+        <SummaryCard title="Quedan en el ataque" side="attacker" summary={summarize(controls.odds!, 'attacker', att)} />
       </div>
       <button type="button" className="button button--primary" disabled={!ready} onClick={() => controls.takeLosses(att, def)}>
         {need.attacker + need.defender === 0 ? 'Nadie pierde: seguir' : 'Quitar las bajas'}
@@ -575,10 +572,35 @@ interface SideCardProps {
   readonly total: number;
   readonly units: readonly Unit[];
   readonly colorOf: (u: Unit) => string;
+  /** Desglose de la fuerza (impresa, objetos, terreno), si hay algo que sumar. */
+  readonly parts?: string | null;
 }
 
-/** Un bando del combate: insignia, nombre, fuerza total y sus fichas. El defensor va a la izquierda y el atacante a la derecha. */
-function SideCard({ role, name, total, units, colorOf }: SideCardProps) {
+/** Un bando del combate: insignia, nombre, fuerza total, desglose y sus fichas. El atacante va a la izquierda y el defensor a la derecha. */
+function SummaryCard({ title, side, summary }: { readonly title: string; readonly side: 'attacker' | 'defender'; readonly summary: SideSummary }) {
+  const list = summary.remaining.map((r) => `${r.count} ${unitName(r.kind)}`);
+  const leaders = summary.leaders;
+  return (
+    <div className={`combat__after combat__after--${side}`}>
+      <h4 className="combat__after-title">{title}</h4>
+      <dl>
+        <dt>Fichas</dt>
+        <dd>
+          {summary.unitsAfter} de {summary.unitsBefore}
+          {list.length > 0 && <span className="combat__after-detail"> ({list.join(', ')})</span>}
+        </dd>
+        <dt>Fuerza</dt>
+        <dd>
+          <strong>{summary.strengthAfter}</strong> <span className="combat__after-detail">(antes {summary.strengthBefore})</span>
+        </dd>
+        <dt>Líderes</dt>
+        <dd>{leaders.length === 0 ? 'Ninguno' : leaders.map((l) => `${l.name} N.${l.level} ${l.stays ? 'sigue' : 'cae'}`).join(', ')}</dd>
+      </dl>
+    </div>
+  );
+}
+
+function SideCard({ role, name, total, units, colorOf, parts }: SideCardProps) {
   return (
     <div className={`side-card side-card--${role}`}>
       <div className="side-card__head">
@@ -594,6 +616,7 @@ function SideCard({ role, name, total, units, colorOf }: SideCardProps) {
         <span>{role === 'attacker' ? 'Fuerza de ataque' : 'Fuerza de defensa'}</span>
         <strong>{total}</strong>
       </p>
+      {parts && <p className="side-card__parts">{parts}</p>}
       <div className="side-card__units" aria-label={`${strengthTotal(units)} fichas`}>
         {units.map((u) => (
           <svg key={u.id} width={44} height={44} viewBox="-22 -22 44 44" role="img" aria-label={unitName(u.kind)}>
