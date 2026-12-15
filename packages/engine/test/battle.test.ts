@@ -121,6 +121,22 @@ describe('fuerzas y columna', () => {
     expect(battleOdds(game.state, bridge, ids(game, 'orden'), DEFENDER).shift).toBe(1);
   });
 
+  it('desglose: impreso + objetos + terreno suma la fuerza, y cada ficha aporta lo suyo', () => {
+    const game = table([
+      ...times(3, { owner: 'caos' as const, kind: 'man-light-infantry', at: DEFENDER }),
+      ...times(2, { owner: 'caos' as const, kind: 'troll', at: DEFENDER }),
+      { owner: 'caos', kind: 'man-crossbow', at: DEFENDER },
+      { owner: 'orden', kind: 'man-heavy-infantry', at: SOUTH },
+    ]);
+    const odds = battleOdds(game.state, makeMap(CLEAR, {}, { cities: [[3, 3]] }), ids(game, 'orden'), DEFENDER);
+    const d = odds.breakdown.defense;
+    expect([d.printed, d.items, d.terrain]).toEqual([23, 0, 6]);
+    expect(d.printed + d.items + d.terrain).toBe(odds.defense);
+    expect(Object.values(odds.perUnit.defense).reduce((a, b) => a + b, 0)).toBe(odds.defense);
+    expect(Object.values(odds.perUnit.attack).reduce((a, b) => a + b, 0)).toBe(odds.attack);
+    expect(odds.breakdown.attack).toEqual({ printed: odds.attack, items: 0 });
+  });
+
   it('9f: en la ciudad cada ficha suma 1 y hay una columna a la izquierda', () => {
     const game = table([
       ...times(3, { owner: 'caos' as const, kind: 'man-light-infantry', at: DEFENDER }),
