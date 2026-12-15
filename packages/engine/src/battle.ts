@@ -73,6 +73,16 @@ export interface BattleOdds {
   readonly doughnut: boolean;
   /** Es una ciudad con leyenda y aún no ha aparecido su defensa: hay que declarar el ataque (regla 10). */
   readonly needsDeclaration: boolean;
+  /**
+   * Desglose de la fuerza: lo impreso en las fichas, lo que suman o restan los objetos y el +1 por ficha de la ciudad o el castillo
+   * (solo en la defensa). Impreso + objetos + terreno = fuerza total.
+   */
+  readonly breakdown: {
+    readonly attack: { readonly printed: number; readonly items: number };
+    readonly defense: { readonly printed: number; readonly items: number; readonly terrain: number };
+  };
+  /** Lo que aporta cada ficha a la fuerza de su bando (con sus objetos y su ventaja de terreno), para saber cuánto queda tras unas bajas. */
+  readonly perUnit: { readonly attack: Readonly<Record<UnitId, number>>; readonly defense: Readonly<Record<UnitId, number>> };
   /** Columnas a la izquierda a favor del defensor. */
   readonly shift: number;
   /** Columna de la tabla, ya desplazada. */
@@ -261,6 +271,19 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
     const cityBonus = terrain === 'city' && !fleetsOnly && !doughnut ? TERRAIN.city.defensePerUnit : 0;
     defense = strengths.defender.reduce((sum, s, i) => sum + s.defense + (isMonster(defenders[i]!) ? 0 : walledIds.has(defenders[i]!.id) ? CASTLE.defensePerUnit : cityBonus), 0);
   }
+  const perUnitBonus = (u: Unit): number =>
+    isMonster(u) ? 0 : walledIds.size > 0 && position === 'castle' ? (walledIds.has(u.id) ? CASTLE.defensePerUnit : terrain === 'city' && !fleetsOnly && !doughnut ? TERRAIN.city.defensePerUnit : 0) : position === 'castle' ? CASTLE.defensePerUnit : position === 'city' && !doughnut ? TERRAIN.city.defensePerUnit : 0;
+  const perUnit = {
+    attack: Object.fromEntries(attackers.map((u, i) => [u.id, strengths.attacker[i]!.attack])),
+    defense: Object.fromEntries(defenders.map((u, i) => [u.id, strengths.defender[i]!.defense + perUnitBonus(u)])),
+  };
+  const printedAttack = attackers.reduce((sum, u) => sum + (unitType(u.kind)?.attack ?? 0), 0);
+  const printedDefense = defenders.reduce((sum, u) => sum + (unitType(u.kind)?.defense ?? 0), 0);
+  const itemsDefense = strengths.defender.reduce((sum, s) => sum + s.defense, 0) - printedDefense;
+  const breakdown = {
+    attack: { printed: printedAttack, items: attack - printedAttack },
+    defense: { printed: printedDefense, items: itemsDefense, terrain: defense - printedDefense - itemsDefense },
+  };
   const shift = defenseColumnShift({ terrain: fleetsOnly ? 'clear' : terrain, position, river, doughnut });
 
   if (position === 'castle') reasons.push(`Castillo: +${CASTLE.defensePerUnit} de defensa por ficha y ${columnsText(CASTLE.columnShift)} a la izquierda (regla 9).`);
@@ -294,6 +317,8 @@ export function battleOdds(state: GameState, map: MapTerrain, attackerIds: reado
     inside: fromInside,
     doughnut,
     needsDeclaration,
+    breakdown,
+    perUnit,
     shift,
     column,
     columnLabel: CRT_COLUMNS[column]!.label,
